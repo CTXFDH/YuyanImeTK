@@ -62,12 +62,7 @@ object RimeEngine {
     fun onNormalKey(event: KeyEvent) {
         val keyCode = event.keyCode
         val keyChar = if(keyCode == KeyEvent.KEYCODE_APOSTROPHE) if(isFinish()) '/'.code else '\''.code
-            else {
-                val raw = event.getEffectiveUnicodeChar()
-                // 笔画方案的音节表是按大写 HSPNZX 建的，统一转大写，避免大小写不一致查不到候选
-                if (AppPrefs.getInstance().internal.pinyinModeRime.getValue() == CustomConstant.SCHEMA_ZH_STROKE
-                    && keyCode in KeyEvent.KEYCODE_A..KeyEvent.KEYCODE_Z && raw in 0x61..0x7A) raw - 0x20 else raw
-            }
+            else event.getEffectiveUnicodeChar()
         val mask = if (event.isShiftPressed || (event.metaState and KeyEvent.META_SHIFT_ON != 0)) KeyEvent.META_SHIFT_ON else 0
         if (keyRecordStack.pushKey(event)) Rime.processKey(keyChar, mask)
         updateCandidatesOrCommitText()
