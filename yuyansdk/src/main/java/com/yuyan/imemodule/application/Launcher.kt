@@ -53,20 +53,25 @@ class Launcher {
     }
 
     /**
-     * 按需方案挂载与解压：当用户切换至笔画或其他拓展方案时，按需懒解压对应码表
+     * 按需方案挂载与解压：当用户切换至笔画或其他拓展方案时，按需懒解压对应码表。
+     * 音节表 stroke.prism.bin 与词表 stroke.table.bin 必须成对：prism 决定音节编号，
+     * table 按同一套编号存字词。历史上有一版把 prism 换成了 945KB 的精简版，编号与
+     * 本地 table 错位，表现就是「有字母串、候选栏空白」，所以这里按体积校验并整对重放。
      */
     @Synchronized
     fun ensureSchemeCopied(schema: String) {
         if (schema == CustomConstant.SCHEMA_ZH_STROKE) {
             val dictPath = CustomConstant.RIME_DICT_PATH
             val strokePrism = File(dictPath, "build/stroke.prism.bin")
-            // 旧版本释放过 40MB 的加大版 prism，体积对不上就删掉重新按当前资源释放
-            if (strokePrism.exists() && strokePrism.length() > 5L * 1024 * 1024) {
+            val strokeTable = File(dictPath, "build/stroke.table.bin")
+            // 完整版 prism 约 40MB；低于 5MB 说明是旧的精简版，与本地 table 不配套，需要重放
+            val prismOk = strokePrism.exists() && strokePrism.length() >= STROKE_PRISM_MIN_SIZE
+            if (!prismOk) {
                 strokePrism.delete()
+                copyFileOrDir(context, "rime", "build/stroke.prism.bin", dictPath, true)
             }
-            if (!strokePrism.exists()) {
-                copyFileOrDir(context, "rime", "build/stroke.prism.bin", dictPath, false)
-                copyFileOrDir(context, "rime", "build/stroke.table.bin", dictPath, false)
+            if (!strokeTable.exists() || strokeTable.length() == 0L) {
+                copyFileOrDir(context, "rime", "build/stroke.table.bin", dictPath, true)
             }
         }
     }
@@ -127,6 +132,8 @@ class Launcher {
         ThreadPoolUtils.executeSingleton {
             DataBaseKT.instance.sideSymbolDao().getAllSideSymbolPinyin()  // 提前在子线程创建并初始化数据库
             ensureDictCopied()
+            // 笔画码表体积大，先在子线程补齐，避免首次切到笔画键盘时在主线程拷 40MB 卡顿
+            ensureSchemeCopied(CustomConstant.SCHEMA_ZH_STROKE)
             InputDispatcher.resetIme()  // 解决词库复制慢，导致先调用初始化问题
             migratePhrasesToEngine()
             YuyanEmojiCompat.init(context)
@@ -141,6 +148,9 @@ class Launcher {
     }
 
     companion object {
+        /** 完整版 stroke.prism.bin 约 40MB，低于此值视为不配套的精简 prism */
+        private const val STROKE_PRISM_MIN_SIZE = 5L * 1024 * 1024
+
         @SuppressLint("StaticFieldLeak")
         val instance = Launcher()
     }
