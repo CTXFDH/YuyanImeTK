@@ -416,9 +416,9 @@ class KeyboardLoaderUtil private constructor() {
                         KeyEvent.KEYCODE_SPACE, InputModeSwitcher.USER_KEYCODE_LANG))
             }
             InputModeSwitcher.MASK_SKB_LAYOUT_QWERTY_ABC -> {
-                // 原版语燕排布：符号 / 123 / 逗号 / 空格；按键模式再补一个中英键
+                // 原版语燕排布：符号 / 123 / 句点（点击 . 上滑 ,）/ 空格；按键模式再补一个中英键
                 val codes = arrayOf(InputModeSwitcher.USER_KEYCODE_SYMBOL, InputModeSwitcher.USER_KEYCODE_NUMBER,
-                        InputModeSwitcher.USER_KEYCODE_LEFT_COMMA, KeyEvent.KEYCODE_SPACE)
+                        InputModeSwitcher.USER_KEYCODE_LEFT_PERIOD, KeyEvent.KEYCODE_SPACE)
                 if (languageKeyEnabled) {
                     createQwertyKeys(codes + arrayOf(InputModeSwitcher.USER_KEYCODE_LANG))
                 } else {
@@ -429,11 +429,11 @@ class KeyboardLoaderUtil private constructor() {
                 createT9NumberKeys(arrayOf(InputModeSwitcher.USER_KEYCODE_SYMBOL, InputModeSwitcher.USER_KEYCODE_RETURN, 7, KeyEvent.KEYCODE_SPACE))
             }
             InputModeSwitcher.MASK_SKB_LAYOUT_LX17 -> {
-                // 原版语燕排布：符号 / 123 / 句号 / 空格；按键模式再补一个中英键（无筛、顶筛、左筛、中筛通用）
+                // 原版语燕排布：符号 / 123 / 逗号（点击 ，上滑 。）/ 空格；按键模式再补一个中英键（四种筛选模式通用）
                 val codes = arrayOf(
                     InputModeSwitcher.USER_KEYCODE_SYMBOL,
                     InputModeSwitcher.USER_KEYCODE_NUMBER,
-                    InputModeSwitcher.USER_KEYCODE_LEFT_PERIOD,
+                    InputModeSwitcher.USER_KEYCODE_LEFT_COMMA,
                     KeyEvent.KEYCODE_SPACE
                 )
                 if (languageKeyEnabled) {
