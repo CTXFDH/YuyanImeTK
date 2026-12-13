@@ -444,16 +444,23 @@ class KeyboardLoaderUtil private constructor() {
             }
 
             else -> { //0x1000 InputModeSwitcherManager.MASK_SKB_LAYOUT_QWERTY_PINYIN
-                createQwertyPYKeys(arrayOf(InputModeSwitcher.USER_KEYCODE_SYMBOL, InputModeSwitcher.USER_KEYCODE_NUMBER,
-                        InputModeSwitcher.USER_KEYCODE_LEFT_COMMA, KeyEvent.KEYCODE_SPACE))
+                // 拼音全键 / 小鹤双拼：原版底栏同样是 符号 / 123 / 逗号 / 空格 / 中英，按键模式补中英键
+                val codes = arrayOf(InputModeSwitcher.USER_KEYCODE_SYMBOL, InputModeSwitcher.USER_KEYCODE_NUMBER,
+                        InputModeSwitcher.USER_KEYCODE_LEFT_COMMA, KeyEvent.KEYCODE_SPACE)
+                if (languageKeyEnabled) {
+                    createQwertyPYKeys(codes + arrayOf(InputModeSwitcher.USER_KEYCODE_LANG))
+                } else {
+                    createQwertyPYKeys(codes)
+                }
             }
         }
         val lx17PrefixMode = AppPrefs.getInstance().keyboardSetting.lx17PrefixMode.getValue()
-        // 按键模式下乱序17(全部筛选模式)与英文26键共用原版六键底栏
+        // 按键模式下乱序17(全部筛选模式)、英文26键、拼音全键/小鹤双拼共用原版六键底栏
         val isLangKeyRow = languageKeyEnabled && t9Keys.size == 5 &&
                 t9Keys[4].code == InputModeSwitcher.USER_KEYCODE_LANG &&
                 (skbValue == InputModeSwitcher.MASK_SKB_LAYOUT_QWERTY_ABC ||
-                        skbValue == InputModeSwitcher.MASK_SKB_LAYOUT_LX17)
+                        skbValue == InputModeSwitcher.MASK_SKB_LAYOUT_LX17 ||
+                        skbValue == InputModeSwitcher.MASK_SKB_LAYOUT_QWERTY_PINYIN)
         // 手势模式下的同一排：符号 / 123 / 标点 / 空格，没有中英键
         val isGestureStyleRow = !languageKeyEnabled && t9Keys.size == 4 &&
                 t9Keys[1].code == InputModeSwitcher.USER_KEYCODE_NUMBER &&
@@ -461,7 +468,8 @@ class KeyboardLoaderUtil private constructor() {
                         t9Keys[2].code == InputModeSwitcher.USER_KEYCODE_LEFT_PERIOD) &&
                 t9Keys[3].code == KeyEvent.KEYCODE_SPACE &&
                 (skbValue == InputModeSwitcher.MASK_SKB_LAYOUT_QWERTY_ABC ||
-                        skbValue == InputModeSwitcher.MASK_SKB_LAYOUT_LX17)
+                        skbValue == InputModeSwitcher.MASK_SKB_LAYOUT_LX17 ||
+                        skbValue == InputModeSwitcher.MASK_SKB_LAYOUT_QWERTY_PINYIN)
         if (isLangKeyRow) {
             // 完全按原版语燕：符号 .147 / 123 .099 / 标点 .099 / 空格 .396 / 中英 .099，回车 .147，六键紧贴排列
             t9Keys[0].apply { mLeftF = 0.005f; widthF = 0.147f }
