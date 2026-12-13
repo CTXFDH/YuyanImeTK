@@ -416,12 +416,13 @@ class KeyboardLoaderUtil private constructor() {
                         KeyEvent.KEYCODE_SPACE, InputModeSwitcher.USER_KEYCODE_LANG))
             }
             InputModeSwitcher.MASK_SKB_LAYOUT_QWERTY_ABC -> {
+                // 原版语燕排布：符号 / 123 / 逗号 / 空格；按键模式再补一个中英键
+                val codes = arrayOf(InputModeSwitcher.USER_KEYCODE_SYMBOL, InputModeSwitcher.USER_KEYCODE_NUMBER,
+                        InputModeSwitcher.USER_KEYCODE_LEFT_COMMA, KeyEvent.KEYCODE_SPACE)
                 if (languageKeyEnabled) {
-                    // 按键模式完全对齐原版语燕：符号 / 123 / 逗号 / 空格 / 中英
-                    createQwertyKeys(arrayOf(InputModeSwitcher.USER_KEYCODE_SYMBOL, InputModeSwitcher.USER_KEYCODE_NUMBER,
-                            InputModeSwitcher.USER_KEYCODE_LEFT_COMMA, KeyEvent.KEYCODE_SPACE, InputModeSwitcher.USER_KEYCODE_LANG))
+                    createQwertyKeys(codes + arrayOf(InputModeSwitcher.USER_KEYCODE_LANG))
                 } else {
-                    createQwertyKeys(arrayOf(InputModeSwitcher.USER_KEYCODE_SYMBOL, InputModeSwitcher.USER_KEYCODE_NUMBER, KeyEvent.KEYCODE_SPACE))
+                    createQwertyKeys(codes)
                 }
             }
             InputModeSwitcher.MASK_SKB_LAYOUT_NUMBER -> {
@@ -437,21 +438,17 @@ class KeyboardLoaderUtil private constructor() {
                         InputModeSwitcher.USER_KEYCODE_LEFT_COMMA
                     ))
                 } else {
+                    // 手势模式：与按键模式同排，只是不要中英键，回车吃掉中英+回车两格
+                    val codes = arrayOf(
+                        InputModeSwitcher.USER_KEYCODE_SYMBOL,
+                        InputModeSwitcher.USER_KEYCODE_NUMBER,
+                        InputModeSwitcher.USER_KEYCODE_LEFT_COMMA,
+                        KeyEvent.KEYCODE_SPACE
+                    )
                     if (languageKeyEnabled) {
-                        // 按键模式完全对齐原版语燕：符号 / 123 / ，/ 空格 / 中英
-                        createLX17Keys(arrayOf(
-                            InputModeSwitcher.USER_KEYCODE_SYMBOL,
-                            InputModeSwitcher.USER_KEYCODE_NUMBER,
-                            InputModeSwitcher.USER_KEYCODE_LEFT_COMMA,
-                            KeyEvent.KEYCODE_SPACE,
-                            InputModeSwitcher.USER_KEYCODE_LANG
-                        ))
+                        createLX17Keys(codes + arrayOf(InputModeSwitcher.USER_KEYCODE_LANG))
                     } else {
-                        createLX17Keys(arrayOf(
-                            InputModeSwitcher.USER_KEYCODE_SYMBOL,
-                            InputModeSwitcher.USER_KEYCODE_NUMBER,
-                            KeyEvent.KEYCODE_SPACE
-                        ))
+                        createLX17Keys(codes)
                     }
                 }
             }
@@ -467,6 +464,13 @@ class KeyboardLoaderUtil private constructor() {
                 t9Keys[4].code == InputModeSwitcher.USER_KEYCODE_LANG &&
                 (skbValue == InputModeSwitcher.MASK_SKB_LAYOUT_QWERTY_ABC ||
                         (skbValue == InputModeSwitcher.MASK_SKB_LAYOUT_LX17 && lx17PrefixMode != Lx17PrefixMode.None))
+        // 手势模式下的同一排：符号 / 123 / 标点 / 空格，没有中英键
+        val isGestureStyleRow = !languageKeyEnabled && t9Keys.size == 4 &&
+                t9Keys[1].code == InputModeSwitcher.USER_KEYCODE_NUMBER &&
+                t9Keys[2].code == InputModeSwitcher.USER_KEYCODE_LEFT_COMMA &&
+                t9Keys[3].code == KeyEvent.KEYCODE_SPACE &&
+                (skbValue == InputModeSwitcher.MASK_SKB_LAYOUT_QWERTY_ABC ||
+                        (skbValue == InputModeSwitcher.MASK_SKB_LAYOUT_LX17 && lx17PrefixMode != Lx17PrefixMode.None))
         if (isLangKeyRow) {
             // 完全按原版语燕：符号 .147 / 123 .099 / 标点 .099 / 空格 .396 / 中英 .099，回车 .147，六键紧贴排列
             t9Keys[0].apply { mLeftF = 0.005f; widthF = 0.147f }
@@ -475,6 +479,13 @@ class KeyboardLoaderUtil private constructor() {
             t9Keys[3].apply { mLeftF = 0.350f; widthF = 0.396f }
             t9Keys[4].apply { mLeftF = 0.746f; widthF = 0.099f }
             softKeyToggle.apply { mLeftF = 0.845f; widthF = 0.147f }
+        } else if (isGestureStyleRow) {
+            // 手势模式：前四格与按键模式完全一致，回车吃掉中英+回车两格（.099+.147）
+            t9Keys[0].apply { mLeftF = 0.005f; widthF = 0.147f }
+            t9Keys[1].apply { mLeftF = 0.152f; widthF = 0.099f }
+            t9Keys[2].apply { mLeftF = 0.251f; widthF = 0.099f }
+            t9Keys[3].apply { mLeftF = 0.350f; widthF = 0.396f }
+            softKeyToggle.apply { mLeftF = 0.746f; widthF = 0.246f }
         } else if (skbValue == InputModeSwitcher.MASK_SKB_LAYOUT_LX17 && lx17PrefixMode == Lx17PrefixMode.None) {
             t9Keys[0].apply { mLeftF = 0.005f; widthF = 0.155f }
             t9Keys[1].apply { mLeftF = 0.160f; widthF = 0.140f }
