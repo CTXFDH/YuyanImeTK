@@ -23,6 +23,7 @@ import com.yuyan.imemodule.prefs.behavior.KeyboardBlurStyle
 import com.yuyan.imemodule.prefs.behavior.KeyboardOneHandedMod
 import com.yuyan.imemodule.prefs.behavior.KeyboardSymbolSlideUpMod
 import com.yuyan.imemodule.prefs.behavior.Lx17PrefixMode
+import com.yuyan.imemodule.prefs.behavior.SwitchLanguageMode
 import com.yuyan.imemodule.utils.DevicesUtils
 
 
@@ -295,6 +296,22 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
         )
 
         val lx17LeftDeleteEnable = switch(R.string.lx17_left_delete_title, "lx17_left_delete_enable", false)
+
+        // 中英切换方式：手势（默认，保持原样）/ 按键（乱序17、英文键盘底栏增加独立中英切换键）
+        val switchLanguageMode = list(
+            R.string.switch_language_mode_title,
+            "switch_language_mode",
+            SwitchLanguageMode.GESTURE,
+            SwitchLanguageMode,
+            listOf(
+                SwitchLanguageMode.GESTURE,
+                SwitchLanguageMode.KEY
+            ),
+            listOf(
+                R.string.switch_language_mode_gesture,
+                R.string.switch_language_mode_key
+            )
+        )
 
 
         val categoryKeys = category(R.string.category_keys_gestures)
