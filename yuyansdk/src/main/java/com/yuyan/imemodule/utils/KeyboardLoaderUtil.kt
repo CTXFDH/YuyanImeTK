@@ -428,13 +428,7 @@ class KeyboardLoaderUtil private constructor() {
             }
             InputModeSwitcher.MASK_SKB_LAYOUT_LX17 -> {
                 val prefixMode = AppPrefs.getInstance().keyboardSetting.lx17PrefixMode.getValue()
-                if (prefixMode == Lx17PrefixMode.Bottom) {
-                    createLX17Keys(arrayOf(
-                        InputModeSwitcher.USER_KEYCODE_LEFT_SYMBOL,
-                        KeyEvent.KEYCODE_SPACE,
-                        InputModeSwitcher.USER_KEYCODE_LX17_SPLIT_NUM_SYM
-                    ))
-                } else if (prefixMode == Lx17PrefixMode.None) {
+                if (prefixMode == Lx17PrefixMode.None) {
                     createLX17Keys(arrayOf(
                         InputModeSwitcher.USER_KEYCODE_SYMBOL,
                         InputModeSwitcher.USER_KEYCODE_NUMBER,
@@ -443,9 +437,11 @@ class KeyboardLoaderUtil private constructor() {
                     ))
                 } else {
                     if (languageKeyEnabled) {
+                        // 按键模式完全对齐原版语燕：符号 / 123 / ，/ 空格 / 中英
                         createLX17Keys(arrayOf(
                             InputModeSwitcher.USER_KEYCODE_SYMBOL,
                             InputModeSwitcher.USER_KEYCODE_NUMBER,
+                            InputModeSwitcher.USER_KEYCODE_LEFT_COMMA,
                             KeyEvent.KEYCODE_SPACE,
                             InputModeSwitcher.USER_KEYCODE_LANG
                         ))
@@ -465,24 +461,26 @@ class KeyboardLoaderUtil private constructor() {
             }
         }
         val lx17PrefixMode = AppPrefs.getInstance().keyboardSetting.lx17PrefixMode.getValue()
-        val isLangKeyRow = languageKeyEnabled && t9Keys.size == 4 &&
-                t9Keys[3].code == InputModeSwitcher.USER_KEYCODE_LANG &&
-                (skbValue == InputModeSwitcher.MASK_SKB_LAYOUT_QWERTY_ABC ||
-                        (skbValue == InputModeSwitcher.MASK_SKB_LAYOUT_LX17 &&
-                                lx17PrefixMode != Lx17PrefixMode.None && lx17PrefixMode != Lx17PrefixMode.Bottom))
-        if (isLangKeyRow) {
-            // 按键模式：[符号][123][空格][中英][回车]；空格尽量保留宽度，回车收回原版比例
+        val isLx17LangRow = languageKeyEnabled && skbValue == InputModeSwitcher.MASK_SKB_LAYOUT_LX17 &&
+                lx17PrefixMode != Lx17PrefixMode.None && t9Keys.size == 5 &&
+                t9Keys[4].code == InputModeSwitcher.USER_KEYCODE_LANG
+        val isLangKeyRow = languageKeyEnabled && skbValue == InputModeSwitcher.MASK_SKB_LAYOUT_QWERTY_ABC &&
+                t9Keys.size == 4 && t9Keys[3].code == InputModeSwitcher.USER_KEYCODE_LANG
+        if (isLx17LangRow) {
+            // 完全按原版语燕：符号 .147 / 123 .099 / ， .099 / 空格 .396 / 中英 .099，回车 .147，六键紧贴排列
+            t9Keys[0].apply { mLeftF = 0.005f; widthF = 0.147f }
+            t9Keys[1].apply { mLeftF = 0.152f; widthF = 0.099f }
+            t9Keys[2].apply { mLeftF = 0.251f; widthF = 0.099f }
+            t9Keys[3].apply { mLeftF = 0.350f; widthF = 0.396f }
+            t9Keys[4].apply { mLeftF = 0.746f; widthF = 0.099f }
+            softKeyToggle.apply { mLeftF = 0.845f; widthF = 0.147f }
+        } else if (isLangKeyRow) {
+            // 英文 26 键按键模式：[符号][123][空格][中英][回车]
             t9Keys[0].apply { mLeftF = 0.005f; widthF = 0.120f }
             t9Keys[1].apply { mLeftF = 0.130f; widthF = 0.115f }
             t9Keys[2].apply { mLeftF = 0.250f; widthF = 0.350f }
             t9Keys[3].apply { mLeftF = 0.605f; widthF = 0.110f }
             softKeyToggle.apply { mLeftF = 0.720f; widthF = 0.270f }
-        } else if (skbValue == InputModeSwitcher.MASK_SKB_LAYOUT_LX17 && lx17PrefixMode == Lx17PrefixMode.Bottom) {
-            // 底筛：选择区、空格、123/符号、回车四把键的宽度维持原样，不做任何宽度调整
-            t9Keys[0].apply { mLeftF = 0.005f; widthF = 0.330f }
-            t9Keys[1].apply { mLeftF = 0.335f; widthF = 0.330f }
-            t9Keys[2].apply { mLeftF = 0.665f; widthF = 0.125f }
-            softKeyToggle.apply { mLeftF = 0.795f; widthF = 0.200f }
         } else if (skbValue == InputModeSwitcher.MASK_SKB_LAYOUT_LX17 && lx17PrefixMode == Lx17PrefixMode.None) {
             t9Keys[0].apply { mLeftF = 0.005f; widthF = 0.155f }
             t9Keys[1].apply { mLeftF = 0.160f; widthF = 0.140f }

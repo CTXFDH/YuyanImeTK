@@ -283,15 +283,13 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
                 Lx17PrefixMode.None,
                 Lx17PrefixMode.Top,
                 Lx17PrefixMode.Left,
-                Lx17PrefixMode.Center,
-                Lx17PrefixMode.Bottom
+                Lx17PrefixMode.Center
             ),
             listOf(
                 R.string.lx17_prefix_mode_none,
                 R.string.lx17_prefix_mode_top,
                 R.string.lx17_prefix_mode_left,
-                R.string.lx17_prefix_mode_center,
-                R.string.lx17_prefix_mode_bottom
+                R.string.lx17_prefix_mode_center
             )
         )
 

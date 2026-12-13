@@ -379,7 +379,6 @@ class KeyboardPreviewView(context: Context) : RelativeLayout(context) {
                 val showPrefix = (isLx17 && prefixMode != Lx17PrefixMode.None) || isT9 || isStroke || (isQwertyPinyin && isStrokeFilterEnabled)
                 val topSymbol = (isLx17 && prefixMode == Lx17PrefixMode.Top) || (isQwertyPinyin && isStrokeFilterEnabled)
                 val centerSymbol = isLx17 && prefixMode == Lx17PrefixMode.Center
-                val bottomSymbol = isLx17 && prefixMode == Lx17PrefixMode.Bottom
 
                 val topBarHeight = dp(30)
 
@@ -458,18 +457,6 @@ class KeyboardPreviewView(context: Context) : RelativeLayout(context) {
                             leftMargin = leftX
                             this.topMargin = topMargin
                         }
-                    } else if (bottomSymbol) {
-                        val widthRaw = softKeySymbolHolder?.let { it.mRight - it.mLeft } ?: 0
-                        val heightRaw = softKeySymbolHolder?.let { it.mBottom - it.mTop } ?: 0
-                        val width = if (widthRaw > 0) widthRaw else (instance.skbWidth * 0.33f).toInt()
-                        val height = if (heightRaw > 0) heightRaw else (instance.skbHeight * 0.25f).toInt()
-                        val topY = if (heightRaw > 0) softKeySymbolHolder!!.mTop else (instance.skbHeight * 0.75f).toInt()
-                        val leftX = if (widthRaw > 0) softKeySymbolHolder!!.mLeft else 0
-                        LayoutParams(width, height).apply {
-                            addRule(BELOW, candidatesBarView!!.id)
-                            leftMargin = leftX
-                            topMargin = topY
-                        }
                     } else {
                         val colWidth = softKeySymbolHolder?.mRight ?: (instance.skbWidth * 0.18).toInt()
                         val bottomMargin = if (softKeySymbolHolder != null) {
@@ -484,11 +471,7 @@ class KeyboardPreviewView(context: Context) : RelativeLayout(context) {
                         }
                     }
 
-                    val prefixLayoutManager = if (bottomSymbol) {
-                        androidx.recyclerview.widget.LinearLayoutManager(context, androidx.recyclerview.widget.LinearLayoutManager.HORIZONTAL, false)
-                    } else {
-                        androidx.recyclerview.widget.LinearLayoutManager(context, androidx.recyclerview.widget.LinearLayoutManager.VERTICAL, false)
-                    }
+                    val prefixLayoutManager = androidx.recyclerview.widget.LinearLayoutManager(context, androidx.recyclerview.widget.LinearLayoutManager.VERTICAL, false)
                     mRVLeftPrefix.layoutManager = prefixLayoutManager
 
                     val symbolKeys = arrayOf("，", "。", "？", "！", "～", "：", "；", ".")

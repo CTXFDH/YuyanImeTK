@@ -57,7 +57,6 @@
     <string name="lx17_prefix_mode_top">顶筛</string>
     <string name="lx17_prefix_mode_left">左筛</string>
     <string name="lx17_prefix_mode_center">中筛</string>
-    <string name="lx17_prefix_mode_bottom">底筛</string>
     <string name="lx17_left_delete_title">乱序17左删</string>
     <string name="switch_language_mode_title">中英切换方式</string>
     <string name="switch_language_mode_gesture">手势</string>

@@ -102,7 +102,6 @@ open class T9TextContainer(context: Context?, inputView: InputView, skbValue: In
 
         val topSymbol = isLx17 && prefixMode == Lx17PrefixMode.Top
         val centerSymbol = isLx17 && !mIsExpanded && prefixMode == Lx17PrefixMode.Center
-        val bottomSymbol = isLx17 && prefixMode == Lx17PrefixMode.Bottom
         val skbWidth = EnvironmentSingleton.instance.skbWidth
         val skbHeight = EnvironmentSingleton.instance.skbHeight
         val softKeySymbolHolder = softKeyboard.getKeyByCode(InputModeSwitcher.USER_KEYCODE_LEFT_SYMBOL)
@@ -145,17 +144,6 @@ open class T9TextContainer(context: Context?, inputView: InputView, skbValue: In
                 topOfParent(topMargin)
                 bottomOfParent(bottomMargin)
             }
-        } else if (bottomSymbol) {
-            val widthRaw = softKeySymbolHolder?.let { it.mRight - it.mLeft } ?: 0
-            val heightRaw = softKeySymbolHolder?.let { it.mBottom - it.mTop } ?: 0
-            val width = if (widthRaw > 0) widthRaw else (skbWidth * 0.33f).toInt()
-            val height = if (heightRaw > 0) heightRaw else (skbHeight * 0.25f).toInt()
-            val topY = if (heightRaw > 0) softKeySymbolHolder!!.mTop else (skbHeight * 0.75f).toInt()
-            val leftX = if (widthRaw > 0) softKeySymbolHolder!!.mLeft else 0
-            LayoutParams(width, height).apply {
-                leftOfParent(leftX)
-                topOfParent(topY)
-            }
         } else {
             val bottomMargin = if (softKeySymbolHolder != null) {
                 skbHeight - softKeySymbolHolder.mBottom + softKeyboard.keyYMargin
@@ -170,13 +158,13 @@ open class T9TextContainer(context: Context?, inputView: InputView, skbValue: In
                 bottomOfParent(bottomMargin)
             }
         }
-        val prefixLayoutManager = if (topSymbol || bottomSymbol) {
+        val prefixLayoutManager = if (topSymbol) {
             LinearLayoutManager(context, LinearLayoutManager.HORIZONTAL, false)
         } else {
             LinearLayoutManager(context, LinearLayoutManager.VERTICAL, false)
         }
         mRVLeftPrefix.layoutManager = prefixLayoutManager
-        if (topSymbol || bottomSymbol) {
+        if (topSymbol) {
             val keyXMargin = softKeyboard.keyXMargin
             val horizontalPadding = keyXMargin
             val verticalPadding = DevicesUtils.dip2px(2f)
@@ -207,13 +195,10 @@ open class T9TextContainer(context: Context?, inputView: InputView, skbValue: In
         val isLx17 = mSkbValue == InputModeSwitcher.MASK_SKB_LAYOUT_LX17
         val prefixMode = AppPrefs.getInstance().keyboardSetting.lx17PrefixMode.getValue()
         val isTopMode = isLx17 && prefixMode == Lx17PrefixMode.Top
-        val isBottomMode = isLx17 && prefixMode == Lx17PrefixMode.Bottom
 
         val isPrefixs = hasRimePrefixs || DictDecoder.activeStrokeFilter != 0
 
-        // 底筛一屏显示数量：符号、笔画 5 个；拼音 3 个（格子更宽，不拥挤、不折行）
-        val pinyinPrefix = hasRimePrefixs && !isStrokeFilterEnabled
-        val horizontalCount = if (isBottomMode && pinyinPrefix) 3 else 5
+        val horizontalCount = 5
 
         val prefixs: Array<String>
         val selectedIdx: Int

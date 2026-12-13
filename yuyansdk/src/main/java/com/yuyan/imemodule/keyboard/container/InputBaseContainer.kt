@@ -199,7 +199,7 @@ open class InputBaseContainer(context: Context?, inputView: InputView) : BaseCon
 
             val leftOffset = if (isStroke) {
                 0
-            } else if (isLx17 && (lx17PrefixMode == Lx17PrefixMode.None || lx17PrefixMode == Lx17PrefixMode.Bottom || lx17PrefixMode == Lx17PrefixMode.Top)) {
+            } else if (isLx17 && (lx17PrefixMode == Lx17PrefixMode.None || lx17PrefixMode == Lx17PrefixMode.Top)) {
                 0
             } else if (isT9 || isLx17) {
                 if (softKeySymbolHolder != null && softKeySymbolHolder.mLeft == 0 && softKeySymbolHolder.mTop == 0) {
@@ -213,11 +213,7 @@ open class InputBaseContainer(context: Context?, inputView: InputView) : BaseCon
                 0
             }
 
-            val bottomMargin = if (isLx17 && lx17PrefixMode == Lx17PrefixMode.Bottom && softKeySymbolHolder != null) {
-                val holderHeight = softKeySymbolHolder.mBottom - softKeySymbolHolder.mTop
-                if (holderHeight > 0) (EnvironmentSingleton.instance.skbHeight - softKeySymbolHolder.mTop).coerceAtLeast(0)
-                else (EnvironmentSingleton.instance.skbHeight * 0.25f).toInt()
-            } else if (isTopMode && lastRowFirstKey != null && lastRowFirstKey.mTop > 0) {
+            val bottomMargin = if (isTopMode && lastRowFirstKey != null && lastRowFirstKey.mTop > 0) {
                 (EnvironmentSingleton.instance.skbHeight - (topBarHeight + lastRowFirstKey.mTop)).coerceAtLeast(0)
             } else if (lastRowFirstKey != null && lastRowFirstKey.mTop > 0) {
                 (EnvironmentSingleton.instance.skbHeight - lastRowFirstKey.mTop).coerceAtLeast(0)

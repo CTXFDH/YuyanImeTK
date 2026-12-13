@@ -6,10 +6,10 @@ enum class Lx17PrefixMode {
     None,
     Top,
     Left,
-    Center,
-    Bottom;
+    Center;
 
     companion object : ManagedPreference.StringLikeCodec<Lx17PrefixMode> {
-        override fun decode(raw: String) = Lx17PrefixMode.valueOf(raw)
+        // 底筛（Bottom）已删除，旧配置里残留的值统一回落到顶筛
+        override fun decode(raw: String) = runCatching { valueOf(raw) }.getOrDefault(Top)
     }
 }
