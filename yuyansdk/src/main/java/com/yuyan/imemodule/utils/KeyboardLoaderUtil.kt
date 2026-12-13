@@ -471,12 +471,12 @@ class KeyboardLoaderUtil private constructor() {
                         (skbValue == InputModeSwitcher.MASK_SKB_LAYOUT_LX17 &&
                                 lx17PrefixMode != Lx17PrefixMode.None && lx17PrefixMode != Lx17PrefixMode.Bottom))
         if (isLangKeyRow) {
-            // 按键模式：[符号][123][空格][中英][回车]，压缩空格与回车宽度给中英切换键腾位
+            // 按键模式：[符号][123][空格][中英][回车]；空格尽量保留宽度，回车收回原版比例
             t9Keys[0].apply { mLeftF = 0.005f; widthF = 0.120f }
             t9Keys[1].apply { mLeftF = 0.130f; widthF = 0.115f }
-            t9Keys[2].apply { mLeftF = 0.250f; widthF = 0.300f }
-            t9Keys[3].apply { mLeftF = 0.555f; widthF = 0.130f }
-            softKeyToggle.apply { mLeftF = 0.690f; widthF = 0.305f }
+            t9Keys[2].apply { mLeftF = 0.250f; widthF = 0.350f }
+            t9Keys[3].apply { mLeftF = 0.605f; widthF = 0.110f }
+            softKeyToggle.apply { mLeftF = 0.720f; widthF = 0.270f }
         } else if (skbValue == InputModeSwitcher.MASK_SKB_LAYOUT_LX17 && lx17PrefixMode == Lx17PrefixMode.Bottom) {
             // 底筛：选择区、空格、123/符号、回车四把键的宽度维持原样，不做任何宽度调整
             t9Keys[0].apply { mLeftF = 0.005f; widthF = 0.330f }
