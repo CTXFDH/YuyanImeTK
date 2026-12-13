@@ -429,27 +429,17 @@ class KeyboardLoaderUtil private constructor() {
                 createT9NumberKeys(arrayOf(InputModeSwitcher.USER_KEYCODE_SYMBOL, InputModeSwitcher.USER_KEYCODE_RETURN, 7, KeyEvent.KEYCODE_SPACE))
             }
             InputModeSwitcher.MASK_SKB_LAYOUT_LX17 -> {
-                val prefixMode = AppPrefs.getInstance().keyboardSetting.lx17PrefixMode.getValue()
-                if (prefixMode == Lx17PrefixMode.None) {
-                    createLX17Keys(arrayOf(
-                        InputModeSwitcher.USER_KEYCODE_SYMBOL,
-                        InputModeSwitcher.USER_KEYCODE_NUMBER,
-                        KeyEvent.KEYCODE_SPACE,
-                        InputModeSwitcher.USER_KEYCODE_LEFT_COMMA
-                    ))
+                // 原版语燕排布：符号 / 123 / 句号 / 空格；按键模式再补一个中英键（无筛、顶筛、左筛、中筛通用）
+                val codes = arrayOf(
+                    InputModeSwitcher.USER_KEYCODE_SYMBOL,
+                    InputModeSwitcher.USER_KEYCODE_NUMBER,
+                    InputModeSwitcher.USER_KEYCODE_LEFT_PERIOD,
+                    KeyEvent.KEYCODE_SPACE
+                )
+                if (languageKeyEnabled) {
+                    createLX17Keys(codes + arrayOf(InputModeSwitcher.USER_KEYCODE_LANG))
                 } else {
-                    // 手势模式：与按键模式同排，只是不要中英键，回车吃掉中英+回车两格
-                    val codes = arrayOf(
-                        InputModeSwitcher.USER_KEYCODE_SYMBOL,
-                        InputModeSwitcher.USER_KEYCODE_NUMBER,
-                        InputModeSwitcher.USER_KEYCODE_LEFT_COMMA,
-                        KeyEvent.KEYCODE_SPACE
-                    )
-                    if (languageKeyEnabled) {
-                        createLX17Keys(codes + arrayOf(InputModeSwitcher.USER_KEYCODE_LANG))
-                    } else {
-                        createLX17Keys(codes)
-                    }
+                    createLX17Keys(codes)
                 }
             }
 
@@ -459,18 +449,19 @@ class KeyboardLoaderUtil private constructor() {
             }
         }
         val lx17PrefixMode = AppPrefs.getInstance().keyboardSetting.lx17PrefixMode.getValue()
-        // 按键模式下乱序17(顶筛/左筛/中筛)与英文26键共用原版六键底栏
+        // 按键模式下乱序17(全部筛选模式)与英文26键共用原版六键底栏
         val isLangKeyRow = languageKeyEnabled && t9Keys.size == 5 &&
                 t9Keys[4].code == InputModeSwitcher.USER_KEYCODE_LANG &&
                 (skbValue == InputModeSwitcher.MASK_SKB_LAYOUT_QWERTY_ABC ||
-                        (skbValue == InputModeSwitcher.MASK_SKB_LAYOUT_LX17 && lx17PrefixMode != Lx17PrefixMode.None))
+                        skbValue == InputModeSwitcher.MASK_SKB_LAYOUT_LX17)
         // 手势模式下的同一排：符号 / 123 / 标点 / 空格，没有中英键
         val isGestureStyleRow = !languageKeyEnabled && t9Keys.size == 4 &&
                 t9Keys[1].code == InputModeSwitcher.USER_KEYCODE_NUMBER &&
-                t9Keys[2].code == InputModeSwitcher.USER_KEYCODE_LEFT_COMMA &&
+                (t9Keys[2].code == InputModeSwitcher.USER_KEYCODE_LEFT_COMMA ||
+                        t9Keys[2].code == InputModeSwitcher.USER_KEYCODE_LEFT_PERIOD) &&
                 t9Keys[3].code == KeyEvent.KEYCODE_SPACE &&
                 (skbValue == InputModeSwitcher.MASK_SKB_LAYOUT_QWERTY_ABC ||
-                        (skbValue == InputModeSwitcher.MASK_SKB_LAYOUT_LX17 && lx17PrefixMode != Lx17PrefixMode.None))
+                        skbValue == InputModeSwitcher.MASK_SKB_LAYOUT_LX17)
         if (isLangKeyRow) {
             // 完全按原版语燕：符号 .147 / 123 .099 / 标点 .099 / 空格 .396 / 中英 .099，回车 .147，六键紧贴排列
             t9Keys[0].apply { mLeftF = 0.005f; widthF = 0.147f }
@@ -486,12 +477,6 @@ class KeyboardLoaderUtil private constructor() {
             t9Keys[2].apply { mLeftF = 0.251f; widthF = 0.099f }
             t9Keys[3].apply { mLeftF = 0.350f; widthF = 0.396f }
             softKeyToggle.apply { mLeftF = 0.746f; widthF = 0.246f }
-        } else if (skbValue == InputModeSwitcher.MASK_SKB_LAYOUT_LX17 && lx17PrefixMode == Lx17PrefixMode.None) {
-            t9Keys[0].apply { mLeftF = 0.005f; widthF = 0.155f }
-            t9Keys[1].apply { mLeftF = 0.160f; widthF = 0.140f }
-            t9Keys[2].apply { mLeftF = 0.300f; widthF = 0.320f }
-            t9Keys[3].apply { mLeftF = 0.623f; widthF = 0.140f }
-            softKeyToggle.apply { mLeftF = 0.766f; widthF = 0.229f }
         } else if (t9Keys.size == 3) {
             t9Keys[0].apply { mLeftF = 0.005f; widthF = 0.140f }
             t9Keys[1].apply { mLeftF = 0.145f; widthF = 0.1416667f }
