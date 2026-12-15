@@ -55,6 +55,13 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
     private val mPaint: Paint = Paint()   //绘制按键的画笔
     private val mSharedCapDrawable = GradientDrawable()
     private val mFmi: FontMetricsInt
+    // 原版（gurecn/YuyanIme）主字母基线的下移量：取自默认字号 Paint 的 fontMetrics 高度，
+    // 是一个与键高无关的固定像素值，这里原样复刻，保证主字母相对键位的落点与原版一致。
+    private val labelBaselineShift: Float = run {
+        val probe = Paint().apply { isAntiAlias = true }
+        val fm = probe.fontMetricsInt
+        (fm.bottom - fm.top).toFloat()
+    }
     private var isKeyBorder = false // 启用按键边框
     private var isKeyShadow = false // 启用按键阴影
     protected lateinit var mActiveTheme: Theme
@@ -712,18 +719,24 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
 
         val showSmallSymbol = keyboardSymbol && !TextUtils.isEmpty(keyLabelSmall)
 
+        // ===== 与原版语燕完全对齐的排版基准（gurecn/YuyanIme: TextKeyboard.drawSoftKey）=====
+        // 原版的三段文字都以按键原始单元格（mLeft..mRight / mTop..mBottom）为基准，而不是内缩后的键帽矩形：
+        // 上滑符号：x 单元格居中，基线 = mTop + 键高/4 × 1.1
+        // 主字母  ：x 单元格居中，基线 = 键中线 + 1.0 字高（存在上滑符号时 1.5 字高）
+        // 双拼提示：x 单元格居中，基线 = mTop + 键高/4 × 3 + 键高/4 / 2
+        val cellLeft = softKey.mLeft.toFloat()
+        val cellWidth = (softKey.mRight - softKey.mLeft).toFloat()
+        val cellTop = softKey.mTop.toFloat()
+        val cellCenterY = (softKey.mBottom + softKey.mTop) / 2.0f
+        val quarterHeight = (softKey.mBottom - softKey.mTop) / 4.0f
+
         if (!softKey.bdsSuppressText) {
         if (showSmallSymbol && !hasSkinCap) {
             mPaint.color = smallSymbolColor
             applyFontWeightToPaint(mPaint, keyboardFontWeight)
             mPaint.textSize = mNormalKeyTextSizeSmall.toFloat()
-            val smallMetrics = mPaint.fontMetrics
-            val smallCy = textRect.top + textRect.height() * 0.22f
-            var x = cx - mPaint.measureText(keyLabelSmall) / 2.0f
-            var y = smallCy - (smallMetrics.ascent + smallMetrics.descent) / 2.0f
-            if (keyLabelSmall == "。" || keyLabelSmall == ".") {
-                x += mPaint.textSize * 0.14f
-            }
+            val x = cellLeft + (cellWidth - mPaint.measureText(keyLabelSmall)) / 2.0f
+            val y = cellTop + quarterHeight * 1.1f
             canvas.drawText(keyLabelSmall, x, y, mPaint)
         }
         if (null != keyIcon) {
@@ -743,37 +756,28 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
             keyIcon.setTint(textColor)
             keyIcon.setBounds(iconLeft, iconTop, iconLeft + iconW, iconTop + iconH)
             keyIcon.draw(canvas)
-        } else if (!TextUtils.isEmpty(keyLabel)) { // Label在可见按键表面严格上下左右居中
+        } else if (!TextUtils.isEmpty(keyLabel)) {
             mPaint.color = textColor
             applyFontWeightToPaint(mPaint, keyboardFontWeight)
             mPaint.textSize = mNormalKeyTextSize.toFloat()
-            val fontMetrics = mPaint.fontMetrics
-            val labelCy = if (showSmallSymbol) {
-                textRect.top + textRect.height() * 0.60f
+            // 皮肤键帽的内容矩形与单元格不同，仍以键帽内容区居中，避免文字跑出键帽
+            val x = if (hasSkinCap) cx - mPaint.measureText(keyLabel) / 2.0f
+                    else cellLeft + (cellWidth - mPaint.measureText(keyLabel)) / 2.0f
+            val y = if (hasSkinCap) {
+                val fontMetrics = mPaint.fontMetrics
+                cy - (fontMetrics.ascent + fontMetrics.descent) / 2.0f
             } else {
-                cy
-            }
-            var y = labelCy - (fontMetrics.ascent + fontMetrics.descent) / 2.0f
-
-            var x = cx - mPaint.measureText(keyLabel) / 2.0f
-            if (keyLabel == "，" || keyLabel == ",") {
-                x += mPaint.textSize * 0.14f
-                if (keyboardSymbol && !TextUtils.isEmpty(keyLabelSmall)) {
-                    y -= mPaint.textSize * 0.05f
-                } else {
-                    y -= mPaint.textSize * 0.08f
-                }
+                // 原版：主字母始终压在中线下方，带小符号时再额外下移半个字高
+                cellCenterY + if (keyLabelSmall.isEmpty()) labelBaselineShift else labelBaselineShift * 1.5f
             }
             canvas.drawText(keyLabel, x, y, mPaint)
         }
-        if (!hasSkinCap && keyboardMnemonic && !TextUtils.isEmpty(keyMnemonic)) {  // 助记符位于按键下方
+        if (!hasSkinCap && keyboardMnemonic && !TextUtils.isEmpty(keyMnemonic)) {  // 双拼提示位于键位中下方
             mPaint.color = textColor
             applyFontWeightToPaint(mPaint, keyboardFontWeight)
             mPaint.textSize = mNormalKeyTextSizeSmall.toFloat() * 0.7f
-            val mnemonicMetrics = mPaint.fontMetrics
-            val mnemonicCy = textRect.top + textRect.height() * 0.82f
-            val x = cx - mPaint.measureText(keyMnemonic) / 2.0f
-            val y = mnemonicCy - (mnemonicMetrics.ascent + mnemonicMetrics.descent) / 2.0f
+            val x = cellLeft + (cellWidth - mPaint.measureText(keyMnemonic)) / 2.0f
+            val y = cellTop + quarterHeight * 3 + quarterHeight / 2.0f
             canvas.drawText(keyMnemonic, x, y, mPaint)
         }
         }
