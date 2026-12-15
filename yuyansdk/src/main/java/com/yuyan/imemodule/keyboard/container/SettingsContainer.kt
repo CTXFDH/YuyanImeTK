@@ -9,6 +9,8 @@ import com.yuyan.imemodule.R
 import com.yuyan.imemodule.adapter.MenuAdapter
 import com.yuyan.imemodule.application.CustomConstant
 import com.yuyan.imemodule.data.menuSkbFunsPreset
+import com.yuyan.imemodule.data.soundMuteMenuLabel
+import com.yuyan.imemodule.data.soundMuteMenuItem
 import com.yuyan.imemodule.data.theme.Theme
 import com.yuyan.imemodule.data.theme.ThemeManager.activeTheme
 import com.yuyan.imemodule.database.DataBaseKT
@@ -16,6 +18,7 @@ import com.yuyan.imemodule.database.entry.SkbFun
 import com.yuyan.imemodule.entity.SkbFunItem
 import com.yuyan.imemodule.manager.InputModeSwitcher
 import com.yuyan.imemodule.prefs.AppPrefs
+import com.yuyan.imemodule.prefs.InputFeedbacks
 import com.yuyan.imemodule.prefs.behavior.DoublePinyinSchemaMode
 import com.yuyan.imemodule.prefs.behavior.SkbMenuMode
 import com.yuyan.imemodule.utils.AppUtil
@@ -73,7 +76,10 @@ class SettingsContainer(context: Context, inputView: InputView) : BaseContainer(
         funItems.clear()
         for(item in DataBaseKT.instance.skbFunDao().getAllMenu()){
             val skbMenuMode = menuSkbFunsPreset[SkbMenuMode.decode(item.name)]
-            if(skbMenuMode != null)funItems.add(skbMenuMode)
+            if(skbMenuMode != null){
+                // 「静音30分」按钮文案随剩余时间变化，用独立条目，避免污染共享的预置菜单
+                funItems.add(if (skbMenuMode.skbMenuMode == SkbMenuMode.Feedback) soundMuteMenuItem() else skbMenuMode)
+            }
         }
         if (funItems.none { it.skbMenuMode == SkbMenuMode.Theme }) {
             menuSkbFunsPreset[SkbMenuMode.Theme]?.let { funItems.add(it) }
@@ -118,6 +124,42 @@ class SettingsContainer(context: Context, inputView: InputView) : BaseContainer(
             return@setOnItemLongClickListener false
         }
         mRVMenuLayout!!.setAdapter(adapter)
+        startMuteCountdown()
+    }
+
+    // --- 「静音30分」按钮倒计时刷新 ---
+    private val muteCountdownRunnable = object : Runnable {
+        override fun run() {
+            refreshMuteMenuItem()
+            if (InputFeedbacks.isTemporaryMuteActive()) {
+                postDelayed(this, 1_000L)
+            }
+        }
+    }
+
+    /** 静音中时每秒刷新「静音30分」按钮上的剩余时间；未静音则停止刷新 */
+    private fun startMuteCountdown() {
+        removeCallbacks(muteCountdownRunnable)
+        refreshMuteMenuItem()
+        if (InputFeedbacks.isTemporaryMuteActive()) {
+            postDelayed(muteCountdownRunnable, 1_000L)
+        }
+    }
+
+    private fun refreshMuteMenuItem() {
+        val index = funItems.indexOfFirst { it.skbMenuMode == SkbMenuMode.Feedback }
+        if (index < 0) return
+        val item = funItems[index]
+        val label = soundMuteMenuLabel()
+        if (item.funName != label) {
+            item.funName = label
+            if (!isDragEnabled) adapter?.notifyItemChanged(index)
+        }
+    }
+
+    override fun onDetachedFromWindow() {
+        removeCallbacks(muteCountdownRunnable)
+        super.onDetachedFromWindow()
     }
 
     fun enableDragItem(enable: Boolean) {

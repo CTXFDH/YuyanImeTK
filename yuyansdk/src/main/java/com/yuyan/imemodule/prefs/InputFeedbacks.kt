@@ -78,6 +78,43 @@ object InputFeedbacks {
         }
     }
 
+    // --- 临时静音（功能栏「静音30分」）：从现在起限时不出声，到时自动恢复 ---
+
+    private val muteUntilPref = AppPrefs.getInstance().internal.soundMuteUntil
+
+    /** 临时静音剩余毫秒数，0 表示当前没有临时静音 */
+    @JvmStatic
+    fun temporaryMuteRemainingMs(now: Long = System.currentTimeMillis()): Long {
+        return try {
+            (muteUntilPref.getValue() - now).coerceAtLeast(0L)
+        } catch (_: Exception) {
+            0L
+        }
+    }
+
+    /** 是否处于临时静音中 */
+    @JvmStatic
+    fun isTemporaryMuteActive(now: Long = System.currentTimeMillis()): Boolean =
+        temporaryMuteRemainingMs(now) > 0L
+
+    /** 从现在起静音指定分钟数，到点自动恢复 */
+    @JvmStatic
+    fun startTemporaryMute(minutes: Int) {
+        if (minutes <= 0) return
+        muteUntilPref.setValue(System.currentTimeMillis() + minutes * 60_000L)
+    }
+
+    /** 取消临时静音，立即恢复按键音 */
+    @JvmStatic
+    fun cancelTemporaryMute() {
+        muteUntilPref.setValue(0L)
+    }
+
+    /** 当前是否整体不出声：静音时段 或 临时静音 命中其一即静音 */
+    @JvmStatic
+    fun isSilentNow(now: Long = System.currentTimeMillis()): Boolean =
+        isQuietHoursNow(now) || isTemporaryMuteActive(now)
+
     private val soundEffectStandardPref = AppPrefs.getInstance().internal.soundEffectStandard
     private val soundEffectSpaceBarPref = AppPrefs.getInstance().internal.soundEffectSpaceBar
     private val soundEffectDeletePref = AppPrefs.getInstance().internal.soundEffectDelete
@@ -239,7 +276,7 @@ object InputFeedbacks {
      *                         避免用户半夜调音效时误以为音效坏了。
      */
     fun soundEffect(effect: SoundEffect, ignoreQuietHours: Boolean = false) {
-        if (!ignoreQuietHours && isQuietHoursNow()) return
+        if (!ignoreQuietHours && isSilentNow()) return
 
         val baseVolume = when {
             soundOnKeyPress < 5 -> -1f

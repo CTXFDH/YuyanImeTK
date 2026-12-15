@@ -12,7 +12,7 @@ val menuSkbFunsPreset: Map<SkbMenuMode, SkbFunItem> = hashMapOf(
     SkbMenuMode.ClipBoard to SkbFunItem(Launcher.instance.context.getString(R.string.clipboard), R.drawable.ic_menu_clipboard, SkbMenuMode.ClipBoard),
     SkbMenuMode.Phrases to SkbFunItem(Launcher.instance.context.getString(R.string.phrases), R.drawable.ic_menu_phrases, SkbMenuMode.Phrases),
     SkbMenuMode.DarkTheme to SkbFunItem(Launcher.instance.context.getString(R.string.keyboard_theme_night), R.drawable.ic_menu_dark, SkbMenuMode.DarkTheme),
-    SkbMenuMode.Feedback to SkbFunItem(Launcher.instance.context.getString(R.string.keyboard_feedback), R.drawable.ic_menu_touch, SkbMenuMode.Feedback),
+    SkbMenuMode.Feedback to SkbFunItem(Launcher.instance.context.getString(R.string.sound_mute_30_title), R.drawable.ic_menu_mute, SkbMenuMode.Feedback),
     SkbMenuMode.OneHanded to SkbFunItem(Launcher.instance.context.getString(R.string.keyboard_one_handed_mod), R.drawable.ic_menu_one_hand, SkbMenuMode.OneHanded),
     SkbMenuMode.NumberRow to SkbFunItem(Launcher.instance.context.getString(R.string.engish_full_keyboard), R.drawable.ic_menu_shuzihang, SkbMenuMode.NumberRow),
     SkbMenuMode.JianFan to SkbFunItem(Launcher.instance.context.getString(R.string.setting_jian_fan), R.drawable.ic_menu_fanti, SkbMenuMode.JianFan),
@@ -31,3 +31,16 @@ val menuSkbFunsPreset: Map<SkbMenuMode, SkbFunItem> = hashMapOf(
     SkbMenuMode.SwitchIME to SkbFunItem("切换输入法", R.drawable.ic_menu_language, SkbMenuMode.SwitchIME),
     SkbMenuMode.VoiceInput to SkbFunItem("语音输入", R.drawable.ic_menu_voice, SkbMenuMode.VoiceInput),
     )
+
+/** 功能栏「静音30分」按钮的当前文案：未静音时提示可点，静音中显示剩余分钟数 */
+fun soundMuteMenuLabel(): String {
+    val context = Launcher.instance.context
+    val remainMs = com.yuyan.imemodule.prefs.InputFeedbacks.temporaryMuteRemainingMs()
+    if (remainMs <= 0L) return context.getString(R.string.sound_mute_30_title)
+    val minutes = ((remainMs + 59_999L) / 60_000L).coerceAtLeast(1L)
+    return context.getString(R.string.sound_mute_remaining, minutes)
+}
+
+/** 单独构造「静音30分」按钮条目，避免污染共享的 menuSkbFunsPreset */
+fun soundMuteMenuItem(): SkbFunItem =
+    SkbFunItem(soundMuteMenuLabel(), R.drawable.ic_menu_mute, SkbMenuMode.Feedback)

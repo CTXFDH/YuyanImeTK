@@ -61,6 +61,7 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
         val soundQuietHoursEnable = bool("sound_quiet_hours_enable", true)     //是否启用按键音静音时段（默认开启）
         val soundQuietStartTime = string("sound_quiet_start_time", SoundQuietHours.DEFAULT_START)   //按键音静音开始时间（默认22:00）
         val soundQuietEndTime = string("sound_quiet_end_time", SoundQuietHours.DEFAULT_END)     //按键音静音结束时间（默认次日07:00）
+        val soundMuteUntil = long("sound_mute_until", 0L)     //临时静音的截止时间戳（毫秒），0表示未开启
 
         val soundEffectStandard = string("sound_effect_standard", "默认")
         val soundEffectSpaceBar = string("sound_effect_spacebar", "默认")

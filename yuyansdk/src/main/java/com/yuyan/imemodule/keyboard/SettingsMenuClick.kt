@@ -1,11 +1,14 @@
 package com.yuyan.imemodule.keyboard
 
+import android.widget.Toast
+import com.yuyan.imemodule.R
 import com.yuyan.imemodule.application.CustomConstant
 import com.yuyan.imemodule.application.Launcher
 import com.yuyan.imemodule.data.flower.FlowerTypefaceMode
 import com.yuyan.imemodule.data.theme.ThemeManager
 import com.yuyan.imemodule.manager.InputModeSwitcher
 import com.yuyan.imemodule.prefs.AppPrefs
+import com.yuyan.imemodule.prefs.InputFeedbacks
 import com.yuyan.imemodule.prefs.behavior.SkbMenuMode
 import com.yuyan.imemodule.prefs.behavior.SymbolMode
 import com.yuyan.imemodule.singleton.EnvironmentSingleton
@@ -72,7 +75,23 @@ fun onSettingsMenuClick(inputView: InputView, skbMenuMode: SkbMenuMode) {
             inputView.updateTheme()
         }
         SkbMenuMode.Feedback -> {
-            AppUtil.launchSettingsToKeyboard(Launcher.instance.context)
+            // 「静音30分」：点一下从当前时刻起静音 30 分钟，到点自动恢复；静音中再点则取消
+            val wasMuted = InputFeedbacks.isTemporaryMuteActive()
+            if (wasMuted) {
+                InputFeedbacks.cancelTemporaryMute()
+            } else {
+                InputFeedbacks.startTemporaryMute(30)
+            }
+            Toast.makeText(
+                inputView.context,
+                if (wasMuted) R.string.sound_mute_canceled else R.string.sound_mute_started,
+                Toast.LENGTH_SHORT
+            ).show()
+            inputView.updateCandidateBar()
+            (KeyboardManager.instance.currentContainer as? SettingsContainer)?.let {
+                it.showSettingsView()
+                if (it.isDragEnabled) it.enableDragItem(true)
+            }
         }
         SkbMenuMode.Theme -> {
             KeyboardManager.instance.switchKeyboard()
