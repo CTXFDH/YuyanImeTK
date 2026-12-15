@@ -52,8 +52,8 @@ object KeyboardData {
     val layoutT9Number: Map<SkbStyleMode, ArrayList<Array<Int>>> = linkedMapOf(
         SkbStyleMode.Yuyan to arrayListOf(
             arrayOf(InputModeSwitcher.USER_KEYCODE_LEFT_SYMBOL, 8, 9, 10, KeyEvent.KEYCODE_DEL),
-            arrayOf(11, 12, 13, InputModeSwitcher.USER_KEYCODE_LEFT_PERIOD),
-            arrayOf(14, 15, 16, KeyEvent.KEYCODE_PLUS))
+            arrayOf(11, 12, 13, KeyEvent.KEYCODE_PLUS),
+            arrayOf(14, 15, 16, InputModeSwitcher.USER_KEYCODE_LEFT_PERIOD))
     )
 
     val layoutTextEdit: Map<SkbStyleMode, ArrayList<Array<Int>>> = linkedMapOf(
