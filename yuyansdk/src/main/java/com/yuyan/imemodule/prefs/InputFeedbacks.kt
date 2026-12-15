@@ -19,63 +19,62 @@ import com.yuyan.imemodule.utils.vibrator
  * 1. 现代线性马达 Rich Haptics 预设 (Android 10+) 与后台异步分发，消除主线程 Binder 阻塞。
  * 2. SoundPool 音频生命周期管理：引入 45 秒空闲休眠与自动释放机制，防止键盘常驻在后台时长时间占用 AudioTrack 与系统音频通道。
  * 3. 动态按需加载，按键被再次敲击时无感自恢复。
+ * 4. 按键音静音时段：默认 22:00 → 次日 07:00 内不播放按键音，判断逻辑见 [SoundQuietHours]。
  */
 object InputFeedbacks {
 
     private val soundOnKeyPress by AppPrefs.getInstance().internal.soundOnKeyPress
     private val vibrationAmplitude by AppPrefs.getInstance().internal.vibrationAmplitude
-    private val soundTimeRangeEnable by AppPrefs.getInstance().internal.soundTimeRangeEnable
-    private val soundStartTime by AppPrefs.getInstance().internal.soundStartTime
-    private val soundEndTime by AppPrefs.getInstance().internal.soundEndTime
 
-    private val soundStartTimePref = AppPrefs.getInstance().internal.soundStartTime
-    private val soundEndTimePref = AppPrefs.getInstance().internal.soundEndTime
+    // 按键音静音时段：默认开启，默认 22:00 → 次日 07:00 内不响
+    private val quietHoursEnable by AppPrefs.getInstance().internal.soundQuietHoursEnable
+    private val quietStartTimePref = AppPrefs.getInstance().internal.soundQuietStartTime
+    private val quietEndTimePref = AppPrefs.getInstance().internal.soundQuietEndTime
 
-    @Volatile private var cachedStartMinutes: Int = -1
-    @Volatile private var cachedEndMinutes: Int = -1
+    private val defaultQuietStart = SoundQuietHours.parseMinutes(SoundQuietHours.DEFAULT_START, 22 * 60)
+    private val defaultQuietEnd = SoundQuietHours.parseMinutes(SoundQuietHours.DEFAULT_END, 7 * 60)
 
-    private fun getParsedStartMinutes(): Int {
-        if (cachedStartMinutes < 0) {
-            cachedStartMinutes = runCatching {
-                val parts = soundStartTime.split(":")
-                parts[0].toInt() * 60 + parts[1].toInt()
-            }.getOrDefault(0)
+    @Volatile private var cachedQuietStart: Int = 22 * 60
+    @Volatile private var cachedQuietEnd: Int = 7 * 60
+    @Volatile private var cachedQuietStartRaw: String? = null
+    @Volatile private var cachedQuietEndRaw: String? = null
+
+    /** 读取当前静音窗口（一天内分钟数），时段字符串变化时自动重新解析 */
+    private fun refreshQuietWindow() {
+        val startRaw = quietStartTimePref.getValue()
+        val endRaw = quietEndTimePref.getValue()
+        if (startRaw != cachedQuietStartRaw || endRaw != cachedQuietEndRaw) {
+            cachedQuietStart = SoundQuietHours.parseMinutes(startRaw, defaultQuietStart)
+            cachedQuietEnd = SoundQuietHours.parseMinutes(endRaw, defaultQuietEnd)
+            cachedQuietStartRaw = startRaw
+            cachedQuietEndRaw = endRaw
         }
-        return cachedStartMinutes
     }
 
-    private fun getParsedEndMinutes(): Int {
-        if (cachedEndMinutes < 0) {
-            cachedEndMinutes = runCatching {
-                val parts = soundEndTime.split(":")
-                parts[0].toInt() * 60 + parts[1].toInt()
-            }.getOrDefault(1439)
+    @Volatile private var cachedMinuteOfDay: Int = -1
+    @Volatile private var cachedMinuteStamp: Long = Long.MIN_VALUE
+
+    /** 当前本地时间在一天内的分钟数，按分钟粒度缓存，避免每次按键都新建 Calendar */
+    private fun minuteOfDay(now: Long): Int {
+        val stamp = Math.floorDiv(now, 60_000L)
+        if (stamp != cachedMinuteStamp) {
+            val calendar = java.util.Calendar.getInstance().apply { timeInMillis = now }
+            cachedMinuteOfDay = calendar.get(java.util.Calendar.HOUR_OF_DAY) * 60 + calendar.get(java.util.Calendar.MINUTE)
+            cachedMinuteStamp = stamp
         }
-        return cachedEndMinutes
+        return cachedMinuteOfDay
     }
 
-    private fun invalidateTimeRangeCache() {
-        cachedStartMinutes = -1
-        cachedEndMinutes = -1
-    }
-
-    private fun isCurrentTimeInSoundRange(): Boolean {
-        if (!soundTimeRangeEnable) return true
+    /** 当前是否处于用户设置的静音时段（该时段内不播放按键音） */
+    @JvmStatic
+    fun isQuietHoursNow(now: Long = System.currentTimeMillis()): Boolean {
+        if (!quietHoursEnable) return false
         return try {
-            val now = System.currentTimeMillis()
-            val tzOffset = java.util.TimeZone.getDefault().getOffset(now)
-            val localMinutes = (((now + tzOffset) / 60000) % 1440).toInt()
-
-            val startMinutes = getParsedStartMinutes()
-            val endMinutes = getParsedEndMinutes()
-
-            if (startMinutes <= endMinutes) {
-                localMinutes in startMinutes..endMinutes
-            } else {
-                localMinutes >= startMinutes || localMinutes <= endMinutes
-            }
+            refreshQuietWindow()
+            SoundQuietHours.isQuiet(minuteOfDay(now), cachedQuietStart, cachedQuietEnd)
         } catch (_: Exception) {
-            true
+            // 判断失败时不静音，避免误吞按键音
+            false
         }
     }
 
@@ -131,8 +130,6 @@ object InputFeedbacks {
         soundEffectSpaceBarPref.registerOnChangeListener { _, _ -> preloadCurrentSounds() }
         soundEffectDeletePref.registerOnChangeListener { _, _ -> preloadCurrentSounds() }
         soundEffectReturnPref.registerOnChangeListener { _, _ -> preloadCurrentSounds() }
-        soundStartTimePref.registerOnChangeListener { _, _ -> invalidateTimeRangeCache() }
-        soundEndTimePref.registerOnChangeListener { _, _ -> invalidateTimeRangeCache() }
     }
 
     private fun loadSoundFromAssets(fileName: String, pool: SoundPool): Int {
@@ -236,8 +233,13 @@ object InputFeedbacks {
         Standard, SpaceBar, Delete, Return
     }
 
-    fun soundEffect(effect: SoundEffect) {
-        if (!isCurrentTimeInSoundRange()) return
+    /**
+     * 播放按键音。
+     * @param ignoreQuietHours 仅设置页试听时传 true：静音时段内也能试听到所选音效，
+     *                         避免用户半夜调音效时误以为音效坏了。
+     */
+    fun soundEffect(effect: SoundEffect, ignoreQuietHours: Boolean = false) {
+        if (!ignoreQuietHours && isQuietHoursNow()) return
 
         val baseVolume = when {
             soundOnKeyPress < 5 -> -1f

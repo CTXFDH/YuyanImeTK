@@ -58,9 +58,9 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
         val soundOnKeyPress = int("key_press_vibration_amplitude",0)     //按键音量
         val keyPressVolume = int("key_press_sound_volume_percentage", 80) // 按键音量 1-100%
         val vibrationAmplitude = int("key_press_sound_volume", 0)     //触感强度
-        val soundTimeRangeEnable = bool("sound_time_range_enable", false)  // 是否启用按键音时间段限制
-        val soundStartTime = string("sound_start_time", "11:00")            // 按键音开启起始时间
-        val soundEndTime = string("sound_end_time", "15:00")              // 按键音开启结束时间
+        val soundQuietHoursEnable = bool("sound_quiet_hours_enable", true)     //是否启用按键音静音时段（默认开启）
+        val soundQuietStartTime = string("sound_quiet_start_time", SoundQuietHours.DEFAULT_START)   //按键音静音开始时间（默认22:00）
+        val soundQuietEndTime = string("sound_quiet_end_time", SoundQuietHours.DEFAULT_END)     //按键音静音结束时间（默认次日07:00）
 
         val soundEffectStandard = string("sound_effect_standard", "默认")
         val soundEffectSpaceBar = string("sound_effect_spacebar", "默认")

@@ -49,17 +49,18 @@ object DevicesUtils {
 
     /**
      * 播放按键按下的声音
+     * @param preview 设置页试听时传 true，静音时段内也能试听所选音效
      */
 	@JvmStatic
-	fun tryPlayKeyDown(code: Int = 0) {
-        var soundEffect = SoundEffect.Standard
-        soundEffect = when (code) {
+	@JvmOverloads
+	fun tryPlayKeyDown(code: Int = 0, preview: Boolean = false) {
+        val effect = when (code) {
             KeyEvent.KEYCODE_DEL -> SoundEffect.Delete
             KeyEvent.KEYCODE_SPACE -> SoundEffect.SpaceBar
             KeyEvent.KEYCODE_ENTER -> SoundEffect.Return
             else -> SoundEffect.Standard
         }
-        soundEffect(soundEffect)
+        soundEffect(effect, preview)
     }
 
     /**

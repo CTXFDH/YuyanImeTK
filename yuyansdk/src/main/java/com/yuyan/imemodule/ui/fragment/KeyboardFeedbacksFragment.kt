@@ -14,6 +14,7 @@ import androidx.fragment.app.Fragment
 import com.yuyan.imemodule.R
 import com.yuyan.imemodule.prefs.AppPrefs
 import com.yuyan.imemodule.prefs.InputFeedbacks
+import com.yuyan.imemodule.prefs.SoundQuietHours
 import com.yuyan.imemodule.utils.DevicesUtils
 import com.yuyan.imemodule.view.widget.seekbar.SignSeekBar
 import splitties.dimensions.dp
@@ -48,9 +49,9 @@ class KeyboardFeedbacksFragment : Fragment() {
         val soundOnKeyPress by AppPrefs.getInstance().internal.soundOnKeyPress
         val vibrationAmplitude by AppPrefs.getInstance().internal.vibrationAmplitude
 
-        val soundTimeRangeEnablePref = AppPrefs.getInstance().internal.soundTimeRangeEnable
-        val soundStartTimePref = AppPrefs.getInstance().internal.soundStartTime
-        val soundEndTimePref = AppPrefs.getInstance().internal.soundEndTime
+        val soundQuietEnablePref = AppPrefs.getInstance().internal.soundQuietHoursEnable
+        val soundQuietStartPref = AppPrefs.getInstance().internal.soundQuietStartTime
+        val soundQuietEndPref = AppPrefs.getInstance().internal.soundQuietEndTime
 
         val soundEffectStandardPref = AppPrefs.getInstance().internal.soundEffectStandard
         val soundEffectSpaceBarPref = AppPrefs.getInstance().internal.soundEffectSpaceBar
@@ -240,10 +241,10 @@ class KeyboardFeedbacksFragment : Fragment() {
                             renderTabsAndOptions(enabled)
 
                             when (effect) {
-                                InputFeedbacks.SoundEffect.Standard -> DevicesUtils.tryPlayKeyDown(KeyEvent.KEYCODE_A)
-                                InputFeedbacks.SoundEffect.SpaceBar -> DevicesUtils.tryPlayKeyDown(KeyEvent.KEYCODE_SPACE)
-                                InputFeedbacks.SoundEffect.Delete -> DevicesUtils.tryPlayKeyDown(KeyEvent.KEYCODE_DEL)
-                                InputFeedbacks.SoundEffect.Return -> DevicesUtils.tryPlayKeyDown(KeyEvent.KEYCODE_ENTER)
+                                InputFeedbacks.SoundEffect.Standard -> DevicesUtils.tryPlayKeyDown(KeyEvent.KEYCODE_A, preview = true)
+                                InputFeedbacks.SoundEffect.SpaceBar -> DevicesUtils.tryPlayKeyDown(KeyEvent.KEYCODE_SPACE, preview = true)
+                                InputFeedbacks.SoundEffect.Delete -> DevicesUtils.tryPlayKeyDown(KeyEvent.KEYCODE_DEL, preview = true)
+                                InputFeedbacks.SoundEffect.Return -> DevicesUtils.tryPlayKeyDown(KeyEvent.KEYCODE_ENTER, preview = true)
                             }
                         }
                     }
@@ -287,7 +288,7 @@ class KeyboardFeedbacksFragment : Fragment() {
             override fun getProgressOnFinally(signSeekBar: SignSeekBar?, progress: Int, progressFloat: Float, fromUser: Boolean) {}
             override fun getProgressOnActionUp(signSeekBar: SignSeekBar?, progress: Int, progressFloat: Float) {
                 AppPrefs.getInstance().internal.soundOnKeyPress.setValue(progress)
-                DevicesUtils.tryPlayKeyDown()
+                DevicesUtils.tryPlayKeyDown(preview = true)
             }
         })
 
@@ -327,16 +328,16 @@ class KeyboardFeedbacksFragment : Fragment() {
             gravity = gravityVerticalCenter
         }
 
-        val soundTimeRangeTitle = textView {
-            setText(R.string.sound_time_range_title)
+        val soundQuietTitle = textView {
+            setText(R.string.sound_quiet_hours_title)
             textSize = 15.5f
             typeface = android.graphics.Typeface.DEFAULT_BOLD
             setTextColor(titleTextColor)
             gravity = gravityVerticalCenter
         }
 
-        val soundTimeRangeSwitch = switch {
-            isChecked = soundTimeRangeEnablePref.getValue()
+        val soundQuietSwitch = switch {
+            isChecked = soundQuietEnablePref.getValue()
         }
 
         val startTimeLabel = textView {
@@ -345,7 +346,7 @@ class KeyboardFeedbacksFragment : Fragment() {
             setTextColor(summaryTextColor)
         }
         val startTimeValTv = textView {
-            text = soundStartTimePref.getValue()
+            text = soundQuietStartPref.getValue()
             textSize = 14f
             typeface = android.graphics.Typeface.DEFAULT_BOLD
             setTextColor(accentColor)
@@ -364,7 +365,7 @@ class KeyboardFeedbacksFragment : Fragment() {
             setTextColor(summaryTextColor)
         }
         val endTimeValTv = textView {
-            text = soundEndTimePref.getValue()
+            text = soundQuietEndPref.getValue()
             textSize = 14f
             typeface = android.graphics.Typeface.DEFAULT_BOLD
             setTextColor(accentColor)
@@ -377,6 +378,13 @@ class KeyboardFeedbacksFragment : Fragment() {
             add(endTimeValTv, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(8) })
         }
 
+        val quietHint = textView {
+            setText(R.string.sound_quiet_hours_summary)
+            textSize = 12.5f
+            setTextColor(summaryTextColor)
+            setPadding(0, dp(2), 0, dp(12))
+        }
+
         val timePickerLayout = horizontalLayout {
             weightSum = 2f
             setPadding(0, 0, 0, dp(12))
@@ -386,37 +394,32 @@ class KeyboardFeedbacksFragment : Fragment() {
 
         fun updateTimePickerState(enabled: Boolean) {
             timePickerLayout.visibility = if (enabled) View.VISIBLE else View.GONE
+            quietHint.visibility = if (enabled) View.VISIBLE else View.GONE
         }
 
-        updateTimePickerState(soundTimeRangeEnablePref.getValue())
+        updateTimePickerState(soundQuietEnablePref.getValue())
 
-        soundTimeRangeSwitch.setOnCheckedChangeListener { _, isChecked ->
-            soundTimeRangeEnablePref.setValue(isChecked)
+        soundQuietSwitch.setOnCheckedChangeListener { _, isChecked ->
+            soundQuietEnablePref.setValue(isChecked)
             updateTimePickerState(isChecked)
         }
 
         startTimeBtn.setOnClickListener {
-            val curTime = soundStartTimePref.getValue()
-            val parts = curTime.split(":")
-            val curHour = parts.getOrNull(0)?.toIntOrNull() ?: 11
-            val curMin = parts.getOrNull(1)?.toIntOrNull() ?: 0
+            val curMinutes = SoundQuietHours.parseMinutes(soundQuietStartPref.getValue(), 22 * 60)
             android.app.TimePickerDialog(requireContext(), { _, h, m ->
                 val formatted = String.format(java.util.Locale.getDefault(), "%02d:%02d", h, m)
-                soundStartTimePref.setValue(formatted)
+                soundQuietStartPref.setValue(formatted)
                 startTimeValTv.text = formatted
-            }, curHour, curMin, true).show()
+            }, curMinutes / 60, curMinutes % 60, true).show()
         }
 
         endTimeBtn.setOnClickListener {
-            val curTime = soundEndTimePref.getValue()
-            val parts = curTime.split(":")
-            val curHour = parts.getOrNull(0)?.toIntOrNull() ?: 15
-            val curMin = parts.getOrNull(1)?.toIntOrNull() ?: 0
+            val curMinutes = SoundQuietHours.parseMinutes(soundQuietEndPref.getValue(), 7 * 60)
             android.app.TimePickerDialog(requireContext(), { _, h, m ->
                 val formatted = String.format(java.util.Locale.getDefault(), "%02d:%02d", h, m)
-                soundEndTimePref.setValue(formatted)
+                soundQuietEndPref.setValue(formatted)
                 endTimeValTv.text = formatted
-            }, curHour, curMin, true).show()
+            }, curMinutes / 60, curMinutes % 60, true).show()
         }
 
         val vibrationTitle = textView {
@@ -472,22 +475,27 @@ class KeyboardFeedbacksFragment : Fragment() {
                 below(soundTitle)
                 startOfParent(itemMargin)
                 endOfParent(itemMargin)
-                above(soundTimeRangeTitle)
+                above(soundQuietTitle)
             })
 
-            // 3. 按键音开启时段
-            add(soundTimeRangeTitle, lParams(matchConstraints, lineHeight) {
+            // 3. 按键音静音时段（默认 22:00 至次日 07:00）
+            add(soundQuietTitle, lParams(matchConstraints, lineHeight) {
                 below(soundSeekBar)
                 startOfParent(itemMargin)
-                before(soundTimeRangeSwitch)
+                before(soundQuietSwitch)
                 above(timePickerLayout)
             })
-            add(soundTimeRangeSwitch, lParams(matchConstraints, lineHeight) {
-                topToTopOf(soundTimeRangeTitle)
+            add(soundQuietSwitch, lParams(matchConstraints, lineHeight) {
+                topToTopOf(soundQuietTitle)
                 endOfParent(itemMargin)
             })
             add(timePickerLayout, lParams(width = LinearLayout.LayoutParams.MATCH_PARENT, height = LinearLayout.LayoutParams.WRAP_CONTENT) {
-                below(soundTimeRangeTitle)
+                below(soundQuietTitle)
+                startOfParent(itemMargin)
+                endOfParent(itemMargin)
+            })
+            add(quietHint, lParams(matchConstraints, LinearLayout.LayoutParams.WRAP_CONTENT) {
+                below(timePickerLayout)
                 startOfParent(itemMargin)
                 endOfParent(itemMargin)
             })

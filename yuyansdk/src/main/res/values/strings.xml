@@ -142,7 +142,8 @@
     <string name="holding_habit_right">右手持机</string>
     <string name="whether_reset_switch_preference">是否要将此设置重置为默认值？</string>
     <string name="button_sound_volume">按键音量</string>
-    <string name="sound_time_range_title">按键音开启时段</string>
+    <string name="sound_quiet_hours_title">按键音静音时段</string>
+    <string name="sound_quiet_hours_summary">该时段内不播放按键音，支持跨天（如 22:00 至次日 07:00）</string>
     <string name="sound_start_time">开始时间</string>
     <string name="sound_end_time">结束时间</string>
     <string name="sound_effect_category">按键音效</string>
