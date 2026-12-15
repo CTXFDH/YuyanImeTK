@@ -39,7 +39,12 @@ class VoiceKeyboardContainer(context: Context, inputView: InputView) : BaseConta
         onStateChanged = { state ->
             voiceState = state.voiceRecognitionState
             if (state.voiceRecognitionState == RecognitionState.ERROR) {
-                isVoiceActive = false
+                if (isVoiceActive) {
+                    isVoiceActive = false
+                    com.yuyan.imemodule.utils.VoicePromptTone.playStop()
+                } else {
+                    isVoiceActive = false
+                }
                 val isModelReady = com.yuyan.imemodule.speech.AsrModelManager(context).isModelReady()
                 val msg = if (isModelReady) "语音引擎启动异常，请重试" else "未导入离线语音模型：请在【设置-方案与数据-语音识别设置】中导入模型包"
                 Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
@@ -47,7 +52,11 @@ class VoiceKeyboardContainer(context: Context, inputView: InputView) : BaseConta
         },
         getState = { com.yuyan.imemodule.service.VoiceState(voiceRecognitionState = voiceState) },
         getInputConnection = { inputView.imeService.currentInputConnection },
-        onVoiceComplete = { isVoiceActive = false },
+        onVoiceComplete = {
+            // 语音键盘里同样有开始/结束提示音，和候选栏语音按钮保持一致
+            if (isVoiceActive) com.yuyan.imemodule.utils.VoicePromptTone.playStop()
+            isVoiceActive = false
+        },
         onAmplitudeChanged = { amp -> voiceAmplitude = amp },
         onSpectrumChanged = { spec -> voiceSpectrum = spec }
     )
@@ -119,6 +128,7 @@ class VoiceKeyboardContainer(context: Context, inputView: InputView) : BaseConta
                         if (isVoiceActive) {
                             isVoiceActive = false
                             DevicesUtils.tryVibrate(this@VoiceKeyboardContainer, isRelease = true)
+                            com.yuyan.imemodule.utils.VoicePromptTone.playStop()
                             voiceHandler.finishRecognition()
                         }
                     },
@@ -137,6 +147,7 @@ class VoiceKeyboardContainer(context: Context, inputView: InputView) : BaseConta
             isVoiceActive = true
             DevicesUtils.tryVibrate(this@VoiceKeyboardContainer, isRelease = false)
             DevicesUtils.tryPlayKeyDown(KeyEvent.KEYCODE_SPACE)
+            com.yuyan.imemodule.utils.VoicePromptTone.playStart()
             voiceHandler.startRecognition()
         } else {
             Toast.makeText(context, "语音输入需要麦克风权限，请允许录音权限", Toast.LENGTH_LONG).show()
@@ -148,6 +159,7 @@ class VoiceKeyboardContainer(context: Context, inputView: InputView) : BaseConta
                             isVoiceActive = true
                             DevicesUtils.tryVibrate(this@VoiceKeyboardContainer, isRelease = false)
                             DevicesUtils.tryPlayKeyDown(KeyEvent.KEYCODE_SPACE)
+                            com.yuyan.imemodule.utils.VoicePromptTone.playStart()
                             voiceHandler.startRecognition()
                         }
                     }
