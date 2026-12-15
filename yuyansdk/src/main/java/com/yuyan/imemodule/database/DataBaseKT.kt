@@ -198,6 +198,7 @@ abstract class DataBaseKT : RoomDatabase() {
                         SkbFun(name = SkbMenuMode.SwitchKeyboard.name, isKeep = 1, position = 0),
                         SkbFun(name = SkbMenuMode.Emojicon.name, isKeep = 1, position = 1),
                         SkbFun(name = SkbMenuMode.ClipBoard.name, isKeep = 1, position = 2),
+                        SkbFun(name = SkbMenuMode.VoiceInput.name, isKeep = 1, position = 3),    //工具栏默认带语音输入
                         SkbFun(name = SkbMenuMode.Phrases.name, isKeep = 0, position = 0),          // 1. 常用语
                         SkbFun(name = SkbMenuMode.Settings.name, isKeep = 0, position = 1),         // 2. 设置
                         SkbFun(name = SkbMenuMode.KeyboardHeight.name, isKeep = 0, position = 2),   // 3. 键盘调节
@@ -224,6 +225,7 @@ abstract class DataBaseKT : RoomDatabase() {
                         instance.skbFunDao().insert(SkbFun(name = SkbMenuMode.SwitchKeyboard.name, isKeep = 1, position = 0))
                         instance.skbFunDao().insert(SkbFun(name = SkbMenuMode.Emojicon.name, isKeep = 1, position = 1))
                         instance.skbFunDao().insert(SkbFun(name = SkbMenuMode.ClipBoard.name, isKeep = 1, position = 2))
+                        instance.skbFunDao().insert(SkbFun(name = SkbMenuMode.VoiceInput.name, isKeep = 1, position = 3))
                     }
                 }
                 com.yuyan.imemodule.manager.SkbMenuOrderManager.invalidate()

@@ -131,6 +131,7 @@ class Launcher {
     private fun onInitDataChildThread() {
         ThreadPoolUtils.executeSingleton {
             DataBaseKT.instance.sideSymbolDao().getAllSideSymbolPinyin()  // 提前在子线程创建并初始化数据库
+            com.yuyan.imemodule.manager.SkbMenuOrderManager.ensureDefaultBarMenus()  // 老用户补上工具栏里的语音输入
             ensureDictCopied()
             // 笔画码表体积大，先在子线程补齐，避免首次切到笔画键盘时在主线程拷 40MB 卡顿
             ensureSchemeCopied(CustomConstant.SCHEMA_ZH_STROKE)
