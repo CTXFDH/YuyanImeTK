@@ -109,6 +109,8 @@ class ImeService : InputMethodService(), LifecycleOwner, SavedStateRegistryOwner
         getInstance().input.showVirtualKeyboardOnPhysicalKeyboard.registerOnChangeListener(showVirtualKeyboardOnPhysicalKeyboardListener)
         getInstance().internal.clipboardUpdateContent.registerOnChangeListener(clipboardUpdateContentListener)
         handleHardwareKeyboard()
+        // 预加载语音输入的开始/结束提示音，避免第一次点语音键时丢音
+        com.yuyan.imemodule.utils.VoicePromptTone.preload()
         DictDecoder.candidatesLiveData.observe(this, candidatesObserver)
         InputDispatcher.initImeSchema(getInstance().internal.pinyinModeRime.getValue(), force = true)
         com.yuyan.imemodule.utils.thread.ThreadPoolUtils.executeSingleton {
