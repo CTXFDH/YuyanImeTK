@@ -704,6 +704,7 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
         }
 
         val smallSymbolColor = override?.symbolInt() ?: mActiveTheme.keySmallSymbolColor
+        val mnemonicColor = mActiveTheme.keyMnemonicColor
 
 
         var keyLabel = if(InputModeSwitcher.isLower && InputModeSwitcher.isEnglish) softKey.keyLabel.lowercase() else softKey.keyLabel
@@ -773,7 +774,7 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
             canvas.drawText(keyLabel, x, y, mPaint)
         }
         if (!hasSkinCap && keyboardMnemonic && !TextUtils.isEmpty(keyMnemonic)) {  // 双拼提示位于键位中下方
-            mPaint.color = textColor
+            mPaint.color = mnemonicColor
             applyFontWeightToPaint(mPaint, keyboardFontWeight)
             mPaint.textSize = mNormalKeyTextSizeSmall.toFloat() * 0.7f
             val x = cellLeft + (cellWidth - mPaint.measureText(keyMnemonic)) / 2.0f

@@ -483,6 +483,7 @@ class CustomThemeActivity : AppCompatActivity() {
         keyBgColorRow.isVisible = false
         keyTextColorRow.isVisible = false
         keySmallSymbolColorRow.isVisible = false
+        keyMnemonicColorRow.isVisible = false
         keyPressColorRow.isVisible = false
         popupBgColorRow.isVisible = false
         popupHighlightColorRow.isVisible = false
@@ -639,7 +640,7 @@ class CustomThemeActivity : AppCompatActivity() {
                 setConsoleBarContent("已圈选按键区域：[ 发送键 ]", createOpacitySlider({ theme.accentKeyBackgroundColor ushr 24 }) { alpha -> updateColorTheme { it.copy(accentKeyBackgroundColor = it.accentKeyBackgroundColor.withAlpha(alpha)) } }, accentKeyBgColorRow, accentKeyTextColorRow, accentKeyPressColorRow)
             }
             else -> {
-                setConsoleBarContent("已圈选按键区域：[ 输入区 ]", createOpacitySlider({ theme.keyBackgroundColor ushr 24 }) { alpha -> updateColorTheme { it.copy(keyBackgroundColor = it.keyBackgroundColor.withAlpha(alpha)) } }, keyBgColorRow, keyTextColorRow, keySmallSymbolColorRow, keyPressColorRow, popupBgColorRow, popupHighlightColorRow)
+                setConsoleBarContent("已圈选按键区域：[ 输入区 ]", createOpacitySlider({ theme.keyBackgroundColor ushr 24 }) { alpha -> updateColorTheme { it.copy(keyBackgroundColor = it.keyBackgroundColor.withAlpha(alpha)) } }, keyBgColorRow, keyTextColorRow, keySmallSymbolColorRow, keyMnemonicColorRow, keyPressColorRow, popupBgColorRow, popupHighlightColorRow)
             }
         }
     }
@@ -655,6 +656,7 @@ class CustomThemeActivity : AppCompatActivity() {
     private val keyBgColorRow by lazy { createColorPickerItem("【输入区】按键背景色", { theme.keyBackgroundColor }) { color -> updateColorTheme { it.copy(keyBackgroundColor = color) } } }
     private val keyTextColorRow by lazy { createColorPickerItem("【输入区】按键字母色", { theme.keyTextColor }) { color -> updateColorTheme { it.copy(keyTextColor = color) } } }
     private val keySmallSymbolColorRow by lazy { createColorPickerItem("【输入区】按键角标符号色", { theme.keySmallSymbolColor }) { color -> updateColorTheme { it.copy(keySmallSymbolColor = color) } } }
+    private val keyMnemonicColorRow by lazy { createColorPickerItem("【输入区】双拼提示韵母色", { theme.keyMnemonicColor }) { color -> updateColorTheme { it.copy(keyMnemonicColor = color) } } }
     private val keyPressColorRow by lazy { createColorPickerItem("【输入区】按键按下高亮色", { theme.keyPressHighlightColor }) { color -> updateColorTheme { it.copy(keyPressHighlightColor = color) } } }
     private val popupBgColorRow by lazy { createColorPickerItem("【输入区】长按弹窗背景色", { theme.popupBackgroundColor }) { color -> updateColorTheme { it.copy(popupBackgroundColor = color) } } }
     private val popupHighlightColorRow by lazy { createColorPickerItem("【输入区】长按弹窗选中高亮色", { theme.popupHighlightColor }) { color -> updateColorTheme { it.copy(popupHighlightColor = color) } } }

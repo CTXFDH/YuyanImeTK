@@ -128,6 +128,9 @@ object CustomThemeSerializer : JsonTransformingSerializer<Theme.Custom>(Theme.Cu
         sb.append("  # 普通按键上端角标数字与标点符号颜色\n")
         sb.append("  \"keySmallSymbolColor\": \"${theme.keySmallSymbolColor.toHexString()}\",\n\n")
 
+        sb.append("  # 双拼提示（韵母）文字颜色\n")
+        sb.append("  \"keyMnemonicColor\": \"${theme.keyMnemonicColor.toHexString()}\",\n\n")
+
         sb.append("  # 回车/发送键 (主高亮按键) 背景颜色\n")
         sb.append("  \"accentKeyBackgroundColor\": \"${theme.accentKeyBackgroundColor.toHexString()}\",\n\n")
 

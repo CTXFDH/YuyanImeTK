@@ -59,6 +59,7 @@ sealed class Theme : Parcelable {
 
     abstract val keyTextColor: Int   // 按键字母字体颜色
     open val keySmallSymbolColor: Int get() = keyTextColor // 按键角标小符号与数字颜色
+    open val keyMnemonicColor: Int get() = keyTextColor // 双拼提示（韵母）颜色
     open val keyCustomOverrides: Map<String, KeyCustomOverride> get() = emptyMap() // 单独按键自定义颜色覆盖规则
 
     abstract val keyBackgroundColor: Int    // 普通字母按键背景色
@@ -151,6 +152,7 @@ sealed class Theme : Parcelable {
         override val keyBackgroundColor: Int,
         override val keyTextColor: Int,
         override val keySmallSymbolColor: Int = keyTextColor,
+        override val keyMnemonicColor: Int = keyTextColor,
         override val accentKeyBackgroundColor: Int,
         override val accentKeyTextColor: Int,
         override val keyPressHighlightColor: Int,

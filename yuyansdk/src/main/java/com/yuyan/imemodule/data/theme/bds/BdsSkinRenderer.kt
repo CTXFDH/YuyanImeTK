@@ -329,7 +329,7 @@ object BdsSkinRenderer {
         if (mnemonic.isNotEmpty()) {
             paint.colorFilter = null
             paint.alpha = 255
-            paint.color = theme.keySmallSymbolColor
+            paint.color = theme.keyMnemonicColor
             paint.textAlign = Paint.Align.CENTER
             paint.textSize = (cap.height() * 0.19f).coerceAtLeast(13f)
             paint.isFakeBoldText = false
