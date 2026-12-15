@@ -81,9 +81,31 @@ object ThemeManager {
         onChangeListeners.remove(listener)
     }
 
+    private val mainHandler by lazy { android.os.Handler(android.os.Looper.getMainLooper()) }
+
+    /**
+     * 通知所有监听者主题已变化。
+     * 保存主题是在 IO 线程做的，而监听者（键盘、预览图、RecyclerView 适配器）都要改 View，
+     * 所以统一切回主线程再分发，避免 CalledFromWrongThreadException 打断后续监听者。
+     */
     private fun fireChange() {
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+            dispatchChange()
+        } else {
+            mainHandler.post { dispatchChange() }
+        }
+    }
+
+    private fun dispatchChange() {
         val current = activeTheme
-        onChangeListeners.forEach { it.onThemeChange(current) }
+        onChangeListeners.forEach {
+            // 单个监听者出错不能影响其他监听者（比如主题预览刷新）
+            try {
+                it.onThemeChange(current)
+            } catch (e: Throwable) {
+                android.util.Log.e("ThemeManager", "theme change listener error", e)
+            }
+        }
     }
 
     /** 主题颜色被保存后主动通知键盘重绘，避免已打开的键盘继续用旧配色。 */
