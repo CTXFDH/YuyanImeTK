@@ -5,9 +5,6 @@ import android.media.AudioFormat
 import android.media.AudioTrack
 import android.os.Handler
 import android.os.Looper
-import android.provider.Settings
-import com.yuyan.imemodule.application.Launcher
-import com.yuyan.imemodule.prefs.InputFeedbacks
 import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.sin
@@ -18,7 +15,8 @@ import kotlin.math.sin
  * 提示音用代码实时合成（正弦音 + 起音淡入 + 指数衰减），不依赖任何音频素材：
  * 开始时是上扬的两连音（"叮—咚"），结束时是单个低音，听感接近系统通知音。
  *
- * 静音规则：按键音被静音（静音时段 / 「静音30分」）或系统关闭了“触摸音效”时不出声。
+ * 说明：这是语音功能本身的反馈音，与按键音设置无关——
+ * 按键音静音时段、「静音30分」、系统“触摸音效”开关都不会让它静音，始终会响。
  */
 object VoicePromptTone {
     private const val SAMPLE_RATE = 44_100
@@ -46,10 +44,6 @@ object VoicePromptTone {
     fun playStop() = play(stopNotes)
 
     private fun play(notes: List<Note>) {
-        val context = Launcher.instance.context
-        if (InputFeedbacks.isSilentNow()) return
-        if (!isSystemSoundEffectEnabled(context)) return
-
         val totalMs = notes.maxOf { it.delayMs + it.durationMs }
         val totalSamples = SAMPLE_RATE * totalMs / 1000
         val buffer = ShortArray(totalSamples)
@@ -112,11 +106,5 @@ object VoicePromptTone {
         if (currentTrack === track) currentTrack = null
         runCatching { if (track.playState == AudioTrack.PLAYSTATE_PLAYING) track.stop() }
         runCatching { track.release() }
-    }
-
-    private fun isSystemSoundEffectEnabled(context: android.content.Context): Boolean = try {
-        Settings.System.getInt(context.contentResolver, Settings.System.SOUND_EFFECTS_ENABLED, 1) != 0
-    } catch (_: Throwable) {
-        true
     }
 }
