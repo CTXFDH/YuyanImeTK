@@ -1,11 +1,13 @@
 package com.yuyan.imemodule.adapter
 
 import android.content.Context
+import android.animation.ValueAnimator
 import android.graphics.drawable.GradientDrawable
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
+import android.view.animation.LinearInterpolator
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.RecyclerView
 import com.yuyan.imemodule.R
@@ -102,6 +104,9 @@ class CandidatesMenuAdapter(context: Context?) : RecyclerView.Adapter<Candidates
         val color = if (isSettingsMenuSelect(item)) activeTheme.toolbarActiveIconColor else activeTheme.toolbarTextColor
         holder.entranceIconImageView?.drawable?.mutate()?.setTint(color)
         holder.entranceIconImageView?.background = null
+        // 语音输入聆听中：麦克风图标呼吸式放大缩小，作为“正在听”的动画提示
+        val isVoiceListening = isVoiceListening(item)
+        applyVoiceListeningAnimation(holder.entranceIconImageView, isVoiceListening)
 
         val settingsContainer = KeyboardManager.instance.currentContainer as? com.yuyan.imemodule.keyboard.container.SettingsContainer
         val isCustomToolbarMode = settingsContainer != null && settingsContainer.isDragEnabled
@@ -140,6 +145,56 @@ class CandidatesMenuAdapter(context: Context?) : RecyclerView.Adapter<Candidates
                 mOnItemLongClickListener!!.onItemLongClick(this, v, position)
             }
         }
+    }
+
+    /**
+     * 当前条目是否为“语音输入且正在聆听”
+     */
+    private fun isVoiceListening(item: SkbFunItem): Boolean =
+        item.skbMenuMode == SkbMenuMode.VoiceInput &&
+            (KeyboardManager.instance.currentContainer?.inputView?.imeService?.isSpaceVoiceActive == true)
+
+    /**
+     * 语音聆听动画：图标做呼吸式缩放 + 轻微透明变化，停止时恢复原样。
+     * 动画器挂在 view.tag 上，避免同一个 view 重复创建。
+     */
+    private fun applyVoiceListeningAnimation(view: ImageView?, active: Boolean) {
+        if (view == null) return
+        val running = view.tag as? ValueAnimator
+        if (active) {
+            if (running?.isRunning == true) return
+            val animator = ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = 900L
+                repeatCount = ValueAnimator.INFINITE
+                interpolator = LinearInterpolator()
+                addUpdateListener { anim ->
+                    val wave = (0.5f - 0.5f * kotlin.math.cos(2 * Math.PI * anim.animatedFraction)).toFloat()
+                    val scale = 1f + 0.18f * wave
+                    view.scaleX = scale
+                    view.scaleY = scale
+                    view.alpha = 1f - 0.3f * wave
+                }
+                start()
+            }
+            view.tag = animator
+        } else {
+            running?.cancel()
+            view.tag = null
+            view.scaleX = 1f
+            view.scaleY = 1f
+            view.alpha = 1f
+        }
+    }
+
+    override fun onViewAttachedToWindow(holder: SymbolHolder) {
+        super.onViewAttachedToWindow(holder)
+        val item = items.getOrNull(holder.bindingAdapterPosition) ?: return
+        applyVoiceListeningAnimation(holder.entranceIconImageView, isVoiceListening(item))
+    }
+
+    override fun onViewDetachedFromWindow(holder: SymbolHolder) {
+        super.onViewDetachedFromWindow(holder)
+        applyVoiceListeningAnimation(holder.entranceIconImageView, false)
     }
 
     fun updateDimensions(height: Int, padding: Int) {

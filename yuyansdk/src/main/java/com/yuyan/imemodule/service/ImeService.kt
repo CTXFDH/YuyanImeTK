@@ -313,7 +313,9 @@ class ImeService : InputMethodService(), LifecycleOwner, SavedStateRegistryOwner
             getState = { VoiceState() },
             getInputConnection = { currentInputConnection },
             onVoiceComplete = {
+                val wasActive = isSpaceVoiceActive
                 isSpaceVoiceActive = false
+                if (wasActive) com.yuyan.imemodule.utils.VoicePromptTone.playStop()
                 val inputViewInstance = mInputView as? InputView
                 inputViewInstance?.hideComposingTag()
                 DictDecoder.reset()
@@ -338,7 +340,7 @@ class ImeService : InputMethodService(), LifecycleOwner, SavedStateRegistryOwner
         if (com.hjq.permissions.XXPermissions.isGranted(this, permission)) {
             isSpaceVoiceActive = true
             com.yuyan.imemodule.utils.DevicesUtils.tryVibrate(mInputView as? View, isRelease = false)
-            com.yuyan.imemodule.utils.DevicesUtils.tryPlayKeyDown(KeyEvent.KEYCODE_SPACE)
+            com.yuyan.imemodule.utils.VoicePromptTone.playStart()
             spaceVoiceRecognitionHandler.startRecognition()
             (mInputView as? InputView)?.updateCandidateBar()
         } else {
@@ -350,7 +352,7 @@ class ImeService : InputMethodService(), LifecycleOwner, SavedStateRegistryOwner
                         if (allGranted) {
                             isSpaceVoiceActive = true
                             com.yuyan.imemodule.utils.DevicesUtils.tryVibrate(mInputView as? View, isRelease = false)
-                            com.yuyan.imemodule.utils.DevicesUtils.tryPlayKeyDown(KeyEvent.KEYCODE_SPACE)
+                            com.yuyan.imemodule.utils.VoicePromptTone.playStart()
                             spaceVoiceRecognitionHandler.startRecognition()
                             (mInputView as? InputView)?.updateCandidateBar()
                         }
@@ -368,6 +370,7 @@ class ImeService : InputMethodService(), LifecycleOwner, SavedStateRegistryOwner
         if (isSpaceVoiceActive) {
             isSpaceVoiceActive = false
             com.yuyan.imemodule.utils.DevicesUtils.tryVibrate(mInputView as? View, isRelease = true)
+            com.yuyan.imemodule.utils.VoicePromptTone.playStop()
             if (abandon) {
                 spaceVoiceRecognitionHandler.abandonSession()
                 spaceVoiceRecognitionHandler.stopRecognition()
