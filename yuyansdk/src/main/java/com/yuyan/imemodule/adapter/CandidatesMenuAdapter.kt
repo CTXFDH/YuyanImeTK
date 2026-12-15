@@ -32,6 +32,11 @@ import splitties.views.padding
  * 候选词界面适配器
  */
 class CandidatesMenuAdapter(context: Context?) : RecyclerView.Adapter<CandidatesMenuAdapter.SymbolHolder>() {
+    companion object {
+        /** 语音聆听中麦克风图标的红色 */
+        private val VOICE_LISTENING_COLOR = android.graphics.Color.parseColor("#FF3B30")
+    }
+
     private val inflater: LayoutInflater = LayoutInflater.from(context)
     private var mOnItemClickListener: OnRecyclerItemClickListener? = null
     private var itemHeight: Int = (instance.heightForCandidatesArea * 0.88f).toInt().coerceAtLeast(28)
@@ -101,11 +106,15 @@ class CandidatesMenuAdapter(context: Context?) : RecyclerView.Adapter<Candidates
             holder.entranceIconImageView?.layoutParams = layoutParams
         }
         holder.entranceIconImageView?.setImageResource(item.funImgResource)
-        val color = if (isSettingsMenuSelect(item)) activeTheme.toolbarActiveIconColor else activeTheme.toolbarTextColor
+        // 语音输入聆听中：麦克风图标变红 + 呼吸式放大缩小，作为“正在听”的提示
+        val isVoiceListening = isVoiceListening(item)
+        val color = when {
+            isVoiceListening -> VOICE_LISTENING_COLOR
+            isSettingsMenuSelect(item) -> activeTheme.toolbarActiveIconColor
+            else -> activeTheme.toolbarTextColor
+        }
         holder.entranceIconImageView?.drawable?.mutate()?.setTint(color)
         holder.entranceIconImageView?.background = null
-        // 语音输入聆听中：麦克风图标呼吸式放大缩小，作为“正在听”的动画提示
-        val isVoiceListening = isVoiceListening(item)
         applyVoiceListeningAnimation(holder.entranceIconImageView, isVoiceListening)
 
         val settingsContainer = KeyboardManager.instance.currentContainer as? com.yuyan.imemodule.keyboard.container.SettingsContainer
@@ -149,8 +158,7 @@ class CandidatesMenuAdapter(context: Context?) : RecyclerView.Adapter<Candidates
 
     /**
      * 当前条目是否为“语音输入且正在聆听”
-     */
-    private fun isVoiceListening(item: SkbFunItem): Boolean =
+     */    private fun isVoiceListening(item: SkbFunItem): Boolean =
         item.skbMenuMode == SkbMenuMode.VoiceInput &&
             (KeyboardManager.instance.currentContainer?.inputView?.imeService?.isSpaceVoiceActive == true)
 
