@@ -327,29 +327,36 @@ class KeyboardPreviewView(context: Context) : RelativeLayout(context) {
             })
             setTheme(theme)
             updateTheme(theme.keyTextColor)
-            isEditMode = !isInteractiveMode
+            // 预览必须和真实键盘的常态一致：Logo + 自定义工具栏按钮 + 右侧折叠箭头。
+            // 以前这里跟着“选区域模式”把 CandidatesBar 设成编辑态，导致 showCandidates() 提前 return：
+            // 工具栏中间一个按钮都没有，还会露出只属于输入态的左侧箭头。选区域由 selectedArea + 触摸回调处理，不需要借用编辑态。
+            isEditMode = false
             if (prevSelectedArea != null) {
                 selectedArea = prevSelectedArea
-            }
-
-            if (!isInteractiveMode) {
-                setOnTouchListener { _, event ->
-                    if (event.action == MotionEvent.ACTION_UP) {
-                        if (!selectSingleMode) {
-                            selectToolbarArea()
-                            onToolbarSelectedListener?.invoke()
-                            DevicesUtils.tryPlayKeyDown()
-                            DevicesUtils.tryVibrate(this)
-                        }
-                    }
-                    true
-                }
             }
         }
 
         val candidatesLayoutParams = LayoutParams(LayoutParams.MATCH_PARENT, instance.heightForCandidatesArea)
         candidatesBarView!!.id = View.generateViewId()
         container.addView(candidatesBarView, candidatesLayoutParams)
+
+        // 选区域模式下，工具栏上盖一层透明触摸层：工具栏里的按钮是真实控件会吃掉点击，
+        // 盖一层后才能稳定圈选「工具栏区域」。
+        if (!isInteractiveMode) {
+            val touchOverlay = View(context).apply {
+                isClickable = true
+                setOnTouchListener { view, event ->
+                    if (event.action == MotionEvent.ACTION_UP && !selectSingleMode) {
+                        this@KeyboardPreviewView.selectToolbarArea()
+                        onToolbarSelectedListener?.invoke()
+                        DevicesUtils.tryPlayKeyDown()
+                        DevicesUtils.tryVibrate(view)
+                    }
+                    true
+                }
+            }
+            container.addView(touchOverlay, LayoutParams(LayoutParams.MATCH_PARENT, instance.heightForCandidatesArea))
+        }
 
         // 2. 构建下半部分 1:1 软键盘区域
         val skbContainerLayoutParams = LayoutParams(LayoutParams.MATCH_PARENT, instance.skbHeight).apply {
