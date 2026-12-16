@@ -59,7 +59,7 @@ class PrivacyPolicyFragment : PreferenceFragmentCompat() {
 }
 
 /**
- * 将 4 项权限（剪切板、设备运动与方向、媒体音量控制、麦克风）包裹在同一个圆角矩形卡片内的自定义 Preference
+ * 将 5 项权限（剪切板、设备运动与方向、媒体音量控制、麦克风、应用列表）包裹在同一个圆角矩形卡片内的自定义 Preference
  */
 class CardPermissionsGroupPreference(context: Context) : Preference(context), ICardPreferenceItem {
     override var isFirstInGroup: Boolean = false
@@ -88,7 +88,8 @@ class CardPermissionsGroupPreference(context: Context) : Preference(context), IC
                 "剪切板" to "Android系统在输入法类型软件启用后，默认开启［剪切板权限］，以实现输入法剪切板功能。",
                 "设备运动与方向" to "语燕输入法获取［设备方向权限］，以实现判断设备横竖屏，切换对应的键盘模式。",
                 "媒体音量控制" to "语燕输入法使用［系统音量控制权限］，以实现键盘点击音效功能。",
-                "麦克风" to "语燕输入法使用［麦克风权限］，以实现离线语音识别输入功能。"
+                "麦克风（K版）" to "语燕输入法使用［麦克风权限］，以实现离线语音识别输入功能。",
+                "应用列表（K版）" to "语燕输入法读取［应用列表权限］，以获取应用的名称与图标，用于把单个应用单独指定为亮色或暗色键盘主题。"
             )
 
             permissions.forEachIndexed { index, (pTitle, pSummary) ->
