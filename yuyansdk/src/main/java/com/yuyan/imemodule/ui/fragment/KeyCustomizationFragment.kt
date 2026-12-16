@@ -78,6 +78,8 @@ class KeyCustomizationFragment : Fragment() {
     private lateinit var colorSwatchesContainer: LinearLayout
     private lateinit var tvPlaceholderHint: TextView
     private lateinit var editingContentContainer: LinearLayout
+    private lateinit var symbolSectionLayout: LinearLayout
+    private lateinit var slideDownSectionLayout: LinearLayout
 
     private val currentLayoutMode: Int
         get() = layoutOptions[currentLayoutIndex].mode
@@ -291,11 +293,12 @@ class KeyCustomizationFragment : Fragment() {
         editingContentContainer.addView(titleRow)
 
         // 3.1 上滑符号设置行
-        val inputRow = LinearLayout(ctx).apply {
+        symbolSectionLayout = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, ctx.dp(12), 0, 0)
         }
+        val inputRow = symbolSectionLayout
 
         val tvLabel = TextView(ctx).apply {
             text = "上滑符号: "
@@ -318,8 +321,10 @@ class KeyCustomizationFragment : Fragment() {
             addTextChangedListener(afterTextChanged = { s ->
                 if (isUpdatingEditText) return@addTextChangedListener
                 val key = selectedKey ?: return@addTextChangedListener
+                // 数字行的键只有颜色可定制，不支持上滑符号
+                if (key.isNumberLineKey) return@addTextChangedListener
                 val newSymbol = s?.toString() ?: ""
-                SlideUpSymbolManager.setCustomSymbol(ctx, currentLayoutKey, key.code, newSymbol)
+                SlideUpSymbolManager.setCustomSymbol(ctx, currentLayoutKey, key.customId, newSymbol)
                 key.labelSmall = newSymbol
                 previewView.setSkbLayout(currentLayoutMode)
                 previewView.setSelectedKey(key)
@@ -332,7 +337,7 @@ class KeyCustomizationFragment : Fragment() {
         editingContentContainer.addView(inputRow)
 
         // 3.2 下滑功能设置行
-        val slideDownSectionLayout = LinearLayout(ctx).apply {
+        slideDownSectionLayout = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, ctx.dp(14), 0, 0)
         }
@@ -484,12 +489,22 @@ class KeyCustomizationFragment : Fragment() {
                 append(" ]")
             }
 
+            // 数字行按键（1..0）只允许改颜色：上滑符号、下滑功能都藏起来
+            val numberLineKey = key.isNumberLineKey
+            symbolSectionLayout.visibility = if (numberLineKey) View.GONE else View.VISIBLE
+            slideDownSectionLayout.visibility = if (numberLineKey) View.GONE else View.VISIBLE
+            btnResetKeySymbol.visibility = View.VISIBLE
+
             isUpdatingEditText = true
             etSymbolInput.setText(key.getmKeyLabelSmall())
             etSymbolInput.setSelection(etSymbolInput.text.length)
             isUpdatingEditText = false
 
-            updateSlideDownActionChips(key)
+            if (numberLineKey) {
+                slideDownChipsContainer.removeAllViews()
+            } else {
+                updateSlideDownActionChips(key)
+            }
             updateColorSwatches(key)
         }
     }
@@ -497,7 +512,7 @@ class KeyCustomizationFragment : Fragment() {
     private fun updateSlideDownActionChips(key: SoftKey) {
         val ctx = requireContext()
         val isDark = isDarkUiMode(ctx)
-        val currentAction = SlideDownActionManager.getCustomAction(ctx, currentLayoutKey, key.code)
+        val currentAction = SlideDownActionManager.getCustomAction(ctx, currentLayoutKey, key.customId)
 
         slideDownChipsContainer.removeAllViews()
 
@@ -522,7 +537,7 @@ class KeyCustomizationFragment : Fragment() {
                     }
                 }
                 setOnClickListener {
-                    SlideDownActionManager.setCustomAction(ctx, currentLayoutKey, key.code, action)
+                    SlideDownActionManager.setCustomAction(ctx, currentLayoutKey, key.customId, action)
                     updateSlideDownActionChips(key)
                     val displayLabel = key.label.ifEmpty { key.code.toString() }
                     val msg = if (action == SlideDownAction.NONE) "已取消按键 [ $displayLabel ] 的下滑功能" else "已为按键 [ $displayLabel ] 设置下滑功能: ${action.title}"
@@ -557,7 +572,7 @@ class KeyCustomizationFragment : Fragment() {
 
     private fun updateColorSwatches(key: SoftKey) {
         val ctx = requireContext()
-        val customColor = SingleKeyColorManager.getCustomColor(ctx, currentLayoutKey, key.code)
+        val customColor = SingleKeyColorManager.getCustomColor(ctx, currentLayoutKey, key.customId)
         
         // 更新标题右侧 44dp x 22dp 选定颜色胶囊 preview (完全按 CustomThemeActivity 规格)
         if (customColor != null) {
@@ -600,7 +615,7 @@ class KeyCustomizationFragment : Fragment() {
 
             setOnClickListener {
                 showCustomHexColorDialog(customColor ?: Color.WHITE) { newColor ->
-                    SingleKeyColorManager.setCustomColor(ctx, currentLayoutKey, key.code, newColor)
+                    SingleKeyColorManager.setCustomColor(ctx, currentLayoutKey, key.customId, newColor)
                     previewView.setSkbLayout(currentLayoutMode)
                     previewView.setSelectedKey(key)
                     updateColorSwatches(key)
@@ -619,7 +634,7 @@ class KeyCustomizationFragment : Fragment() {
                 layoutParams = lp
                 updateCapsuleDrawable(this, color, isSelected = (customColor != null && color == customColor), ctx)
                 setOnClickListener {
-                    SingleKeyColorManager.setCustomColor(ctx, currentLayoutKey, key.code, color)
+                    SingleKeyColorManager.setCustomColor(ctx, currentLayoutKey, key.customId, color)
                     previewView.setSkbLayout(currentLayoutMode)
                     previewView.setSelectedKey(key)
                     updateColorSwatches(key)
@@ -715,9 +730,11 @@ class KeyCustomizationFragment : Fragment() {
 
     private fun resetCurrentKeySymbol() {
         val key = selectedKey ?: return
-        SlideUpSymbolManager.removeCustomSymbol(requireContext(), currentLayoutKey, key.code)
-        SingleKeyColorManager.removeCustomColor(requireContext(), currentLayoutKey, key.code)
-        SlideDownActionManager.removeCustomAction(requireContext(), currentLayoutKey, key.code)
+        if (!key.isNumberLineKey) {
+            SlideUpSymbolManager.removeCustomSymbol(requireContext(), currentLayoutKey, key.customId)
+            SlideDownActionManager.removeCustomAction(requireContext(), currentLayoutKey, key.customId)
+        }
+        SingleKeyColorManager.removeCustomColor(requireContext(), currentLayoutKey, key.customId)
         previewView.setSkbLayout(currentLayoutMode)
         selectedKey?.let {
             previewView.setSelectedKey(it)

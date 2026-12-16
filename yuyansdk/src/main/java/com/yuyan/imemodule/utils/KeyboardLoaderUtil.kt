@@ -650,6 +650,10 @@ class KeyboardLoaderUtil private constructor() {
             val softKey = SoftKey(label = code.toString()).apply {
                 widthF = 0.099f
                 heightF = 0.2f
+                isNumberLineKey = true
+                // 数字行的键都是 uni-str 键（code = 0，点击直接上屏 label），
+                // 客制化必须按数字各自区分，否则改一个颜色 10 个键全变
+                customIdOverride = NUMBER_LINE_CUSTOM_ID_BASE + code
             }
             softKeys.add(softKey)
         }
@@ -689,6 +693,8 @@ class KeyboardLoaderUtil private constructor() {
     }
 
     companion object {
+        /** 数字行按键单独客制化 id 的起始值，避免与真实 keycode 冲突 */
+        private const val NUMBER_LINE_CUSTOM_ID_BASE = 900000
         private val mSoftKeyboardMap = HashMap<Int, SoftKeyboard?>() //缓存所有可用键盘
         @JvmStatic
         val instance: KeyboardLoaderUtil by lazy(mode = LazyThreadSafetyMode.SYNCHRONIZED) {

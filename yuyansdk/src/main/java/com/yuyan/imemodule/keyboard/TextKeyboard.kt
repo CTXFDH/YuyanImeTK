@@ -560,7 +560,7 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
         val keyUniqueKey = softKey.label.ifEmpty { softKey.code.toString() }
         val customColor = customKeyColorMap[keyUniqueKey]
         val currentSkbLayout = if (skbLayoutMode > 0) skbLayoutMode else InputModeSwitcher.skbLayout
-        val singleKeyCustomColor = SingleKeyColorManager.getEffectiveCustomColor(currentSkbLayout, softKey.code)
+        val singleKeyCustomColor = SingleKeyColorManager.getEffectiveCustomColor(currentSkbLayout, softKey.customId)
 
         val override = mActiveTheme.keyCustomOverrides[softKey.label]
             ?: mActiveTheme.keyCustomOverrides[softKey.keyLabel]

@@ -58,6 +58,22 @@ open class SoftKey(var code: Int = 0, var label: String = "", var labelSmall: St
     /** 多字母键用百度单字母 FORE 图拼字时的样式 id 列表。 */
     var bdsLetterFores: List<Int> = emptyList()
 
+    /**
+     * 数字行（1..0）那一整行的键。这类键 code 都是 0（uni-str 键，点击直接上屏 label），
+     * 因此只能单独改颜色，不提供上滑符号/下滑功能。
+     */
+    var isNumberLineKey: Boolean = false
+
+    /**
+     * 「按键客制化」持久化用的稳定标识，默认取 code。
+     * 数字行 10 个键的 code 全是 0，必须各自给一个独立 id，否则改一个颜色会 10 个键一起变。
+     */
+    var customIdOverride: Int? = null
+
+    /** 客制化（颜色/符号/手势）实际使用的 key */
+    val customId: Int
+        get() = customIdOverride ?: code
+
 
     fun onPressed() {
         pressed = true
