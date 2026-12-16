@@ -635,14 +635,18 @@ class KeyboardPreviewView(context: Context) : RelativeLayout(context) {
     private fun isSideSymbolKey(key: SoftKey): Boolean {
         val label = key.label
         val isSideLabel = label in SingleKeyColorManager.SIDE_SYMBOL_ORDER
+        // 底栏「，」/「.」键是独立按键，标签与胶囊相同但不算侧边符号区
+        val isBottomPunctuationKey = key.code == InputModeSwitcher.USER_KEYCODE_LEFT_COMMA ||
+                key.code == InputModeSwitcher.USER_KEYCODE_LEFT_PERIOD ||
+                key.code == android.view.KeyEvent.KEYCODE_PERIOD
         return (key.heightF > 0.5f || isSideLabel || key.code == InputModeSwitcher.USER_KEYCODE_LEFT_SYMBOL) &&
+                !isBottomPunctuationKey &&
                 key.code != android.view.KeyEvent.KEYCODE_DEL &&
                 key.code != android.view.KeyEvent.KEYCODE_SPACE &&
                 key.code != android.view.KeyEvent.KEYCODE_ENTER &&
                 key.code != android.view.KeyEvent.KEYCODE_SHIFT_LEFT &&
                 key.code != android.view.KeyEvent.KEYCODE_SHIFT_RIGHT &&
-                key.code != android.view.KeyEvent.KEYCODE_AT &&
-                key.code != android.view.KeyEvent.KEYCODE_PERIOD
+                key.code != android.view.KeyEvent.KEYCODE_AT
     }
 
     private fun drawPrefixMarqueeBox(canvas: android.graphics.Canvas, rv: androidx.recyclerview.widget.RecyclerView) {

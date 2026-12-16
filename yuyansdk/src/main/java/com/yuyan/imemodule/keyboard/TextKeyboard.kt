@@ -421,6 +421,13 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
 
     private fun isSideSymbolKey(softKey: SoftKey): Boolean {
         if (isLangKey(softKey) || isDotKey(softKey) || isShiftKey(softKey) || isNumberKey(softKey)) return false
+        // 底栏的「，」/「.」键是独立按键，只是标签长得和顶筛胶囊一样，
+        // 不能算进侧边符号区，否则改胶囊配色会连带把底栏逗号键也改掉
+        if (softKey.code == InputModeSwitcher.USER_KEYCODE_LEFT_COMMA ||
+            softKey.code == InputModeSwitcher.USER_KEYCODE_LEFT_PERIOD
+        ) {
+            return false
+        }
         if (softKey.code == InputModeSwitcher.USER_KEYCODE_LEFT_SYMBOL) return true
         if (softKey.heightF > 0.5f) return true
         val sideLabels = arrayOf("，", "。", "？", "！", "～", "、", "；", "：", ",")
