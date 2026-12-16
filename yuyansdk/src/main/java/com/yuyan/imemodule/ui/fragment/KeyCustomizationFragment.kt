@@ -67,6 +67,23 @@ class KeyCustomizationFragment : Fragment() {
     private var selectedKey: SoftKey? = null
     private var isUpdatingEditText = false
 
+    /** 待导出成 .yus 的主题（用户在选择保存位置期间暂存） */
+    private var themeToExport: com.yuyan.imemodule.data.theme.Theme.Custom? = null
+
+    private val exportThemeLauncher =
+        registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("*/*")) { uri: android.net.Uri? ->
+            val theme = themeToExport
+            themeToExport = null
+            if (uri != null && theme != null) {
+                try {
+                    com.yuyan.imemodule.data.theme.ThemeArchiveUtils.exportThemeToYus(requireContext(), theme, uri)
+                    Toast.makeText(requireContext(), "已导出 YUS 主题：${theme.name}", Toast.LENGTH_LONG).show()
+                } catch (e: Exception) {
+                    Toast.makeText(requireContext(), "导出失败：${e.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+
     private lateinit var btnKeyboardCapsule: TextView
     private lateinit var btnRestoreCapsule: TextView
     private lateinit var previewView: KeyboardPreviewView
@@ -191,9 +208,24 @@ class KeyCustomizationFragment : Fragment() {
 
         rootLayout.addView(capsuleBarLayout)
 
+        // 1.5 导出为主题：把当前布局的单键配色（含数字行、顶部 5 个胶囊）打包成主题
+        val btnExportTheme = createCapsuleButton("导出为 YUS 主题") {
+            showExportThemeDialog()
+        }
+        val exportBarLayout = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, ctx.dp(12))
+            val lp = LinearLayout.LayoutParams(0, ctx.dp(34), 1f).apply { setMargins(ctx.dp(6), 0, ctx.dp(6), 0) }
+            addView(btnExportTheme, lp)
+        }
+        rootLayout.addView(exportBarLayout)
+
         // 2. 键盘预览图及其等比例缩放容器（完全复用 CustomThemeActivity 规格）
-        val origWidth = EnvironmentSingleton.instance.skbWidth.takeIf { it > 0 } ?: ctx.resources.displayMetrics.widthPixels
-        val origHeight = EnvironmentSingleton.instance.skbHeight + EnvironmentSingleton.instance.heightForCandidatesArea + ctx.dp(12)
+        // 预览固定按竖屏几何：横屏下也不变形
+        val portraitMetrics = com.yuyan.imemodule.utils.PortraitMetrics.of(ctx)
+        val origWidth = portraitMetrics[0].takeIf { it > 0 } ?: ctx.resources.displayMetrics.widthPixels
+        val origHeight = portraitMetrics[1] + portraitMetrics[2] + ctx.dp(12)
 
         val scaleRatio = 0.82f
         val scaledWidth = (origWidth * scaleRatio).toInt()
@@ -321,8 +353,8 @@ class KeyCustomizationFragment : Fragment() {
             addTextChangedListener(afterTextChanged = { s ->
                 if (isUpdatingEditText) return@addTextChangedListener
                 val key = selectedKey ?: return@addTextChangedListener
-                // 数字行的键只有颜色可定制，不支持上滑符号
-                if (key.isNumberLineKey) return@addTextChangedListener
+                // 数字行、符号胶囊、功能键（分词/符号/123/删除/回车/空格）只有颜色可定制，不支持上滑符号
+                if (key.isNumberLineKey || key.isSideSymbolItem || key.isColorOnlyFunctionKey) return@addTextChangedListener
                 val newSymbol = s?.toString() ?: ""
                 SlideUpSymbolManager.setCustomSymbol(ctx, currentLayoutKey, key.customId, newSymbol)
                 key.labelSmall = newSymbol
@@ -446,6 +478,67 @@ class KeyCustomizationFragment : Fragment() {
         popup.show()
     }
 
+    private fun showExportThemeDialog() {
+        val ctx = requireContext()
+        val layoutName = layoutOptions[currentLayoutIndex].name
+        val defaultName = "按键配色 " + java.text.SimpleDateFormat("MMdd-HHmm", java.util.Locale.getDefault())
+            .format(java.util.Date())
+        val input = EditText(ctx).apply {
+            setText(defaultName)
+            setSelection(text.length)
+            hint = "主题名称"
+            setSingleLine()
+        }
+        val dialog = AlertDialog.Builder(ctx)
+            .setTitle("导出为主题")
+            .setMessage("把【$layoutName】的按键配色、顶部 5 个符号胶囊、数字行 1~0 的颜色一起存成主题，并生成一个 .yus 主题文件（取消选择保存位置时，主题仍会留在「主题」列表里）。")
+            .setView(input)
+            .setPositiveButton("存为主题并导出") { _, _ ->
+                saveThemeFromCustomization(input.text.toString())
+            }
+            .create()
+        DialogStyleUtils.styleDialog(dialog, ctx)
+        dialog.show()
+    }
+
+    /**
+     * 把当前布局的客制化颜色打包成主题：顶筛 5 个胶囊、数字行 1~0、其它单键。
+     * 底色/文字色等沿用当前正在用的主题，只替换单键颜色。
+     */
+    private fun buildThemeFromCustomization(name: String): com.yuyan.imemodule.data.theme.Theme.Custom? {
+        val ctx = requireContext()
+        val active = ThemeManager.activeTheme
+        val base = active as? com.yuyan.imemodule.data.theme.Theme.Custom
+            ?: (active as? com.yuyan.imemodule.data.theme.Theme.Builtin)?.deriveCustomNoBackground(name)
+            ?: return null
+        val colors = SingleKeyColorManager.collectColorsForTheme(ctx, currentLayoutKey)
+        return base.copy(
+            name = name,
+            sideSymbolColors = colors.sideSymbolColors,
+            numberRowColors = colors.numberRowColors,
+            keyColors = colors.keyColors,
+        )
+    }
+
+    private fun saveThemeFromCustomization(name: String) {
+        // 默认名只到分钟，连点两次会重名；沿用主题库已有的去重规则，避免静默覆盖旧主题
+        val themeName = com.yuyan.imemodule.data.theme.ThemeFilesManager
+            .generateUniqueThemeName(name.trim().ifEmpty { "按键配色" })
+        val theme = buildThemeFromCustomization(themeName)
+        if (theme == null) {
+            Toast.makeText(requireContext(), "导出失败：当前主题不支持导出", Toast.LENGTH_SHORT).show()
+            return
+        }
+        ThemeManager.saveTheme(theme)
+        themeToExport = theme
+        try {
+            exportThemeLauncher.launch("$themeName.yus")
+        } catch (e: Exception) {
+            themeToExport = null
+            Toast.makeText(requireContext(), "已存为主题「$themeName」，但打开保存位置失败：${e.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+
     private fun showRestoreDefaultConfirmation() {
         val layoutName = layoutOptions[currentLayoutIndex].name
         val dialog = AlertDialog.Builder(requireContext())
@@ -482,17 +575,25 @@ class KeyCustomizationFragment : Fragment() {
             tvPlaceholderHint.visibility = View.GONE
             editingContentContainer.visibility = View.VISIBLE
 
-            val displayLabel = key.label.ifEmpty { key.code.toString() }
+            // 删除/回车键本身没有文字标签，别把 keycode（67/66）显示给用户
+            val displayLabel = key.label.ifEmpty {
+                when (key.code) {
+                    android.view.KeyEvent.KEYCODE_DEL -> "删除"
+                    android.view.KeyEvent.KEYCODE_ENTER, android.view.KeyEvent.KEYCODE_NUMPAD_ENTER -> "回车"
+                    else -> key.code.toString()
+                }
+            }
             tvKeyTitle.text = buildString {
                 append("按键 [ ")
                 append(displayLabel)
                 append(" ]")
             }
 
-            // 数字行按键（1..0）只允许改颜色：上滑符号、下滑功能都藏起来
-            val numberLineKey = key.isNumberLineKey
-            symbolSectionLayout.visibility = if (numberLineKey) View.GONE else View.VISIBLE
-            slideDownSectionLayout.visibility = if (numberLineKey) View.GONE else View.VISIBLE
+            // 数字行（1..0）、顶部符号胶囊、分词/符号/123/删除/回车/空格 都只允许改颜色：
+            // 上滑符号、下滑功能两段藏起来
+            val colorOnlyKey = key.isNumberLineKey || key.isSideSymbolItem || key.isColorOnlyFunctionKey
+            symbolSectionLayout.visibility = if (colorOnlyKey) View.GONE else View.VISIBLE
+            slideDownSectionLayout.visibility = if (colorOnlyKey) View.GONE else View.VISIBLE
             btnResetKeySymbol.visibility = View.VISIBLE
 
             isUpdatingEditText = true
@@ -500,7 +601,7 @@ class KeyCustomizationFragment : Fragment() {
             etSymbolInput.setSelection(etSymbolInput.text.length)
             isUpdatingEditText = false
 
-            if (numberLineKey) {
+            if (colorOnlyKey) {
                 slideDownChipsContainer.removeAllViews()
             } else {
                 updateSlideDownActionChips(key)
@@ -592,8 +693,8 @@ class KeyCustomizationFragment : Fragment() {
             }
             layoutParams = lp
             
-            if (isCustomActive && customColor != null) {
-                updateCapsuleDrawable(this, customColor, isSelected = true, ctx)
+            if (isCustomActive) {
+                updateCapsuleDrawable(this, customColor ?: Color.TRANSPARENT, isSelected = true, ctx)
             } else {
                 val bgDrawable = GradientDrawable().apply {
                     shape = GradientDrawable.RECTANGLE
@@ -609,7 +710,7 @@ class KeyCustomizationFragment : Fragment() {
                 textSize = 15f
                 typeface = android.graphics.Typeface.DEFAULT_BOLD
                 gravity = Gravity.CENTER
-                setTextColor(if (isCustomActive && customColor != null) Color.WHITE else "#047857".toColorInt())
+                setTextColor(if (isCustomActive) Color.WHITE else "#047857".toColorInt())
             }
             addView(plusTv, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
 
@@ -730,7 +831,7 @@ class KeyCustomizationFragment : Fragment() {
 
     private fun resetCurrentKeySymbol() {
         val key = selectedKey ?: return
-        if (!key.isNumberLineKey) {
+        if (!key.isNumberLineKey && !key.isSideSymbolItem && !key.isColorOnlyFunctionKey) {
             SlideUpSymbolManager.removeCustomSymbol(requireContext(), currentLayoutKey, key.customId)
             SlideDownActionManager.removeCustomAction(requireContext(), currentLayoutKey, key.customId)
         }

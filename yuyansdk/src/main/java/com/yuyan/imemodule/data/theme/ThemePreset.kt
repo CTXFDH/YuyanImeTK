@@ -69,24 +69,6 @@ object ThemePreset {
         candidateTextColor = 0xFF37474F.toInt(),
     )
 
-    val MintSummer = Theme.Builtin(
-        name = "薄荷夏日",
-        isDark = false,
-        keyboardResources = 0,
-        barColor = 0xffD2EBDC.toInt(),
-        keyboardColor = 0xffD8ECE0.toInt(),
-        keyBackgroundColor = 0xffFFFFFF.toInt(),
-        keyTextColor = 0xff2E7D32.toInt(),
-        accentKeyBackgroundColor = 0xff10B981.toInt(),
-        accentKeyTextColor = 0xffFFFFFF.toInt(),
-        keyPressHighlightColor = 0x1f000000,
-        popupBackgroundColor = 0xffC5E6D2.toInt(),
-        functionKeyBackgroundColor = 0xffBFE3CF.toInt(),
-        functionKeyPressHighlightColor = 0x1f000000,
-        toolbarTextColor = 0xff1B5E20.toInt(),
-        toolbarActiveIconColor = 0xff10B981.toInt(),
-    )
-
     val BlackGoldLuxury = Theme.Builtin(
         name = "黑金尊享",
         isDark = true,

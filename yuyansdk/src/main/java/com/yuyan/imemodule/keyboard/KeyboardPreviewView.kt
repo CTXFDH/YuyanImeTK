@@ -2,6 +2,7 @@ package com.yuyan.imemodule.keyboard
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
@@ -27,6 +28,7 @@ import com.yuyan.imemodule.entity.keyboard.SoftKey
 import com.yuyan.imemodule.entity.keyboard.SoftKeyboard
 import com.yuyan.imemodule.keyboard.container.SymbolContainer
 import com.yuyan.imemodule.manager.InputModeSwitcher
+import com.yuyan.imemodule.manager.SingleKeyColorManager
 import com.yuyan.imemodule.prefs.AppPrefs
 import com.yuyan.imemodule.adapter.PrefixAdapter
 import com.yuyan.imemodule.libs.recyclerview.SwipeRecyclerView
@@ -70,6 +72,13 @@ class KeyboardPreviewView(context: Context) : RelativeLayout(context) {
     private var currentMode: PreviewMode = PreviewMode.MAIN_ZH
     private var customSkbLayoutMode: Int? = null
     private var textKeyboard: TextKeyboard? = null
+
+    /** 竖屏几何快照：[宽, 高, 主字号, 小字号, 候选栏高]，非空表示当前是横屏、预览按竖屏尺寸画 */
+    private var portraitMetrics: IntArray? = null
+    private val previewSkbWidth: Int get() = portraitMetrics?.get(0) ?: instance.skbWidth
+    private val previewSkbHeight: Int get() = portraitMetrics?.get(1) ?: instance.skbHeight
+    private val previewCandidatesHeight: Int
+        get() = portraitMetrics?.get(4) ?: instance.heightForCandidatesArea
     private var candidatesBarView: CandidatesBar? = null
 
     private var currentTheme: Theme? = null
@@ -128,8 +137,6 @@ class KeyboardPreviewView(context: Context) : RelativeLayout(context) {
         if (theme != null) {
             currentTheme = theme
         }
-        instance.initData()
-        KeyboardLoaderUtil.instance.clearKeyboardMap()
         refreshPreviewLayout()
     }
 
@@ -164,21 +171,21 @@ class KeyboardPreviewView(context: Context) : RelativeLayout(context) {
         setBrightness(brightness)
         reloadKeyboardLayout(theme)
         val extraBottom = dp(12)
-        layoutParams?.width = instance.skbWidth
-        layoutParams?.height = instance.skbHeight + instance.heightForCandidatesArea + extraBottom
+        layoutParams?.width = previewSkbWidth
+        layoutParams?.height = previewSkbHeight + previewCandidatesHeight + extraBottom
     }
 
     fun applyWindowTopCornerRadius(radiusDp: Int = AppPrefs.getInstance().internal.windowCornerRadiusDp.getValue()) {
         val theme = currentTheme ?: ThemeManager.activeTheme
         val radiusPx = dp(radiusDp).toFloat()
         val extraBottom = dp(12)
-        val totalH = instance.skbHeight + instance.heightForCandidatesArea + extraBottom
+        val totalH = previewSkbHeight + previewCandidatesHeight + extraBottom
 
         this.elevation = 0f
         this.clipToOutline = true
         this.outlineProvider = object : android.view.ViewOutlineProvider() {
             override fun getOutline(view: View, outline: android.graphics.Outline) {
-                val w = if (view.width > 0) view.width else instance.skbWidth
+                val w = if (view.width > 0) view.width else previewSkbWidth
                 val h = if (view.height > 0) view.height else totalH
                 outline.setRoundRect(0, 0, w, h, radiusPx)
             }
@@ -188,7 +195,7 @@ class KeyboardPreviewView(context: Context) : RelativeLayout(context) {
             dimView.clipToOutline = true
             dimView.outlineProvider = object : android.view.ViewOutlineProvider() {
                 override fun getOutline(view: View, outline: android.graphics.Outline) {
-                    val w = if (view.width > 0) view.width else instance.skbWidth
+                    val w = if (view.width > 0) view.width else previewSkbWidth
                     val h = if (view.height > 0) view.height else totalH
                     outline.setRoundRect(0, 0, w, h, radiusPx)
                 }
@@ -199,7 +206,7 @@ class KeyboardPreviewView(context: Context) : RelativeLayout(context) {
             chkView.clipToOutline = true
             chkView.outlineProvider = object : android.view.ViewOutlineProvider() {
                 override fun getOutline(view: View, outline: android.graphics.Outline) {
-                    val w = if (view.width > 0) view.width else instance.skbWidth
+                    val w = if (view.width > 0) view.width else previewSkbWidth
                     val h = if (view.height > 0) view.height else totalH
                     outline.setRoundRect(0, 0, w, h, radiusPx)
                 }
@@ -248,7 +255,7 @@ class KeyboardPreviewView(context: Context) : RelativeLayout(context) {
             bgView.clipToOutline = true
             bgView.outlineProvider = object : android.view.ViewOutlineProvider() {
                 override fun getOutline(view: View, outline: android.graphics.Outline) {
-                    val w = if (view.width > 0) view.width else instance.skbWidth
+                    val w = if (view.width > 0) view.width else previewSkbWidth
                     val h = if (view.height > 0) view.height else totalH
                     outline.setRoundRect(0, 0, w, h, radiusPx)
                 }
@@ -299,7 +306,57 @@ class KeyboardPreviewView(context: Context) : RelativeLayout(context) {
         textKeyboard?.invalidate()
     }
 
+    /**
+     * 预览图固定用竖屏几何构建。
+     * 横屏时先把环境临时切到竖屏算一遍，记下宽高/字号/候选栏高度，构建完再还原，
+     * 这样设置页横屏时预览不会跟着变成横屏。
+     */
     private fun refreshPreviewLayout() {
+        beginPreviewMetrics()
+        KeyboardLoaderUtil.instance.clearKeyboardMap()
+        buildPreviewLayout()
+        applyPreviewMetricsToKeyboard()
+        endPreviewMetrics()
+        // 还原后清一次缓存，让真实键盘按当前方向重新构建
+        KeyboardLoaderUtil.instance.clearKeyboardMap()
+    }
+
+    private fun beginPreviewMetrics() {
+        val conf = resources.configuration
+        if (conf.orientation != Configuration.ORIENTATION_LANDSCAPE) {
+            portraitMetrics = null
+            instance.initData(context)
+            return
+        }
+        val portrait = Configuration(conf).apply { orientation = Configuration.ORIENTATION_PORTRAIT }
+        instance.initData(context, portrait)
+        portraitMetrics = intArrayOf(
+            instance.skbWidth,
+            instance.skbHeight,
+            instance.keyTextSize,
+            instance.keyTextSmallSize,
+            instance.heightForCandidatesArea,
+        )
+    }
+
+    private fun endPreviewMetrics() {
+        if (portraitMetrics != null) {
+            instance.initData(context)
+        }
+    }
+
+    private fun applyPreviewMetricsToKeyboard() {
+        val metrics = portraitMetrics ?: return
+        textKeyboard?.let { tk ->
+            tk.previewWidthOverride = metrics[0]
+            tk.previewHeightOverride = metrics[1]
+            tk.previewKeyTextSizeOverride = metrics[2]
+            tk.previewKeyTextSmallSizeOverride = metrics[3]
+            tk.requestLayout()
+        }
+    }
+
+    private fun buildPreviewLayout() {
         val container = previewContainer ?: return
         val prevSelectedKey = textKeyboard?.selectedKey
         val prevSelectedArea = candidatesBarView?.selectedArea
@@ -388,8 +445,18 @@ class KeyboardPreviewView(context: Context) : RelativeLayout(context) {
                 val centerSymbol = isLx17 && prefixMode == Lx17PrefixMode.Center
 
                 val topBarHeight = dp(30)
+                // 顶筛 + 数字行：数字行在最上面，胶囊条压在数字行之后那条 30dp 空带上
+                val numberLineOn = AppPrefs.getInstance().keyboardSetting.abcNumberLine.getValue()
+                val topWithNumberRow = topSymbol && isLx17 && numberLineOn
+                val capsuleTop = if (topWithNumberRow) {
+                    val digitBottom = softKeyboard.mKeyRows.getOrNull(0)?.firstOrNull()?.mBottom ?: 0
+                    val nextRowTop = softKeyboard.mKeyRows.getOrNull(1)?.firstOrNull()?.mTop ?: digitBottom
+                    digitBottom + (nextRowTop - digitBottom - topBarHeight) / 2
+                } else {
+                    0
+                }
 
-                val tkLp = if (topSymbol) {
+                val tkLp = if (topSymbol && !topWithNumberRow) {
                     LayoutParams(LayoutParams.MATCH_PARENT, instance.skbHeight - topBarHeight).apply {
                         addRule(BELOW, candidatesBarView!!.id)
                     }
@@ -418,9 +485,12 @@ class KeyboardPreviewView(context: Context) : RelativeLayout(context) {
 
                     val prefixLp = LayoutParams(LayoutParams.MATCH_PARENT, topBarHeight).apply {
                         addRule(BELOW, candidatesBarView!!.id)
+                        topMargin = capsuleTop
                     }
-                    tkLp.removeRule(BELOW)
-                    tkLp.addRule(BELOW, mRVLeftPrefix.id)
+                    if (!topWithNumberRow) {
+                        tkLp.removeRule(BELOW)
+                        tkLp.addRule(BELOW, mRVLeftPrefix.id)
+                    }
 
                     val keyXMargin = softKeyboard.keyXMargin
                     mRVLeftPrefix.setPadding(keyXMargin, dp(2), keyXMargin, dp(2))
@@ -428,18 +498,17 @@ class KeyboardPreviewView(context: Context) : RelativeLayout(context) {
                     mRVLeftPrefix.clipChildren = true
 
                     mRVLeftPrefix.layoutManager = androidx.recyclerview.widget.LinearLayoutManager(context, androidx.recyclerview.widget.LinearLayoutManager.HORIZONTAL, false)
-                    val symbolKeys = if (isQwertyPinyin && isStrokeFilterEnabled) {
-                        com.yuyan.imemodule.service.CharFirstStrokeMap.STROKE_LABELS
-                    } else {
-                        arrayOf("，", "。", "？", "！", "～")
-                    }
-                    val prefixAdapter = PrefixAdapter(context, symbolKeys, isPrefixs = true, themeProvider = { currentTheme ?: ThemeManager.activeTheme })
+                    // 客制化里按真实键盘的“空闲态”展示：这一排就是 5 个标点。
+                    // 打字后同一格会变成笔画（一丨丿丶乙），两者共用一份颜色，所以这里不必区分。
+                    val symbolKeys = arrayOf("，", "。", "？", "！", "～")
+                    val prefixAdapter = PrefixAdapter(context, symbolKeys, isPrefixs = true, themeProvider = { currentTheme ?: ThemeManager.activeTheme }, ).apply { layoutModeProvider = { layoutMode } }
                     mRVLeftPrefix.adapter = prefixAdapter
 
-                    setupPrefixTouchInteraction(mRVLeftPrefix, softKeyboard)
+                    setupPrefixTouchInteraction(mRVLeftPrefix)
 
                     container.addView(mRVLeftPrefix, prefixLp)
                     container.addView(tk, tkLp)
+                    if (topWithNumberRow) mRVLeftPrefix.bringToFront()
                 } else if (showPrefix) {
                     val mRVLeftPrefix = (LayoutInflater.from(context).inflate(R.layout.sdk_view_rv_prefix, container, false) as SwipeRecyclerView).apply {
                         id = View.generateViewId()
@@ -482,10 +551,10 @@ class KeyboardPreviewView(context: Context) : RelativeLayout(context) {
                     mRVLeftPrefix.layoutManager = prefixLayoutManager
 
                     val symbolKeys = arrayOf("，", "。", "？", "！", "～", "：", "；", ".")
-                    val prefixAdapter = PrefixAdapter(context, symbolKeys, isPrefixs = false, themeProvider = { currentTheme ?: ThemeManager.activeTheme })
+                    val prefixAdapter = PrefixAdapter(context, symbolKeys, isPrefixs = false, themeProvider = { currentTheme ?: ThemeManager.activeTheme }, ).apply { layoutModeProvider = { layoutMode } }
                     mRVLeftPrefix.adapter = prefixAdapter
 
-                    setupPrefixTouchInteraction(mRVLeftPrefix, softKeyboard)
+                    setupPrefixTouchInteraction(mRVLeftPrefix)
 
                     container.addView(tk, tkLp)
                     container.addView(mRVLeftPrefix, prefixLp)
@@ -545,7 +614,7 @@ class KeyboardPreviewView(context: Context) : RelativeLayout(context) {
     override fun dispatchDraw(canvas: android.graphics.Canvas) {
         super.dispatchDraw(canvas)
         val key = textKeyboard?.selectedKey
-        if (key != null && isSideSymbolKey(key)) {
+        if (key != null && (key.isSideSymbolItem || isSideSymbolKey(key))) {
             val rv = prefixRecyclerView
             if (rv != null && rv.visibility == View.VISIBLE && rv.childCount > 0) {
                 drawPrefixMarqueeBox(canvas, rv)
@@ -553,10 +622,20 @@ class KeyboardPreviewView(context: Context) : RelativeLayout(context) {
         }
     }
 
+    /** 客制化选框模式下，点顶部 5 个胶囊中的任意一格就选中那一格 */
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (!isInteractiveMode && ev.actionMasked == MotionEvent.ACTION_UP) {
+            if (selectSideSymbolFromKeyboard(this, ev.x, ev.y)) {
+                return true
+            }
+        }
+        return super.dispatchTouchEvent(ev)
+    }
+
     private fun isSideSymbolKey(key: SoftKey): Boolean {
-        val sideLabels = arrayOf("，", "。", "？", "！", "～", "、", "；", "：", ",")
         val label = key.label
-        return (key.heightF > 0.5f || (label in sideLabels) || key.code == InputModeSwitcher.USER_KEYCODE_LEFT_SYMBOL) &&
+        val isSideLabel = label in SingleKeyColorManager.SIDE_SYMBOL_ORDER
+        return (key.heightF > 0.5f || isSideLabel || key.code == InputModeSwitcher.USER_KEYCODE_LEFT_SYMBOL) &&
                 key.code != android.view.KeyEvent.KEYCODE_DEL &&
                 key.code != android.view.KeyEvent.KEYCODE_SPACE &&
                 key.code != android.view.KeyEvent.KEYCODE_ENTER &&
@@ -568,11 +647,21 @@ class KeyboardPreviewView(context: Context) : RelativeLayout(context) {
 
     private fun drawPrefixMarqueeBox(canvas: android.graphics.Canvas, rv: androidx.recyclerview.widget.RecyclerView) {
         val strokeHalfWidth = dp(1.5f)
-        val rect = android.graphics.Rect(0, 0, rv.width, rv.height)
-        try {
-            offsetDescendantRectToMyCoords(rv, rect)
-        } catch (_: Throwable) {
-            rect.set(rv.left, rv.top, rv.right, rv.bottom)
+        // 选了某个具体符号就只圈住那一个胶囊，没选出具体符号时圈整栏
+        val label = textKeyboard?.selectedKey?.takeIf { it.isSideSymbolItem }?.label
+        val child = if (label.isNullOrEmpty()) null else findPrefixChild(rv, label)
+        val rect = if (child != null) {
+            android.graphics.Rect(0, 0, child.width, child.height).also {
+                offsetDescendantRectToMyCoords(child, it)
+            }
+        } else {
+            android.graphics.Rect(0, 0, rv.width, rv.height).also {
+                try {
+                    offsetDescendantRectToMyCoords(rv, it)
+                } catch (_: Throwable) {
+                    it.set(rv.left, rv.top, rv.right, rv.bottom)
+                }
+            }
         }
 
         val r = dp(8f)
@@ -608,6 +697,21 @@ class KeyboardPreviewView(context: Context) : RelativeLayout(context) {
 
         canvas.drawPath(marqueePath, blackPaint)
         canvas.drawPath(marqueePath, whitePaint)
+    }
+
+    /** 找到显示某个符号的那个胶囊 View */
+    private fun findPrefixChild(rv: androidx.recyclerview.widget.RecyclerView, label: String): View? {
+        val adapter = prefixAdapterOf(rv) ?: return null
+        for (i in 0 until rv.childCount) {
+            val child = rv.getChildAt(i) ?: continue
+            val position = rv.getChildAdapterPosition(child)
+            if (position != androidx.recyclerview.widget.RecyclerView.NO_POSITION &&
+                adapter.labelAt(position) == label
+            ) {
+                return child
+            }
+        }
+        return null
     }
 
     fun selectToolbarArea() {
@@ -685,8 +789,17 @@ class KeyboardPreviewView(context: Context) : RelativeLayout(context) {
 
             if (!isInteractiveMode) {
                 if (event.action == MotionEvent.ACTION_UP) {
+                    // 顶部 5 个胶囊（顶筛符号/笔画行）在预览里是盖在键盘上的一层 RecyclerView，
+                    // 但触摸实际被键盘接收，键盘自己的 mapToKey 会把这一行算成数字行，
+                    // 所以先判断点是不是落在胶囊行上，是就直接选中那一格。
+                    if (selectSideSymbolFromKeyboard(view, event.x, event.y)) {
+                        return@setOnTouchListener true
+                    }
                     val clickedKey = softKeyboard.mapToKey(x, y)
-                    if (clickedKey != null && (!selectSingleMode || isInputKeyForSlideUpSymbol(clickedKey))) {
+                    // 分词/符号/123/删除/回车/空格 这几个功能键没有上滑符号，isInputKeyForSlideUpSymbol 会返回 false，
+                    // 以前在单选模式下就被挡掉了（点不动、也没法改色）。它们现在只开放颜色定制，必须可选。
+                    val selectableColorOnlyKey = clickedKey?.isColorOnlyFunctionKey == true
+                    if (clickedKey != null && (!selectSingleMode || selectableColorOnlyKey || isInputKeyForSlideUpSymbol(clickedKey))) {
                         keyboardView.selectedKey = clickedKey
                         keyboardView.invalidate()
                         candidatesBarView?.selectedArea = CandidatesBar.SelectionArea.None
@@ -759,26 +872,96 @@ class KeyboardPreviewView(context: Context) : RelativeLayout(context) {
         }
     }
 
+    /**
+     * 预览页的符号/笔画栏接管点击：
+     * 位置 → 具体符号 → 只选中那一个胶囊（客制化里它就只开放颜色）。
+     * 不能用 itemView 的点击监听：真实键盘那套是 SwipeRecyclerView 在
+     * onCreateViewHolder 里挂 itemView 点击，这里一去碰就会把它顶掉，导致符号点不出来。
+     */
     @SuppressLint("ClickableViewAccessibility")
-    private fun setupPrefixTouchInteraction(rv: View, softKeyboard: SoftKeyboard) {
-        val sideSymbolKey = softKeyboard.getKeyByCode(InputModeSwitcher.USER_KEYCODE_LEFT_SYMBOL)
-            ?: SoftKey(code = InputModeSwitcher.USER_KEYCODE_LEFT_SYMBOL, label = "，")
-
-        rv.setOnTouchListener { _, event ->
-            if (event.action == MotionEvent.ACTION_UP) {
-                if (!isInteractiveMode) {
-                    candidatesBarView?.selectedArea = CandidatesBar.SelectionArea.None
-                    candidatesBarView?.invalidate()
-                    textKeyboard?.selectSingleMode = selectSingleMode
-                    textKeyboard?.selectedKey = sideSymbolKey
-                    textKeyboard?.invalidate()
-                    onKeySelectedListener?.invoke(sideSymbolKey)
-                    DevicesUtils.tryPlayKeyDown()
-                    DevicesUtils.tryVibrate(rv)
-                }
-            }
-            !isInteractiveMode
+    private fun setupPrefixTouchInteraction(rv: View) {
+        val recycler = rv as? androidx.recyclerview.widget.RecyclerView ?: return
+        val adapter = prefixAdapterOf(recycler) ?: return
+        // 每一格自己的点击（兜底）；主路径在 dispatchTouchEvent 里按坐标命中，
+        // 因为真实键盘那套 SwipeRecyclerView 的点击不属于这里，不能去顶。
+        adapter.onPreviewItemClick = { label ->
+            if (!isInteractiveMode) selectSideSymbol(label)
         }
+    }
+
+    /** SwipeRecyclerView 会把我们的 adapter 包一层 AdapterWrapper（包内可见），用反射取回真正的 PrefixAdapter */
+    private fun prefixAdapterOf(rv: androidx.recyclerview.widget.RecyclerView?): PrefixAdapter? {
+        val adapter = rv?.adapter ?: return null
+        if (adapter is PrefixAdapter) return adapter
+        return try {
+            val method = adapter.javaClass.getMethod("getOriginAdapter")
+            method.isAccessible = true
+            method.invoke(adapter) as? PrefixAdapter
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    /**
+     * 键盘里的触摸点 → 换算成顶部胶囊那一行的坐标 → 取最近的一格 → 选中它。
+     * 键盘和胶囊行是同一个容器里的兄弟节点，用 getLocationInWindow 对齐最可靠，
+     * 不依赖键盘自己的 mapToKey（它会把胶囊行当成数字行）。
+     */
+    private fun selectSideSymbolFromKeyboard(
+        keyboardView: View,
+        touchX: Float,
+        touchY: Float,
+    ): Boolean {
+        val rv = prefixRecyclerView ?: return false
+        if (!rv.isShown || rv.width == 0 || rv.height == 0) return false
+        val kbLoc = IntArray(2)
+        val rvLoc = IntArray(2)
+        keyboardView.getLocationInWindow(kbLoc)
+        rv.getLocationInWindow(rvLoc)
+        val x = touchX + kbLoc[0] - rvLoc[0]
+        val y = touchY + kbLoc[1] - rvLoc[1]
+        if (x < 0 || x > rv.width || y < 0 || y > rv.height) return false
+        val adapter = prefixAdapterOf(rv) ?: return false
+        var bestPosition = -1
+        var bestDistance = Float.MAX_VALUE
+        for (i in 0 until rv.childCount) {
+            val child = rv.getChildAt(i) ?: continue
+            if (child.width <= 0) continue
+            val cx = x.coerceIn(child.left.toFloat(), child.right.toFloat())
+            val cy = y.coerceIn(child.top.toFloat(), child.bottom.toFloat())
+            val distance = (x - cx) * (x - cx) + (y - cy) * (y - cy)
+            if (distance < bestDistance) {
+                bestDistance = distance
+                bestPosition = rv.getChildAdapterPosition(child)
+            }
+        }
+        val label = adapter.labelAt(bestPosition) ?: return false
+        return selectSideSymbol(label)
+    }
+
+    /** 选中某一格胶囊；只有顶筛那 5 格能单独上色，底筛/竖排返回 false 交给原来的整栏逻辑 */
+    private fun selectSideSymbol(label: String): Boolean {
+        if (isInteractiveMode) return false
+        val slot = SingleKeyColorManager.sideSymbolIndex(label)
+        if (slot < 0 || slot >= SingleKeyColorManager.SIDE_SYMBOL_SLOTS) return false
+        candidatesBarView?.selectedArea = CandidatesBar.SelectionArea.None
+        candidatesBarView?.invalidate()
+        textKeyboard?.selectSingleMode = selectSingleMode
+        val sideSymbolKey = SoftKey(
+            code = InputModeSwitcher.USER_KEYCODE_LEFT_SYMBOL,
+            label = label
+        ).apply {
+            isSideSymbolItem = true
+            customIdOverride = com.yuyan.imemodule.manager.SingleKeyColorManager
+                .sideSymbolCustomId(label)
+        }
+        textKeyboard?.selectedKey = sideSymbolKey
+        textKeyboard?.invalidate()
+        onKeySelectedListener?.invoke(sideSymbolKey)
+        DevicesUtils.tryPlayKeyDown()
+        prefixRecyclerView?.let { DevicesUtils.tryVibrate(it) }
+        invalidate()
+        return true
     }
 
     private fun showPopupPreview(key: SoftKey, theme: Theme) {

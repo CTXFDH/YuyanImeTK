@@ -10,7 +10,8 @@ enum class SlideDownAction(val title: String, val actionId: Int?) {
     SELECT_ALL("全选", android.R.id.selectAll),
     COPY("复制", android.R.id.copy),
     PASTE("粘贴", android.R.id.paste),
-    CUT("剪切", android.R.id.cut);
+    CUT("剪切", android.R.id.cut),
+    CLEAR("清空", null);
 
     companion object {
         fun fromName(name: String?): SlideDownAction {

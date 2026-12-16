@@ -62,6 +62,18 @@ sealed class Theme : Parcelable {
     open val keyMnemonicColor: Int get() = keyTextColor // 双拼提示（韵母）颜色
     open val keyCustomOverrides: Map<String, KeyCustomOverride> get() = emptyMap() // 单独按键自定义颜色覆盖规则
 
+    /**
+     * 顶筛那一排 5 个符号/首笔胶囊的背景色，按从左到右的顺序，主题里可以逐个指定。
+     * 参照：按键客制化里逐个设的单键颜色优先级更高，这里是“主题自带”的兜底。
+     */
+    open val sideSymbolColors: List<String> get() = emptyList()
+
+    /** 数字行 1~0 每个数字键的背景色，键为数字字符（"1".."9"、"0"） */
+    open val numberRowColors: Map<String, String> get() = emptyMap()
+
+    /** 其它单键的背景色，键为按键客制化 id（字母键=keycode，数字行/胶囊有专属 id 段） */
+    open val keyColors: Map<String, String> get() = emptyMap()
+
     abstract val keyBackgroundColor: Int    // 普通字母按键背景色
     abstract val keyPressHighlightColor: Int  // 普通按键按下高亮色
 
@@ -199,6 +211,9 @@ sealed class Theme : Parcelable {
         override val backgroundBlurRadius: Int = 0,
         override val keyboardAlpha: Int = 255,
         override val keyCustomOverrides: Map<String, KeyCustomOverride> = emptyMap(),
+        override val sideSymbolColors: List<String> = emptyList(),
+        override val numberRowColors: Map<String, String> = emptyMap(),
+        override val keyColors: Map<String, String> = emptyMap(),
     ) : Theme() {
         @Parcelize
         @Serializable
@@ -485,6 +500,24 @@ sealed class Theme : Parcelable {
     }
 
 }
+
+/** 主题里的 "#AARRGGBB" / "0xAARRGGBB" / "#RRGGBB" 颜色串转 Int */
+fun parseThemeColorHex(raw: String?): Int? {
+    if (raw.isNullOrBlank()) return null
+    return try {
+        val clean = raw.removePrefix("0x").removePrefix("0X").removePrefix("#")
+        when (clean.length) {
+            6 -> (0xFF000000 or clean.toLong(16)).toInt()
+            8 -> clean.toLong(16).toInt()
+            else -> null
+        }
+    } catch (_: Exception) {
+        null
+    }
+}
+
+/** Int 颜色转主题里的 "#AARRGGBB" 写法 */
+fun Int.toThemeColorHex(): String = String.format("#%08X", this)
 
 val Theme.displayName: String
     get() = when (name) {

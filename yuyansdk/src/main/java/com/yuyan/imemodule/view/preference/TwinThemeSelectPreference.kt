@@ -1,11 +1,23 @@
 package com.yuyan.imemodule.view.preference
 
 import android.content.Context
+import android.content.Intent
+import android.app.Dialog
+import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.Drawable
+import android.graphics.drawable.GradientDrawable
 import android.util.AttributeSet
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
+import android.view.ViewOutlineProvider
+import android.view.Window
+import android.widget.BaseAdapter
+import android.widget.CheckBox
 import android.widget.LinearLayout
+import android.widget.ListView
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
@@ -15,9 +27,11 @@ import com.yuyan.imemodule.R
 import com.yuyan.imemodule.data.theme.Theme
 import com.yuyan.imemodule.data.theme.ThemeManager
 import com.yuyan.imemodule.data.theme.displayName
+import com.yuyan.imemodule.manager.AppThemeModeManager
 import com.yuyan.imemodule.ui.fragment.theme.ResponsiveThemeListView
 import com.yuyan.imemodule.ui.fragment.theme.SimpleThemeListAdapter
 import com.yuyan.imemodule.utils.CardPreferenceStyler
+import com.yuyan.imemodule.utils.DialogStyleUtils
 import com.yuyan.imemodule.utils.ICardPreferenceItem
 import splitties.dimensions.dp
 
@@ -32,6 +46,15 @@ class TwinThemeSelectPreference @JvmOverloads constructor(
 
     var lightTitle: String = "亮色模式主题"
     var darkTitle: String = "暗色模式主题"
+
+    companion object {
+        private const val APP_LIGHT_TITLE = "亮色主题应用"
+        private const val APP_DARK_TITLE = "暗色主题应用"
+        /** 弹窗标题 + 说明 + 分割线大约占用的高度 */
+        private const val CARD_HEADER_DP = 80
+        /** 应用列表行高，用于把弹窗高度取整到整行 */
+        private const val ROW_HEIGHT_DP = 54
+    }
 
     var lightPref: ManagedPreference<Theme>? = null
     var darkPref: ManagedPreference<Theme>? = null
@@ -91,6 +114,8 @@ class TwinThemeSelectPreference @JvmOverloads constructor(
 
         val lightTheme = lightPref?.getValue() ?: ThemeManager.DefaultTheme
         val darkTheme = darkPref?.getValue() ?: ThemeManager.DefaultTheme
+        // 关掉「跟随系统夜间模式」后，亮暗两套主题和按 App 指定都不起作用，四格统一置灰且不可点
+        val uiEnabled = isEnabled
 
         val twinRoot = LinearLayout(context).apply {
             tag = "twin_theme_root"
@@ -127,7 +152,7 @@ class TwinThemeSelectPreference @JvmOverloads constructor(
                 })
 
                 setOnClickListener {
-                    showThemePickerDialog(lightTitle, lightPref)
+                    if (uiEnabled) showThemePickerDialog(lightTitle, lightPref)
                 }
             }
 
@@ -162,7 +187,7 @@ class TwinThemeSelectPreference @JvmOverloads constructor(
                 })
 
                 setOnClickListener {
-                    showThemePickerDialog(darkTitle, darkPref)
+                    if (uiEnabled) showThemePickerDialog(darkTitle, darkPref)
                 }
             }
 
@@ -172,14 +197,337 @@ class TwinThemeSelectPreference @JvmOverloads constructor(
         }
 
         cardContent.addView(twinRoot)
+
+        // 第二行：按 App 单独指定用亮色还是暗色主题（微信这类第三方 App 可以各走一套）。
+        // card_item_content 是横向的，塞进去会跑到卡片右边外面，所以挂到卡片根布局（竖向）上
+        val cardRoot = cardContent.parent as? LinearLayout
+        cardRoot?.findViewWithTag<View>("app_theme_root")?.let {
+            cardRoot.removeView(it)
+        }
+        val lightApps = AppThemeModeManager.lightApps(context)
+        val darkApps = AppThemeModeManager.darkApps(context)
+        val appRow = LinearLayout(context).apply {
+            tag = "app_theme_root"
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), 0, dp(16), dp(12))
+            // 与上面两格同步：关掉跟随系统时一起变灰
+            alpha = if (uiEnabled) 1.0f else 0.38f
+
+            addView(makeAppCell(APP_LIGHT_TITLE, lightApps, false, uiEnabled), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            addView(View(context).apply { setBackgroundColor(dividerColor) }, LinearLayout.LayoutParams(dp(1), dp(34)))
+            addView(makeAppCell(APP_DARK_TITLE, darkApps, true, uiEnabled), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        }
+
+        cardRoot?.addView(appRow)
+    }
+
+    /** 「亮色主题应用 / 暗色主题应用」的一格：标题 + 已选数量 */
+    private fun makeAppCell(title: String, assigned: Set<String>, isDark: Boolean, uiEnabled: Boolean): LinearLayout {
+        val primaryColor = ContextCompat.getColor(context, R.color.settings_title_text)
+        val summaryColor = ContextCompat.getColor(context, R.color.settings_summary_text)
+        return LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            isClickable = true
+            isFocusable = true
+            val typedVal = TypedValue()
+            if (context.theme.resolveAttribute(android.R.attr.selectableItemBackground, typedVal, true) && typedVal.resourceId != 0) {
+                background = ContextCompat.getDrawable(context, typedVal.resourceId)
+            }
+            setPadding(if (isDark) dp(16) else dp(4), dp(4), dp(4), dp(6))
+
+            addView(TextView(context).apply {
+                text = title
+                textSize = 15f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(primaryColor)
+            })
+            addView(TextView(context).apply {
+                text = describeAssignedApps(assigned)
+                textSize = 12.5f
+                setTextColor(summaryColor)
+                setPadding(0, dp(2), 0, 0)
+            })
+
+            setOnClickListener { if (uiEnabled) showAppPickerDialog(title, isDark) }
+        }
+    }
+
+    private fun describeAssignedApps(assigned: Set<String>): String {
+        if (assigned.isEmpty()) return "未指定（跟随系统）"
+        val names = assigned.take(2).map { appLabelOf(it) }
+        val suffix = if (assigned.size > 2) " 等" else ""
+        return "${assigned.size} 个应用：${names.joinToString("、")}$suffix"
+    }
+
+    private fun appLabelOf(packageName: String): String = try {
+        val pm = context.packageManager
+        pm.getApplicationLabel(pm.getApplicationInfo(packageName, 0)).toString()
+    } catch (_: Throwable) {
+        packageName
+    }
+
+    /** 列出手机上可启动的应用，供用户勾选归到亮色或暗色 */
+    private fun showAppPickerDialog(titleStr: String, isDark: Boolean) {
+        val ctx = context
+        val handler = android.os.Handler(android.os.Looper.getMainLooper())
+        Thread {
+            val entries = ArrayList<AppEntry>()
+            try {
+                val pm = ctx.packageManager
+                val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                // 同一个包可能出现多个 MAIN/LAUNCHER 入口（各种快捷方式、活动别名），
+                // 优先取真正的主入口，取不到才用第一个，保证一个 App 只出现一行
+                val picked = LinkedHashMap<String, android.content.pm.ResolveInfo>()
+                pm.queryIntentActivities(intent, 0).forEach { resolved ->
+                    val appInfo = resolved.activityInfo?.applicationInfo ?: return@forEach
+                    val pkg = appInfo.packageName ?: return@forEach
+                    if (pkg == ctx.packageName) return@forEach
+                    val launchClass = runCatching {
+                        pm.getLaunchIntentForPackage(pkg)?.component?.className
+                    }.getOrNull()
+                    val isMainEntry = launchClass != null && launchClass == resolved.activityInfo?.name
+                    val existing = picked[pkg]
+                    if (existing == null || isMainEntry) {
+                        val existingIsMain = existing != null &&
+                            runCatching { pm.getLaunchIntentForPackage(pkg)?.component?.className }
+                                .getOrNull() == existing.activityInfo?.name
+                        if (!existingIsMain) picked[pkg] = resolved
+                    }
+                }
+                picked.forEach { (pkg, resolved) ->
+                    val appInfo = resolved.activityInfo?.applicationInfo ?: return@forEach
+                    val label = runCatching { pm.getApplicationLabel(appInfo).toString() }.getOrDefault(pkg)
+                    val icon = runCatching { pm.getApplicationIcon(appInfo) }.getOrNull()
+                    // 名字、图标、包名必须绑在同一个对象上排序，三份平行列表一排序就会错位
+                    entries.add(AppEntry(pkg, label, icon))
+                }
+            } catch (_: Throwable) {
+                // 拿不到应用列表就弹个提示，不要把设置页拖崩
+            }
+
+            handler.post {
+                if (entries.isEmpty()) {
+                    android.widget.Toast.makeText(ctx, "没读到可选的应用程序", android.widget.Toast.LENGTH_SHORT).show()
+                    return@post
+                }
+                val assigned = if (isDark) AppThemeModeManager.darkApps(ctx) else AppThemeModeManager.lightApps(ctx)
+                val checkedPkgs: MutableSet<String> = HashSet(assigned)
+                val collator = java.text.Collator.getInstance(java.util.Locale.CHINA)
+                // 已勾选的排在最上面，同一类里按拼音排序
+                fun resort() {
+                    entries.sortWith(
+                        compareByDescending<AppEntry> { checkedPkgs.contains(it.pkg) }
+                            .thenComparator { a, b -> collator.compare(a.label, b.label) }
+                    )
+                }
+                resort()
+                val adapter = AppPickerAdapter(entries, checkedPkgs)
+                // 内容区高度按屏幕比例放大，取整行数，避免最后一行被卡片边缘截半个
+                val maxRows = dialogContentMaxDp(ctx) / ROW_HEIGHT_DP
+                val listHeight = minOf(entries.size, maxRows) * ROW_HEIGHT_DP
+                val listView = ListView(ctx).apply {
+                    this.adapter = adapter
+                    dividerHeight = 0
+                    isVerticalScrollBarEnabled = false
+                }
+                listView.setOnItemClickListener { _, _, position, _ ->
+                    val entry = entries[position]
+                    val newChecked = !checkedPkgs.contains(entry.pkg)
+                    if (newChecked) checkedPkgs.add(entry.pkg) else checkedPkgs.remove(entry.pkg)
+                    // 勾上就归到这一类，取消勾选就回到跟随系统；同一 App 不会同时出现在两边
+                    AppThemeModeManager.setAppMode(ctx, entry.pkg, if (newChecked) isDark else null)
+                    // 勾选时列表不重排，避免条目在手指底下跳动；重新打开弹窗时才把已选置顶
+                    adapter.notifyDataSetChanged()
+                    notifyChanged()
+                }
+                // 不再放底部按钮：勾选即时生效，返回键或点击弹窗外即可关闭
+                buildCardDialog(
+                    title = titleStr,
+                    caption = if (isDark) "勾选的应用使用暗色键盘主题" else "勾选的应用使用亮色键盘主题",
+                    contentView = listView,
+                    contentHeightDp = listHeight,
+                    topActionText = "全部清除",
+                    onTopAction = {
+                        AppThemeModeManager.clearAll(ctx)
+                        checkedPkgs.clear()
+                        // 同样不重排，勾选状态就地清空
+                        adapter.notifyDataSetChanged()
+                        notifyChanged()
+                    }
+                ).show()
+            }
+        }.start()
+    }
+
+    private data class AppEntry(val pkg: String, val label: String, val icon: Drawable?)
+
+    /** 弹窗整体可占用的最大高度：屏幕高度的 88%，留出状态栏与边距 */
+    private fun dialogMaxTotalDp(ctx: Context): Int {
+        val metrics = ctx.resources.displayMetrics
+        return (metrics.heightPixels / metrics.density * 0.88f).toInt()
+    }
+
+    /** 内容区可用的最大高度：整体上限扣掉标题、说明与分割线 */
+    private fun dialogContentMaxDp(ctx: Context): Int = dialogMaxTotalDp(ctx) - CARD_HEADER_DP
+
+    /**
+     * 设置页同款卡片弹窗：卡片底色 + 20dp 圆角 + 粗体标题 + 可选右上角文字动作 + 内容区。
+     * 高度由调用方按内容估算并受屏幕比例限制，卡片铺满弹窗、内容区自己滚动；
+     * 不提供底部按钮，靠返回键或点击弹窗外关闭。
+     */
+    private fun buildCardDialog(
+        title: String,
+        caption: String?,
+        contentView: View,
+        contentHeightDp: Int,
+        topActionText: String? = null,
+        onTopAction: (() -> Unit)? = null
+    ): Dialog {
+        val ctx = context
+        val titleColor = ContextCompat.getColor(ctx, R.color.settings_title_text)
+        val summaryColor = ContextCompat.getColor(ctx, R.color.settings_summary_text)
+        val accentColor = ContextCompat.getColor(ctx, R.color.settings_icon_tint)
+        val cardColor = ContextCompat.getColor(ctx, R.color.settings_card_bg)
+        val lineColor = if (DialogStyleUtils.isDarkUiMode(ctx)) 0x1FFFFFFF else 0x14000000
+        val rippleRes = TypedValue().also {
+            ctx.theme.resolveAttribute(android.R.attr.selectableItemBackground, it, true)
+        }.resourceId
+
+        val titleRow = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(ctx.dp(20), ctx.dp(18), ctx.dp(14), 0)
+            addView(TextView(ctx).apply {
+                text = title
+                textSize = 17f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(titleColor)
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            })
+            if (!topActionText.isNullOrEmpty() && onTopAction != null) {
+                addView(TextView(ctx).apply {
+                    text = topActionText
+                    textSize = 13f
+                    setTextColor(accentColor)
+                    gravity = Gravity.CENTER
+                    setPadding(ctx.dp(10), ctx.dp(6), ctx.dp(10), ctx.dp(6))
+                    setBackgroundResource(rippleRes)
+                    isClickable = true
+                    setOnClickListener { onTopAction.invoke() }
+                })
+            }
+        }
+
+        val captionView = if (!caption.isNullOrEmpty()) TextView(ctx).apply {
+            text = caption
+            textSize = 12f
+            setTextColor(summaryColor)
+            setPadding(ctx.dp(20), ctx.dp(4), ctx.dp(20), ctx.dp(10))
+        } else null
+        val divider = View(ctx).apply { setBackgroundColor(lineColor) }
+
+        val cardView = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = ctx.dp(20).toFloat()
+                setColor(cardColor)
+            }
+            outlineProvider = ViewOutlineProvider.BACKGROUND
+            clipToOutline = true
+            addView(titleRow)
+            captionView?.let { addView(it) }
+            addView(divider, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, ctx.dp(1)))
+            // 内容区吃掉剩余高度，列表超出时内部滚动
+            addView(
+                contentView,
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
+            )
+        }
+
+        // 标题 + 说明 + 分割线的真实高度要量出来，不能估算：差几 dp 就会让内容区多露半行
+        val windowWidthPx = (ctx.resources.displayMetrics.widthPixels * 0.88f).toInt()
+        val exactSpec = View.MeasureSpec.makeMeasureSpec(windowWidthPx, View.MeasureSpec.EXACTLY)
+        val freeSpec = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        titleRow.measure(exactSpec, freeSpec)
+        var headerPx = titleRow.measuredHeight + ctx.dp(1)
+        captionView?.let {
+            it.measure(exactSpec, freeSpec)
+            headerPx += it.measuredHeight
+        }
+
+        val dialog = Dialog(ctx)
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        dialog.setContentView(
+            cardView,
+            ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        )
+        dialog.window?.setBackgroundDrawable(ColorDrawable(android.graphics.Color.TRANSPARENT))
+        dialog.setOnShowListener {
+            dialog.window?.let { win ->
+                val metrics = ctx.resources.displayMetrics
+                val lp = win.attributes
+                lp.width = (metrics.widthPixels * 0.88f).toInt()
+                lp.height = minOf(
+                    headerPx + ctx.dp(contentHeightDp),
+                    ctx.dp(dialogMaxTotalDp(ctx))
+                )
+                lp.gravity = Gravity.CENTER
+                win.attributes = lp
+            }
+        }
+        return dialog
+    }
+
+    private inner class AppPickerAdapter(
+        private val entries: List<AppEntry>,
+        private val checkedPkgs: Set<String>
+    ) : BaseAdapter() {
+
+        override fun getCount(): Int = entries.size
+
+        override fun getItem(position: Int): Any = entries[position]
+
+        override fun getItemId(position: Int): Long = position.toLong()
+
+        override fun getView(position: Int, convertView: View?, parent: ViewGroup?): View {
+            val row = (convertView as? CheckBox) ?: CheckBox(context).apply {
+                layoutParams = android.widget.AbsListView.LayoutParams(
+                    android.widget.AbsListView.LayoutParams.MATCH_PARENT, dp(54)
+                )
+                setPadding(dp(20), 0, dp(20), 0)
+                textSize = 15f
+                isClickable = false
+                isFocusable = false
+                compoundDrawablePadding = dp(12)
+                setTextColor(ContextCompat.getColor(context, R.color.settings_title_text))
+                buttonTintList = android.content.res.ColorStateList.valueOf(
+                    ContextCompat.getColor(context, R.color.settings_icon_tint)
+                )
+            }
+            val entry = entries[position]
+            row.text = entry.label
+            row.isChecked = checkedPkgs.contains(entry.pkg)
+            val icon = entry.icon?.mutate()
+            if (icon != null) {
+                icon.setBounds(0, 0, context.dp(26), context.dp(26))
+                row.setCompoundDrawables(icon, null, null, null)
+            } else {
+                row.setCompoundDrawables(null, null, null, null)
+            }
+            return row
+        }
     }
 
     private fun showThemePickerDialog(titleStr: String, targetPref: ManagedPreference<Theme>?) {
         if (targetPref == null) return
-        var dialog: AlertDialog? = null
-        val view = ResponsiveThemeListView(context).apply {
-            minimumHeight = Int.MAX_VALUE
-        }
+        var dialog: Dialog? = null
         val currentTheme = targetPref.getValue()
         val allThemes = ThemeManager.getAllThemes()
         val targetState = if (titleStr == lightTitle) com.yuyan.imemodule.ui.fragment.theme.ThemeThumbnailUi.State.LightMode else com.yuyan.imemodule.ui.fragment.theme.ThemeThumbnailUi.State.DarkMode
@@ -193,10 +541,22 @@ class TwinThemeSelectPreference @JvmOverloads constructor(
             selected = allThemes.indexOfFirst { it.name == currentTheme.name }
             itemState = targetState
         }
-        view.adapter = adapter
-        dialog = AlertDialog.Builder(context)
-            .setTitle(titleStr)
-            .setView(view)
-            .show()
+        val view = ResponsiveThemeListView(context).apply {
+            clipToPadding = false
+            this.adapter = adapter
+        }
+        // 缩略图 128x92dp、两列排布：每行实际占 124dp（含行间距），首尾各留 32dp，
+        // 按可用高度取整到整行，避免最后一行被卡片圆角切掉一半
+        val totalRows = (allThemes.size + 1) / 2
+        val fitRows = maxOf(1, (dialogContentMaxDp(context) - 32) / 124)
+        val gridHeight = minOf(totalRows, fitRows) * 124 + 32
+        // 与「主题应用」选择框同一套卡片规范，选中即应用并关闭
+        dialog = buildCardDialog(
+            title = titleStr,
+            caption = "当前：${currentTheme.displayName}",
+            contentView = view,
+            contentHeightDp = gridHeight
+        )
+        dialog.show()
     }
 }

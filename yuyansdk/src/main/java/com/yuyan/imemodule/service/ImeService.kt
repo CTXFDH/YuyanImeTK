@@ -207,6 +207,8 @@ class ImeService : InputMethodService(), LifecycleOwner, SavedStateRegistryOwner
         val start = SystemClock.elapsedRealtime()
         try {
             onSystemDarkModeChange(resources.configuration.isDarkMode())
+            // 这个 App 若被单独指定成亮色/暗色主题，要覆盖系统判断
+            com.yuyan.imemodule.data.theme.ThemeManager.onHostAppChanged(editorInfo.packageName)
             lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_START)
             lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
             if (!::mInputView.isInitialized) {

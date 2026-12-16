@@ -48,7 +48,7 @@ object CustomThemeSerializer : JsonTransformingSerializer<Theme.Custom>(Theme.Cu
             if ((value is JsonPrimitive) && value.isString) {
                 val str = value.content.trim()
                 if (str.startsWith("#") || str.startsWith("0x") || str.startsWith("0X")) {
-                    val colorInt = parseColorString(str)
+                    val colorInt = parseThemeColorHex(str)
                     colorInt?.let {
                         mutableMap[key] = JsonPrimitive(it)
                     }
@@ -254,6 +254,40 @@ object CustomThemeSerializer : JsonTransformingSerializer<Theme.Custom>(Theme.Cu
         sb.append("  # 选定壁纸的高斯模糊度 (0-100)\n")
         sb.append("  \"backgroundBlurRadius\": ${theme.backgroundBlurRadius},\n\n")
 
+        sb.append("  # 顶筛 5 个符号/首笔胶囊的背景颜色，从左到右逐个指定（第 1 个到第 5 个）\n")
+        if (theme.sideSymbolColors.isNotEmpty()) {
+            val items = theme.sideSymbolColors.joinToString(", ") { "\"${it.escapeJson()}\"" }
+            sb.append("  \"sideSymbolColors\": [$items],\n\n")
+        } else {
+            sb.append("  \"sideSymbolColors\": [],\n\n")
+        }
+
+        sb.append("  # 数字行每个数字键 (1~0) 的背景颜色，键为数字本身\n")
+        if (theme.numberRowColors.isNotEmpty()) {
+            sb.append("  \"numberRowColors\": {\n")
+            theme.numberRowColors.entries.forEachIndexed { idx, (digit, color) ->
+                sb.append("    \"${digit.escapeJson()}\": \"${color.escapeJson()}\"")
+                if (idx < theme.numberRowColors.size - 1) sb.append(",")
+                sb.append("\n")
+            }
+            sb.append("  },\n\n")
+        } else {
+            sb.append("  \"numberRowColors\": {},\n\n")
+        }
+
+        sb.append("  # 其它单个按键的背景颜色，键为按键客制化 id (字母键=keycode)\n")
+        if (theme.keyColors.isNotEmpty()) {
+            sb.append("  \"keyColors\": {\n")
+            theme.keyColors.entries.forEachIndexed { idx, (id, color) ->
+                sb.append("    \"${id.escapeJson()}\": \"${color.escapeJson()}\"")
+                if (idx < theme.keyColors.size - 1) sb.append(",")
+                sb.append("\n")
+            }
+            sb.append("  },\n\n")
+        } else {
+            sb.append("  \"keyColors\": {},\n\n")
+        }
+
         sb.append("  # 单独某个按键的自定义颜色覆盖规则 (键名/标签 -> 自定义背景色、字母色、角标符号色)\n")
         if (theme.keyCustomOverrides.isNotEmpty()) {
             sb.append("  \"keyCustomOverrides\": {\n")
@@ -278,19 +312,6 @@ object CustomThemeSerializer : JsonTransformingSerializer<Theme.Custom>(Theme.Cu
 
         sb.append("}")
         return sb.toString()
-    }
-
-    private fun parseColorString(raw: String): Int? {
-        return try {
-            val clean = raw.removePrefix("0x").removePrefix("0X").removePrefix("#")
-            when (clean.length) {
-                6 -> (0xFF000000 or clean.toLong(16)).toInt()
-                8 -> clean.toLong(16).toInt()
-                else -> null
-            }
-        } catch (_: Exception) {
-            null
-        }
     }
 
     private fun JsonObject.addVersion() =

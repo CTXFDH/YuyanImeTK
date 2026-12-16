@@ -31,6 +31,16 @@ class PrefixAdapter(
     var onSettingClick: (() -> Unit)? = null,
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
+    /** 预览页要按“正在编辑的布局”取颜色；真实键盘留空，用当前实际布局 */
+    var layoutModeProvider: (() -> Int)? = null
+
+    /**
+     * 预览页专用：点某一格胶囊回调它自己的符号。
+     * 只在预览页（KeyboardPreviewView 自己的 adapter 实例）赋值；
+     * 真实键盘这一项永远是 null，所以绝不会顶掉 SwipeRecyclerView 的 item 点击。
+     */
+    var onPreviewItemClick: ((String) -> Unit)? = null
+
     // 编辑器改色时主题对象会被替换；这里必须每次绑定实时取值，
     // 不能把创建时的 Theme 快照存下来。
     private val theme: Theme get() = themeProvider()
@@ -42,6 +52,9 @@ class PrefixAdapter(
      * 符号、笔画 5 个；拼音 3 个，避免长拼音挤成一团或折行。
      */
     var horizontalVisibleCount: Int = VISIBLE_COUNT
+
+    /** 取某一项的符号，供预览页按点击位置选出单个胶囊 */
+    fun labelAt(position: Int): String? = mDatas.getOrNull(position)
 
     companion object {
         private const val TYPE_SYMBOL = 0
@@ -214,6 +227,7 @@ class PrefixAdapter(
             val isQwertyPinyin = com.yuyan.imemodule.manager.InputModeSwitcher.skbLayout == com.yuyan.imemodule.manager.InputModeSwitcher.MASK_SKB_LAYOUT_QWERTY_PINYIN
             val prefixMode = com.yuyan.imemodule.prefs.AppPrefs.getInstance().keyboardSetting.lx17PrefixMode.getValue()
             val isStrokeFilterEnabled = com.yuyan.imemodule.prefs.AppPrefs.getInstance().keyboardSetting.filterMode.getValue() == com.yuyan.imemodule.prefs.behavior.FilterMode.STROKE
+            val label = mDatas[position]
 
             // 严格区分顶筛模式与左筛、中筛、底筛模式
             val isTopFilterMode = if (isLx17) {
@@ -227,6 +241,19 @@ class PrefixAdapter(
             if (isTopFilterMode) {
                 // 1. 顶筛模式（乱序17顶筛、拼音全键/小鹤双拼首笔筛选）：
                 // 专属绘制 5 个带清晰 14dp 圆角与外框的独立胶囊型按键
+                val ctx = holder.itemView.context
+                val layoutKey = com.yuyan.imemodule.manager.SlideUpSymbolManager.getLayoutKey(
+                    layoutModeProvider?.invoke()
+                        ?: com.yuyan.imemodule.manager.InputModeSwitcher.skbLayout
+                )
+                val customColor = com.yuyan.imemodule.manager.SingleKeyColorManager
+                    .getSideSymbolColor(ctx, layoutKey, label)
+                    // 主题里也可以逐个指定 5 个胶囊的颜色（第 1 个到第 5 个），这里做兜底
+                    ?: com.yuyan.imemodule.data.theme.parseThemeColorHex(
+                        theme.sideSymbolColors.getOrNull(
+                            com.yuyan.imemodule.manager.SingleKeyColorManager.sideSymbolIndex(label)
+                        )
+                    )
                 val itemWidth = getItemWidth(rv)
                 val itemMargin = (2 * density).toInt()
                 val lp = (holder.itemView.layoutParams as? RecyclerView.LayoutParams)
@@ -240,6 +267,9 @@ class PrefixAdapter(
 
                 val capsuleFillColor = if (isSelected) {
                     theme.accentKeyBackgroundColor
+                } else if (customColor != null) {
+                    // 单个符号胶囊的自定义颜色（按键客制化里逐个设的）
+                    customColor
                 } else {
                     val bg = theme.sideSymbolKeyBackgroundColor
                     if (bg != 0 && (bg and 0xFF000000.toInt()) != 0) {
@@ -292,7 +322,6 @@ class PrefixAdapter(
                 holder.tvSymbolType.gravity = Gravity.CENTER
                 holder.tvSymbolType.background = null
             }
-            val label = mDatas[position]
             holder.tvSymbolType.setText(sbc2dbcCase(label))
             val textColor = if (isSelected) {
                 theme.accentKeyTextColor
@@ -301,6 +330,11 @@ class PrefixAdapter(
             }
             holder.tvSymbolType.setTextColor(textColor)
             holder.tvSymbolType.typeface = if (isSelected) android.graphics.Typeface.DEFAULT_BOLD else android.graphics.Typeface.DEFAULT
+
+            val previewHandler = onPreviewItemClick
+            if (previewHandler != null) {
+                holder.itemView.setOnClickListener { previewHandler.invoke(label) }
+            }
         }
     }
 
@@ -314,6 +348,12 @@ class PrefixAdapter(
     inner class SymbolTypeHolder(view: View) : RecyclerView.ViewHolder(view) {
         var tvSymbolType: AutoScaleTextView = view.findViewById(android.R.id.text1)
         init {
+            // 关掉 TextView 自带的滚动条：它会在首帧把一条小灰条画在胶囊右边缘，
+            // 约两秒后随滚动条淡出才消失（预览里看起来像两根竖线）。
+            view.isVerticalScrollBarEnabled = false
+            view.isHorizontalScrollBarEnabled = false
+            tvSymbolType.isVerticalScrollBarEnabled = false
+            tvSymbolType.isHorizontalScrollBarEnabled = false
             tvSymbolType.scaleMode = AutoScaleTextView.Mode.Proportional
             tvSymbolType.gravity = Gravity.CENTER
             tvSymbolType.setTextColor(theme.sideSymbolKeyTextColor)

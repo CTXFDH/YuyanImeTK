@@ -15,7 +15,6 @@ object ThemeManager {
 
     val BuiltinThemes = listOf(
         ThemePreset.IceSkyBlue,
-        ThemePreset.MintSummer,
         ThemePreset.BlackGoldLuxury,
         ThemePreset.PixelLight,
         ThemePreset.PixelDark,
@@ -70,6 +69,12 @@ object ThemeManager {
         }
 
     private var isDarkMode = false
+
+    /** 当前被输入的宿主 App 包名（由 ImeService 在 onStartInputView 时告知） */
+    private var hostPackageName: String? = null
+
+    /** 宿主 App 指定的明暗：true 暗色、false 亮色、null 跟随系统 */
+    private var hostAppDarkOverride: Boolean? = null
 
     private val onChangeListeners = java.util.concurrent.CopyOnWriteArraySet<OnThemeChangeListener>()
 
@@ -154,8 +159,10 @@ object ThemeManager {
     }
 
     private fun evaluateActiveTheme(): Theme {
+        // 宿主 App 单独指定的明暗优先，没指定才看系统
+        val dark = hostAppDarkOverride ?: isDarkMode
         val theme = if (prefs.followSystemDayNightTheme.getValue()) {
-            if (isDarkMode) prefs.darkModeTheme else prefs.lightModeTheme
+            if (dark) prefs.darkModeTheme else prefs.lightModeTheme
         } else {
             prefs.normalModeTheme
         }.getValue()
@@ -189,6 +196,30 @@ object ThemeManager {
     fun onSystemDarkModeChange(isDark: Boolean) {
         if (isDarkMode != isDark) {
             isDarkMode = isDark
+            activeTheme = evaluateActiveTheme()
+        }
+    }
+
+    /**
+     * 宿主 App 变了（ImeService.onStartInputView 调用）。
+     * 如果这个 App 在「亮色主题应用 / 暗色主题应用」里被单独指定过，就用指定值覆盖系统判断。
+     */
+    fun onHostAppChanged(packageName: String?) {
+        hostPackageName = packageName
+        syncHostAppOverride()
+    }
+
+    /** 设置页里改了「亮色/暗色主题应用」名单后调用，立刻生效 */
+    fun onAppThemeAssignmentsChanged() {
+        syncHostAppOverride()
+    }
+
+    private fun syncHostAppOverride() {
+        val override = hostPackageName?.let {
+            runCatching { com.yuyan.imemodule.manager.AppThemeModeManager.modeOf(it) }.getOrNull()
+        }
+        if (override != hostAppDarkOverride) {
+            hostAppDarkOverride = override
             activeTheme = evaluateActiveTheme()
         }
     }

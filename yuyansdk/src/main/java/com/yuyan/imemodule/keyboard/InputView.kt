@@ -1076,6 +1076,32 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
             com.yuyan.imemodule.manager.SlideDownAction.CUT -> {
                 service.commitTextEditMenu(android.R.id.cut)
             }
+            com.yuyan.imemodule.manager.SlideDownAction.CLEAR -> {
+                val ic = service.currentInputConnection
+                if (ic != null) {
+                    ic.finishComposingText()
+                    // 先把整个输入框选中再提交空文本，绝大多数 EditText 一步清干净
+                    val before = ic.getTextBeforeCursor(100000, 0)?.length ?: 0
+                    val after = ic.getTextAfterCursor(100000, 0)?.length ?: 0
+                    if (before > 0 || after > 0) {
+                        ic.setSelection(0, before + after)
+                        ic.commitText("", 1)
+                    }
+                    // 兜底：个别宿主不认“选中后替换”，就分块删；内容不变即认为删不动，及时退出
+                    var guard = 0
+                    var prevSnapshot = ""
+                    while (guard++ < 300) {
+                        val b = ic.getTextBeforeCursor(2048, 0)?.toString() ?: ""
+                        val a = ic.getTextAfterCursor(2048, 0)?.toString() ?: ""
+                        if (b.isEmpty() && a.isEmpty()) break
+                        val snapshot = "${b.length}:${a.length}:$b$a"
+                        if (snapshot == prevSnapshot) break
+                        prevSnapshot = snapshot
+                        ic.deleteSurroundingText(b.length, a.length)
+                    }
+                    resetToIdleState()
+                }
+            }
             else -> {}
         }
     }

@@ -65,6 +65,31 @@ open class SoftKey(var code: Int = 0, var label: String = "", var labelSmall: St
     var isNumberLineKey: Boolean = false
 
     /**
+     * 顶筛/侧筛那一排符号胶囊里被选中的单个符号。
+     * 它们整行共用一个 USER_KEYCODE_LEFT_SYMBOL，点击上屏的符号由位置决定，
+     * 所以客制化只能改颜色，不提供上滑符号/下滑功能。
+     */
+    var isSideSymbolItem: Boolean = false
+
+    /**
+     * 只开放「按键背景颜色」定制的功能键：分词 / 符号 / 123 / 删除 / 回车 / 空格。
+     * 这些键的上滑符号、下滑功能都有固定语义（上屏标点、退格、换行…），
+     * 让用户改会和输入行为打架，所以客制化里只给颜色。
+     */
+    val isColorOnlyFunctionKey: Boolean
+        get() {
+            if (isNumberLineKey || isSideSymbolItem) return false
+            return when (code) {
+                KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_DEL,
+                KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
+                InputModeSwitcher.USER_KEYCODE_SYMBOL,
+                InputModeSwitcher.USER_KEYCODE_NUMBER -> true
+                KeyEvent.KEYCODE_APOSTROPHE -> label == "分词" || keyLabel == "Split"
+                else -> false
+            }
+        }
+
+    /**
      * 「按键客制化」持久化用的稳定标识，默认取 code。
      * 数字行 10 个键的 code 全是 0，必须各自给一个独立 id，否则改一个颜色会 10 个键一起变。
      */

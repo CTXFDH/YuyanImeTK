@@ -536,12 +536,18 @@ class KeyboardLoaderUtil private constructor() {
         val isStrokeFilterEnabled = AppPrefs.getInstance().keyboardSetting.filterMode.getValue() == com.yuyan.imemodule.prefs.behavior.FilterMode.STROKE
         val isQwertyPinyin = skbValue == InputModeSwitcher.MASK_SKB_LAYOUT_QWERTY_PINYIN
         val isTopMode = ((skbValue == InputModeSwitcher.MASK_SKB_LAYOUT_LX17) && (lx17PrefixMode == Lx17PrefixMode.Top)) || (isQwertyPinyin && isStrokeFilterEnabled)
+        // 顶筛 + 数字行同时开：数字行留在最上面，胶囊条挪到数字行下面。
+        // 行高总量仍是 skbHeight-30，数字行之后再留一条 30dp 空带给胶囊，加起来正好 skbHeight。
+        val isTopWithNumberRow = skbValue == InputModeSwitcher.MASK_SKB_LAYOUT_LX17 &&
+                lx17PrefixMode == Lx17PrefixMode.Top && isNumberRow
         val topBarHeight = if (isTopMode) DevicesUtils.dip2px(30f) else 0
-        val targetSkbHeight = EnvironmentSingleton.instance.skbHeight - topBarHeight
+        val targetSkbHeight = (EnvironmentSingleton.instance.skbHeight - topBarHeight).coerceAtLeast(1)
+        val capsuleGapF = if (isTopWithNumberRow) DevicesUtils.dip2px(30f).toFloat() / targetSkbHeight else 0f
 
         var lastKeyBottom = 0f
         var lastKeyRight: Float
         var lastKeyTop: Float
+        var rowIndex = 0
         for (rowBean in rows) {
             lastKeyTop = lastKeyBottom  // 新行top为上一行bottom
             lastKeyRight = 0.005f // 新行x从0.005开始
@@ -566,6 +572,11 @@ class KeyboardLoaderUtil private constructor() {
             }
             if (rowHeight == 0f) rowHeight = 0.25f
             lastKeyBottom = lastKeyTop + rowHeight
+            // 数字行（第 0 行）下面留出 30dp 空带，胶囊条画在这条空带里
+            if (isTopWithNumberRow && rowIndex == 0) {
+                lastKeyBottom += capsuleGapF
+            }
+            rowIndex++
         }
         return SoftKeyboard(rows)
     }
@@ -653,7 +664,7 @@ class KeyboardLoaderUtil private constructor() {
                 isNumberLineKey = true
                 // 数字行的键都是 uni-str 键（code = 0，点击直接上屏 label），
                 // 客制化必须按数字各自区分，否则改一个颜色 10 个键全变
-                customIdOverride = NUMBER_LINE_CUSTOM_ID_BASE + code
+                customIdOverride = com.yuyan.imemodule.manager.SingleKeyColorManager.NUMBER_LINE_CUSTOM_ID_BASE + code
             }
             softKeys.add(softKey)
         }
@@ -693,8 +704,6 @@ class KeyboardLoaderUtil private constructor() {
     }
 
     companion object {
-        /** 数字行按键单独客制化 id 的起始值，避免与真实 keycode 冲突 */
-        private const val NUMBER_LINE_CUSTOM_ID_BASE = 900000
         private val mSoftKeyboardMap = HashMap<Int, SoftKeyboard?>() //缓存所有可用键盘
         @JvmStatic
         val instance: KeyboardLoaderUtil by lazy(mode = LazyThreadSafetyMode.SYNCHRONIZED) {

@@ -59,8 +59,10 @@ class ThemeFragment : Fragment() {
     }
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View = with(requireContext()) {
         val extraBottom = dp(12)
-        val origWidth = EnvironmentSingleton.instance.skbWidth
-        val origHeight = EnvironmentSingleton.instance.skbHeight + EnvironmentSingleton.instance.heightForCandidatesArea + extraBottom
+        // 预览固定按竖屏几何：横屏下也不变形
+        val portraitMetrics = com.yuyan.imemodule.utils.PortraitMetrics.of(this)
+        val origWidth = portraitMetrics[0]
+        val origHeight = portraitMetrics[1] + portraitMetrics[2] + extraBottom
         val scaleRatio = 0.82f
         val scaledWidth = (origWidth * scaleRatio).toInt()
         val scaledHeight = (origHeight * scaleRatio).toInt()

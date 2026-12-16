@@ -75,6 +75,12 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
     private var candidateOverlayLeft = -1f
     private var candidateOverlayBottom = -1f
 
+    /** 主题预览专用：>0 时覆盖全局环境里的尺寸与字号，保证预览始终是竖屏观感 */
+    var previewWidthOverride = 0
+    var previewHeightOverride = 0
+    var previewKeyTextSizeOverride = 0
+    var previewKeyTextSmallSizeOverride = 0
+
     fun setCandidateOverlayBounds(left: Float, bottom: Float) {
         if (candidateOverlayLeft != left || candidateOverlayBottom != bottom) {
             candidateOverlayLeft = left
@@ -254,8 +260,11 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
         var measuredWidth = 0
         var measuredHeight = 0
         if (null != mSoftKeyboard) {
-            measuredWidth = instance.skbWidth +  paddingLeft + paddingRight
-            measuredHeight = instance.skbHeight + paddingTop + paddingBottom
+            // 主题预览在横屏下也要按竖屏尺寸绘制，否则预览图会跟着变成横屏
+            measuredWidth = (if (previewWidthOverride > 0) previewWidthOverride else instance.skbWidth) +
+                paddingLeft + paddingRight
+            measuredHeight = (if (previewHeightOverride > 0) previewHeightOverride else instance.skbHeight) +
+                paddingTop + paddingBottom
         }
         setMeasuredDimension(measuredWidth, measuredHeight)
     }
@@ -317,8 +326,9 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
                 canvas?.drawColor(0x00000000, PorterDuff.Mode.CLEAR)
             }
             val env = instance
-            mNormalKeyTextSize = env.keyTextSize
-            mNormalKeyTextSizeSmall = env.keyTextSmallSize
+            mNormalKeyTextSize = if (previewKeyTextSizeOverride > 0) previewKeyTextSizeOverride else env.keyTextSize
+            mNormalKeyTextSizeSmall =
+                if (previewKeyTextSmallSizeOverride > 0) previewKeyTextSmallSizeOverride else env.keyTextSmallSize
             val keyXMargin = mSoftKeyboard!!.keyXMargin
             val keyYMargin = mSoftKeyboard!!.keyYMargin
             val lastRowTop = mSoftKeyboard!!.mKeyRows.lastOrNull()?.firstOrNull()?.mTop ?: Int.MAX_VALUE
@@ -566,8 +576,27 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
             ?: mActiveTheme.keyCustomOverrides[softKey.keyLabel]
             ?: mActiveTheme.keyCustomOverrides[softKey.code.toString()]
 
+        // 主题自带的单键颜色：数字行按数字取 numberRowColors，其它键按客制化 id 取 keyColors。
+        // 优先级低于用户自己设的单键色，高于主题的默认功能键配色。
+        val themeKeyColor = if (mActiveTheme.keyColors.isEmpty() && mActiveTheme.numberRowColors.isEmpty()) {
+            null
+        } else com.yuyan.imemodule.data.theme.parseThemeColorHex(
+            mActiveTheme.keyColors[softKey.customId.toString()]
+                ?: run {
+                    // 数字行按键的客制化 id 是 900000 + 序号，主题里按数字（1~0）存
+                    val id = softKey.customId
+                    val base = com.yuyan.imemodule.manager.SingleKeyColorManager.NUMBER_LINE_CUSTOM_ID_BASE
+                    when {
+                        id >= base && id < base + 10 -> mActiveTheme.numberRowColors[(id - base).toString()]
+                        softKey.isNumberLineKey -> mActiveTheme.numberRowColors[softKey.label.trim()]
+                        else -> mActiveTheme.numberRowColors[softKey.labelSmall.trim()]
+                    }
+                }
+        )
+
         val background = applyKeyAlpha(when {
             singleKeyCustomColor != null -> singleKeyCustomColor
+            themeKeyColor != null -> themeKeyColor
             override?.bgInt() != null -> override.bgInt()!!
             customColor != null -> customColor
             isEnterKey(softKey) -> mActiveTheme.accentKeyBackgroundColor
