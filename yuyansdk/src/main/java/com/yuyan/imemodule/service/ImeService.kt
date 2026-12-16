@@ -615,6 +615,9 @@ class ImeService : InputMethodService(), LifecycleOwner, SavedStateRegistryOwner
             if (ic.setComposingText(spannable, 1)) textCache.onSetComposingText(spannable)
             else textCache.onEditorChanged()
         } else {
+            // 没有预编辑内容时再发空 composing，AOSP 会把「当前选区」当成替换区间，
+            // 用户长按选中的文字会被删掉，因此有选区时直接不发。
+            if (isSelectionActive) return
             if (ic.setComposingText("", 1)) textCache.onSetComposingText("")
             else textCache.onEditorChanged()
         }
@@ -660,6 +663,14 @@ class ImeService : InputMethodService(), LifecycleOwner, SavedStateRegistryOwner
         if (textCache.isValid) return textCache.peekTextBeforeCursor(length)
         return try { currentInputConnection?.getTextBeforeCursor(length, 0)?.toString() ?: "" } catch (_: Exception) { "" }
     }
+
+    /** 输入框里是否有选中的文字（读本地缓存，不做跨进程调用）。 */
+    val isSelectionActive: Boolean
+        get() {
+            val start = textCache.selectionStart
+            val end = textCache.selectionEnd
+            return start >= 0 && end >= 0 && start != end
+        }
 
     fun getTextAfterCursor(length: Int, flags: Int = 0) : String {
         return currentInputConnection?.getTextAfterCursor(length, flags)?.toString() ?: ""

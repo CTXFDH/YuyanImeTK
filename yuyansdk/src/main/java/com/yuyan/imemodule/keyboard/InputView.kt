@@ -341,6 +341,8 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         val isInputBoxDisplay = appPrefs.keyboardSetting.composingDisplayMode.getValue() == com.yuyan.imemodule.prefs.behavior.ComposingDisplayMode.INPUT_BOX
         if (isInputBoxDisplay) {
             mComposingTagContainer.visibility = GONE
+            // 有选区时只写非空编码（等同替换选区），空 composing 由 ImeService 挡掉，
+            // 否则 AOSP 会把选中的文字当成替换区间删掉
             val textToComposing = if (DictDecoder.isCandidatesEmpty) "" else DictDecoder.composingStrForDisplay
             if (textToComposing.isNotBlank()) {
                 setComposingText(textToComposing)
@@ -1450,16 +1452,28 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
 
     private var mClipboardSuggestionDismissRunnable: Runnable? = null
 
-    private fun resetCandidateWindow() {
+    private fun resetCandidateWindow(clearComposingText: Boolean = true) {
+        // INPUT_BOX 模式下要把编码从输入框里清掉，但必须确认「确实处在编码中」才发空 composing：
+        // AOSP BaseInputConnection.setComposingText("") 在没有 composing span 时会把当前选区当成
+        // 替换区间，长按选中的文字会被直接删掉，系统选择菜单（FloatingActionMode）也随之关闭。
+        val wasComposing = !InputDispatcher.isFinish || DictDecoder.composingStrForDisplay.isNotBlank()
         cancelAssociation()
         mClipboardSuggestionDismissRunnable?.let { handler.removeCallbacks(it) }
         DictDecoder.reset()
         InputDispatcher.reset()
         (KeyboardManager.instance.currentContainer as? InputBaseContainer)?.updateSymbolListView()
-        if (appPrefs.keyboardSetting.composingDisplayMode.getValue() == com.yuyan.imemodule.prefs.behavior.ComposingDisplayMode.INPUT_BOX) {
-            setComposingText("")
+        if (clearComposingText && wasComposing && !hasSelection()) {
+            if (appPrefs.keyboardSetting.composingDisplayMode.getValue() == com.yuyan.imemodule.prefs.behavior.ComposingDisplayMode.INPUT_BOX) {
+                setComposingText("")
+            }
         }
         hideComposingTag()
+    }
+
+    /** 输入框里当前是否存在用户选中的文字（长按 / 滑动选择）。纯本地状态，不做跨进程调用。 */
+    private fun hasSelection(): Boolean {
+        if (selStart != selEnd) return true
+        return service.isSelectionActive
     }
 
     inner class ChoiceNotifier internal constructor() : CandidateViewListener {
@@ -1962,6 +1976,13 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
 
         // 如果处于打字编码过程，绝对不能在中途因光标刷新而复位/清空当前正在输入的编码！
         if (!InputDispatcher.isFinish) return
+
+        // 长按 / 滑动选中文字：只把候选区收起来，绝不能向输入框写任何东西，
+        // 否则选中的文字会被删掉、系统选择菜单也会被关掉
+        if (newSelStart != newSelEnd) {
+            resetCandidateWindow(clearComposingText = false)
+            return
+        }
 
         // 如果光标后面还有文字（即光标位于文字中间），无论是点击还是滑动改变光标位置，均绝对不进行任何联想或预测！
         val textAfter = service.getTextAfterCursor(1, 0)
