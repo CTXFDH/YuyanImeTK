@@ -631,9 +631,7 @@ class CustomThemeActivity : AppCompatActivity() {
             key.code == InputModeSwitcher.USER_KEYCODE_LANG || label?.contains("中/英") == true || label?.contains("En") == true -> {
                 setConsoleBarContent("已圈选按键区域：[ 中英切换键 ]", createOpacitySlider({ theme.langKeyBackgroundColor ushr 24 }) { alpha -> updateColorTheme { it.copy(langKeyBackgroundColor = it.langKeyBackgroundColor.withAlpha(alpha)) } }, langKeyBgColorRow, langKeyTextColorRow, langKeyPressColorRow)
             }
-            key.code == android.view.KeyEvent.KEYCODE_PERIOD || label == "." ||
-            key.code == InputModeSwitcher.USER_KEYCODE_LEFT_COMMA ||
-            key.code == InputModeSwitcher.USER_KEYCODE_LEFT_PERIOD -> {
+            key.code == android.view.KeyEvent.KEYCODE_PERIOD || label == "." -> {
                 setConsoleBarContent("已圈选按键区域：[ .句点键 ]", createOpacitySlider({ theme.periodKeyBackgroundColor ushr 24 }) { alpha -> updateColorTheme { it.copy(periodKeyBackgroundColor = it.periodKeyBackgroundColor.withAlpha(alpha)) } }, periodKeyBgColorRow, periodKeyTextColorRow, periodKeyPressColorRow)
             }
             key.code == InputModeSwitcher.USER_KEYCODE_RETURN || label == "返回" -> {
