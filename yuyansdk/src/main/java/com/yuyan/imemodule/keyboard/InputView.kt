@@ -1632,6 +1632,8 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
             val navBottom = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
             env.systemNavbarWindowsBottom = if (navBottom > 0) navBottom else getNavigationBarHeight()
             updateBottomHolderHeight()
+            // 系统注入的 IME 导航栏要到首帧后才测量出来，延迟再兜一次
+            postDelayed({ updateBottomHolderHeight() }, 120)
             insets
         }
     }
@@ -1646,12 +1648,39 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         val holder = mLlKeyboardBottomHolder ?: return
         val env = EnvironmentSingleton.instance
         val fullDisplayEnable = appPrefs.internal.fullDisplayKeyboardEnable.getValue()
+        // ColorOS 等机型支持「输入法自己画导航栏」（mImeDrawsImeNavBar），系统会在输入法窗口
+        // 底部放一条比 navigationBar inset 更高的按钮条（收起键盘 / 切换输入法），
+        // 只按 inset 留白会让这条按钮压在按键上，这里取实际按钮条高度兜住。
+        val navAreaHeight = maxOf(env.systemNavbarWindowsBottom, findPlatformImeNavBarHeight())
         holder.minimumHeight = when {
             env.keyboardModeFloat -> 0
-            fullDisplayEnable -> env.heightForFullDisplayBar + env.systemNavbarWindowsBottom
-            else -> env.systemNavbarWindowsBottom
+            fullDisplayEnable -> env.heightForFullDisplayBar + navAreaHeight
+            else -> navAreaHeight
         }
         holder.requestLayout()
+    }
+
+    /** 查找系统注入到输入法窗口里的 IME 导航栏（收起键盘 / 切换输入法按钮条）的高度。 */
+    private fun findPlatformImeNavBarHeight(): Int {
+        val decor = try {
+            service?.window?.window?.decorView as? ViewGroup
+        } catch (_: Throwable) {
+            null
+        } ?: return 0
+        var found = 0
+        fun walk(v: View, depth: Int) {
+            if (found > 0 || depth > 12) return
+            val name = v.javaClass.name
+            if (name.contains("NavigationBarFrame") || name.contains("ImeNavBar")) {
+                found = if (v.height > 0) v.height else 0
+                return
+            }
+            if (v is ViewGroup) {
+                for (i in 0 until v.childCount) walk(v.getChildAt(i), depth + 1)
+            }
+        }
+        walk(decor, 0)
+        return found
     }
 
     private fun updateNavbarAppearance(service: ImeService? = this.service) {
