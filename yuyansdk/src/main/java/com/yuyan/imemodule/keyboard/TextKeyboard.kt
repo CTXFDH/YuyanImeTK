@@ -416,6 +416,13 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
     }
 
     private fun isDotKey(softKey: SoftKey): Boolean {
+        // 底栏的「，」键(123 与空格之间，上滑「。」)与英文底栏的「.」键都归到句点键这一组，
+        // 和主题里的【.句点键】配色绑定，不跟顶筛胶囊、也不跟普通输入区混在一起
+        if (softKey.code == InputModeSwitcher.USER_KEYCODE_LEFT_COMMA ||
+            softKey.code == InputModeSwitcher.USER_KEYCODE_LEFT_PERIOD
+        ) {
+            return true
+        }
         return softKey.code == KeyEvent.KEYCODE_PERIOD || softKey.label == "."
     }
 
