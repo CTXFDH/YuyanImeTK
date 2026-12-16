@@ -109,6 +109,10 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
     private lateinit var mRightPaddingKey: ManagedPreference.PInt
     private lateinit var mBottomPaddingKey: ManagedPreference.PInt
     private var mFullDisplayKeyboardBar: FullDisplayKeyboardBar? = null
+    // 系统注入的 IME 导航栏按钮条（收起键盘 / 切换输入法）及其当前高度
+    private var imeNavBarView: View? = null
+    private var imeNavBarHeight = 0
+    private var navbarHookInstalled = false
     var hasSelection = false
     var hasSelectionAll = false
     // 记录删除内容
@@ -521,10 +525,9 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
             if (fullDisplayEnable && !env.isLandscape) {
                 mFullDisplayKeyboardBar = FullDisplayKeyboardBar(context, this)
                 mLlKeyboardBottomHolder.addView(mFullDisplayKeyboardBar)
-                mLlKeyboardBottomHolder.minimumHeight = env.heightForFullDisplayBar + env.systemNavbarWindowsBottom
-            } else {
-                mLlKeyboardBottomHolder.minimumHeight = env.systemNavbarWindowsBottom
             }
+            // 统一走 updateBottomHolderHeight，保证把系统 IME 导航栏按钮条的高度算进去
+            updateBottomHolderHeight()
             bottomPadding = 0
             rightPadding = 0
             mBottomPaddingKey = appPrefs.internal.keyboardBottomPadding
@@ -1632,9 +1635,18 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
             val navBottom = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
             env.systemNavbarWindowsBottom = if (navBottom > 0) navBottom else getNavigationBarHeight()
             updateBottomHolderHeight()
-            // 系统注入的 IME 导航栏要到首帧后才测量出来，延迟再兜一次
-            postDelayed({ updateBottomHolderHeight() }, 120)
             insets
+        }
+        hookPlatformImeNavBar()
+        if (!navbarHookInstalled) {
+            navbarHookInstalled = true
+            // 系统注入的 IME 导航栏要等窗口首帧布局之后才有高度，这里用全局布局回调反复补挂
+            viewTreeObserver.addOnGlobalLayoutListener {
+                if (imeNavBarView == null) hookPlatformImeNavBar()
+            }
+        }
+        listOf(120L, 400L, 900L).forEach { delay ->
+            postDelayed({ if (imeNavBarView == null) hookPlatformImeNavBar() }, delay)
         }
     }
 
@@ -1648,31 +1660,64 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         val holder = mLlKeyboardBottomHolder ?: return
         val env = EnvironmentSingleton.instance
         val fullDisplayEnable = appPrefs.internal.fullDisplayKeyboardEnable.getValue()
-        // ColorOS 等机型支持「输入法自己画导航栏」（mImeDrawsImeNavBar），系统会在输入法窗口
-        // 底部放一条比 navigationBar inset 更高的按钮条（收起键盘 / 切换输入法），
-        // 只按 inset 留白会让这条按钮压在按键上，这里取实际按钮条高度兜住。
-        val navAreaHeight = maxOf(env.systemNavbarWindowsBottom, findPlatformImeNavBarHeight())
-        holder.minimumHeight = when {
+        // 部分机型（ColorOS / 原生 Android 的 mImeDrawsImeNavBar）由系统在输入法窗口底部
+        // 注入一条「收起键盘 / 切换输入法」按钮条，高度往往大于 navigationBar inset，
+        // 只按 inset 留白会让按钮压在按键上，这里取实际按钮条高度兜住。
+        val navAreaHeight = maxOf(env.systemNavbarWindowsBottom, imeNavBarHeight)
+        val target = when {
             env.keyboardModeFloat -> 0
             fullDisplayEnable -> env.heightForFullDisplayBar + navAreaHeight
             else -> navAreaHeight
         }
-        holder.requestLayout()
+        if (holder.minimumHeight != target) {
+            holder.minimumHeight = target
+            holder.requestLayout()
+        }
     }
 
-    /** 查找系统注入到输入法窗口里的 IME 导航栏（收起键盘 / 切换输入法按钮条）的高度。 */
-    private fun findPlatformImeNavBarHeight(): Int {
+    /** 找到系统注入的 IME 导航栏后长期跟踪它的高度变化（如横竖屏切换）。 */
+    private fun hookPlatformImeNavBar() {
+        imeNavBarView?.let { frame ->
+            if (frame.isAttachedToWindow) {
+                if (frame.height > 0) imeNavBarHeight = frame.height
+                updateBottomHolderHeight()
+                return
+            }
+        }
+        imeNavBarView = null
+        val frame = findPlatformImeNavBarView() ?: return
+        imeNavBarView = frame
+        frame.addOnLayoutChangeListener { v, _, top, _, bottom, _, oldTop, _, oldBottom ->
+            val h = bottom - top
+            if (h > 0 && h != imeNavBarHeight) {
+                imeNavBarHeight = h
+                updateBottomHolderHeight()
+            } else if (h <= 0 && oldBottom - oldTop > 0) {
+                imeNavBarHeight = 0
+                updateBottomHolderHeight()
+            }
+            if (v.visibility != View.VISIBLE) {
+                imeNavBarHeight = 0
+                updateBottomHolderHeight()
+            }
+        }
+        if (frame.height > 0) imeNavBarHeight = frame.height
+        updateBottomHolderHeight()
+    }
+
+    /** 查找系统注入到输入法窗口里的 IME 导航栏（收起键盘 / 切换输入法按钮条）。 */
+    private fun findPlatformImeNavBarView(): View? {
         val decor = try {
             service?.window?.window?.decorView as? ViewGroup
         } catch (_: Throwable) {
             null
-        } ?: return 0
-        var found = 0
+        } ?: return null
+        var found: View? = null
         fun walk(v: View, depth: Int) {
-            if (found > 0 || depth > 12) return
+            if (found != null || depth > 12) return
             val name = v.javaClass.name
             if (name.contains("NavigationBarFrame") || name.contains("ImeNavBar")) {
-                found = if (v.height > 0) v.height else 0
+                found = v
                 return
             }
             if (v is ViewGroup) {
@@ -1729,6 +1774,12 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
     }
 
     override fun onStartInputView(editorInfo: EditorInfo, restarting: Boolean) {
+        // 输入法窗口可能被重建，导航栏按钮条要重新挂一次
+        if (imeNavBarView?.isAttachedToWindow != true) {
+            imeNavBarView = null
+            imeNavBarHeight = 0
+        }
+        hookPlatformImeNavBar()
         if (!restarting) {
             resetToIdleState()
             val clipboard = appPrefs.clipboard
