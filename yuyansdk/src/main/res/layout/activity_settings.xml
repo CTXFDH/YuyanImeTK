@@ -1,4 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  竖屏：单栏，nav_host_fragment 撑满；
+  横屏：左栏 list_container 放设置列表，右栏 detail_nav_host 放各设置项子页。
+  两个 NavHost 都保留在布局里，只是按方向切换显隐，避免旋转时容器丢失导致崩溃。
+-->
 <androidx.constraintlayout.widget.ConstraintLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
@@ -20,17 +25,55 @@
         app:title="@string/setting_ime_sdk"
         app:titleTextColor="@color/settings_title_text" />
 
-    <androidx.fragment.app.FragmentContainerView
-        android:id="@+id/nav_host_fragment"
-        android:name="androidx.navigation.fragment.NavHostFragment"
+    <LinearLayout
+        android:id="@+id/settings_panes"
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:background="@color/settings_page_bg"
-        app:defaultNavHost="true"
+        android:orientation="horizontal"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/toolbar"
-        app:navGraph="@navigation/settings_nav" />
+        app:layout_constraintTop_toBottomOf="@id/toolbar">
+
+        <FrameLayout
+            android:id="@+id/list_container"
+            android:layout_width="320dp"
+            android:layout_height="match_parent"
+            android:background="@color/settings_page_bg"
+            android:visibility="gone" />
+
+        <View
+            android:id="@+id/split_divider"
+            android:layout_width="1dp"
+            android:layout_height="match_parent"
+            android:background="@color/settings_divider"
+            android:visibility="gone" />
+
+        <FrameLayout
+            android:id="@+id/detail_container"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1">
+
+            <androidx.fragment.app.FragmentContainerView
+                android:id="@+id/nav_host_fragment"
+                android:name="androidx.navigation.fragment.NavHostFragment"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@color/settings_page_bg"
+                app:defaultNavHost="true"
+                app:navGraph="@navigation/settings_nav" />
+
+            <androidx.fragment.app.FragmentContainerView
+                android:id="@+id/detail_nav_host"
+                android:name="androidx.navigation.fragment.NavHostFragment"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@color/settings_page_bg"
+                android:visibility="gone"
+                app:defaultNavHost="false"
+                app:navGraph="@navigation/settings_detail_nav" />
+        </FrameLayout>
+    </LinearLayout>
 
 </androidx.constraintlayout.widget.ConstraintLayout>

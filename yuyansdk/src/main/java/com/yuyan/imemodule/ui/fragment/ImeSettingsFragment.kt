@@ -15,6 +15,12 @@ import com.yuyan.imemodule.ui.fragment.base.CsPreferenceFragment
 
 class ImeSettingsFragment : CsPreferenceFragment() {
 
+    /** 竖屏在同一个导航里跳转；横屏双栏交给右栏打开 */
+    private fun goTo(@IdRes destination: Int) {
+        if (com.yuyan.imemodule.ui.activity.SettingsNavigator.navigateToDetail(destination)) return
+        findNavController().navigate(destination)
+    }
+
     private fun PreferenceGroup.addDestinationPreference(
         @StringRes title: Int,
         summary: String? = null,
@@ -22,13 +28,9 @@ class ImeSettingsFragment : CsPreferenceFragment() {
         @IdRes destination: Int,
     ) {
         if (summary != null) {
-            addPreference(title, summaryStr = summary, icon = icon) {
-                findNavController().navigate(destination)
-            }
+            addPreference(title, summaryStr = summary, icon = icon) { goTo(destination) }
         } else {
-            addPreference(title, icon = icon) {
-                findNavController().navigate(destination)
-            }
+            addPreference(title, icon = icon) { goTo(destination) }
         }
     }
 
@@ -39,13 +41,9 @@ class ImeSettingsFragment : CsPreferenceFragment() {
         @IdRes destination: Int,
     ) {
         if (summary != null) {
-            addPreference(title, summary = summary, icon = icon) {
-                findNavController().navigate(destination)
-            }
+            addPreference(title, summary = summary, icon = icon) { goTo(destination) }
         } else {
-            addPreference(title, icon = icon) {
-                findNavController().navigate(destination)
-            }
+            addPreference(title, icon = icon) { goTo(destination) }
         }
     }
 
@@ -80,37 +78,37 @@ class ImeSettingsFragment : CsPreferenceFragment() {
                     R.string.theme,
                     "皮肤壁纸、按键配色与外观定制",
                     R.drawable.ic_menu_theme,
-                    R.id.action_settingsFragment_to_themeSettingsFragment,
+                    R.id.themeFragment,
                 )
                 addDestinationPreference(
                     R.string.keyboard_feedback,
                     "按键音效和振动反馈",
                     R.drawable.ic_menu_touch,
-                    R.id.action_settingsFragment_to_keyboardFeedbackFragment,
+                    R.id.keyboardFeedbackFragment,
                 )
                 addDestinationPreference(
                     R.string.setting_ime_keyboard,
                     "键盘布局、按键高度与划动设置",
                     R.drawable.ic_menu_keyboard,
-                    R.id.action_settingsFragment_to_keyboardSettingFragment,
+                    R.id.keyboardSettingFragment,
                 )
                 addDestinationPreference(
                     R.string.full_display_keyboard,
                     "底部边距与全面屏适配",
                     R.drawable.ic_menu_keyboard_full,
-                    R.id.action_settingsFragment_to_fullDisplayKeyboardFragment,
+                    R.id.fullDisplayKeyboardFragment,
                 )
                 addDestinationPreference(
                     R.string.keyboard_blur_title,
                     "键盘背景高斯模糊与透明度设置",
                     R.drawable.ic_menu_theme,
-                    R.id.action_settingsFragment_to_keyboardBlurFragment,
+                    R.id.keyboardBlurFragment,
                 )
                 addDestinationPreference(
                     "按键客制化",
                     "单个按键上滑符号、手势与外观独立定制",
                     R.drawable.ic_menu_keyboard,
-                    R.id.action_settingsFragment_to_keyCustomizationFragment,
+                    R.id.keyCustomizationFragment,
                 )
             }
 
@@ -122,25 +120,25 @@ class ImeSettingsFragment : CsPreferenceFragment() {
                     R.string.setting_ime_input,
                     "拼音、双拼方案与出词习惯",
                     R.drawable.ic_menu_language,
-                    R.id.action_settingsFragment_to_inputSettingsFragment,
+                    R.id.inputSettingsFragment,
                 )
                 addDestinationPreference(
                     "语音识别设置",
                     "离线语音识别引擎与模型设置",
                     R.drawable.ic_menu_voice,
-                    R.id.action_settingsFragment_to_voiceSettingsFragment,
+                    R.id.voiceSettingsFragment,
                 )
                 addDestinationPreference(
                     R.string.clipboard,
                     "剪切板历史与快捷常用语",
                     R.drawable.ic_menu_clipboard,
-                    R.id.action_settingsFragment_to_clipboardSettingsFragment,
+                    R.id.clipboardSettingsFragment,
                 )
                 addDestinationPreference(
                     "用户词库",
                     "扩展词库导入与个性化短语设置",
                     R.drawable.ic_menu_phrases,
-                    R.id.action_settingsFragment_to_dictSettingsFragment,
+                    R.id.dictSettingsFragment,
                 )
 
                 // 数据与隐私：点击进入独立页面（备份导入导出 + 隐私模式）
@@ -148,7 +146,7 @@ class ImeSettingsFragment : CsPreferenceFragment() {
                     R.string.data_privacy,
                     getString(R.string.data_privacy_summary),
                     R.drawable.ic_menu_reset,
-                    R.id.action_settingsFragment_to_dataPrivacyFragment,
+                    R.id.dataPrivacyFragment,
                 )
             }
 
@@ -160,7 +158,7 @@ class ImeSettingsFragment : CsPreferenceFragment() {
                     R.string.about,
                     "版本信息、开源协议与团队",
                     R.drawable.ic_menu_feedback,
-                    R.id.action_settingsFragment_to_aboutFragment,
+                    R.id.aboutFragment,
                 )
             }
             com.yuyan.imemodule.utils.CardPreferenceStyler.stylePreferenceScreen(this)

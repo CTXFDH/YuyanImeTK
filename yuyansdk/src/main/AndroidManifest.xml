@@ -3,6 +3,12 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <queries>
+        <!-- 主题设置里「亮色主题应用 / 暗色主题应用」要列出手机上可启动的 App，
+             Android 11+ 的包可见性要求这里先声明，否则 queryIntentActivities 只会返回自己 -->
+        <intent>
+            <action android:name="android.intent.action.MAIN"/>
+            <category android:name="android.intent.category.LAUNCHER"/>
+        </intent>
         <intent>
             <action android:name="android.intent.action.GET_CONTENT"/>
             <category android:name="android.intent.category.OPENABLE"/>

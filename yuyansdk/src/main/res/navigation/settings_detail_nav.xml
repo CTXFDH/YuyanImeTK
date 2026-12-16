@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 横屏右侧栏：起始页是空占位，点左侧列表项后跳到对应子页 -->
+<navigation xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    app:startDestination="@id/settingsDetailEmptyFragment">
+
+    <fragment
+        android:id="@+id/settingsDetailEmptyFragment"
+        android:name="com.yuyan.imemodule.ui.fragment.SettingsDetailEmptyFragment"
+        android:label="@string/setting_ime_sdk" />
+
+    <fragment
+        android:id="@+id/dataPrivacyFragment"
+        android:name="com.yuyan.imemodule.ui.fragment.DataPrivacyFragment"
+        android:label="@string/data_privacy" />
+    <fragment
+        android:id="@+id/sidebarSymbolFragment"
+        android:name="com.yuyan.imemodule.ui.fragment.SidebarSymbolFragment"
+        android:label="@string/setting_ime_prefixs" />
+    <fragment
+        android:id="@+id/inputSettingsFragment"
+        android:name="com.yuyan.imemodule.ui.fragment.InputSettingsFragment"
+        android:label="@string/setting_ime_input" />
+    <fragment
+        android:id="@+id/keyboardFeedbackFragment"
+        android:name="com.yuyan.imemodule.ui.fragment.KeyboardFeedbacksFragment"
+        android:label="@string/keyboard_feedback" />
+    <fragment
+        android:id="@+id/themeFragment"
+        android:name="com.yuyan.imemodule.ui.fragment.ThemeFragment"
+        android:label="@string/theme" />
+    <fragment
+        android:id="@+id/clipboardSettingsFragment"
+        android:name="com.yuyan.imemodule.ui.fragment.ClipboardSettingsFragment"
+        android:label="@string/clipboard" />
+    <fragment
+        android:id="@+id/aboutFragment"
+        android:name="com.yuyan.imemodule.ui.fragment.AboutFragment"
+        android:label="@string/about">
+        <action
+            android:id="@+id/action_aboutFragment_to_privacyPolicyFragment"
+            app:destination="@id/privacyPolicyFragment" />
+    </fragment>
+    <fragment
+        android:id="@+id/privacyPolicyFragment"
+        android:name="com.yuyan.imemodule.ui.fragment.PrivacyPolicyFragment"
+        android:label="@string/privacy_policy" />
+    <fragment
+        android:id="@+id/keyboardSettingFragment"
+        android:name="com.yuyan.imemodule.ui.fragment.KeyboardSettingFragment"
+        android:label="@string/setting_ime_keyboard" />
+    <fragment
+        android:id="@+id/fullDisplayKeyboardFragment"
+        android:name="com.yuyan.imemodule.ui.fragment.FullDisplayKeyboardFragment"
+        android:label="@string/full_display_keyboard" />
+    <fragment
+        android:id="@+id/keyboardBlurFragment"
+        android:name="com.yuyan.imemodule.ui.fragment.KeyboardBlurFragment"
+        android:label="@string/keyboard_blur_title" />
+    <fragment
+        android:id="@+id/voiceSettingsFragment"
+        android:name="com.yuyan.imemodule.ui.fragment.VoiceSettingsFragment"
+        android:label="语音识别设置" />
+    <fragment
+        android:id="@+id/otherSettingsFragment"
+        android:name="com.yuyan.imemodule.ui.fragment.OtherSettingsFragment"
+        android:label="@string/setting_ime_other" />
+    <fragment
+        android:id="@+id/phrasesSettingsFragment"
+        android:name="com.yuyan.imemodule.ui.fragment.PhrasesSettingsFragment"
+        android:label="个性化短语" />
+    <fragment
+        android:id="@+id/keyCustomizationFragment"
+        android:name="com.yuyan.imemodule.ui.fragment.KeyCustomizationFragment"
+        android:label="按键客制化" />
+    <fragment
+        android:id="@+id/dictSettingsFragment"
+        android:name="com.yuyan.imemodule.ui.fragment.DictSettingsFragment"
+        android:label="用户词库">
+        <action
+            android:id="@+id/action_dictSettingsFragment_to_importedDictsFragment"
+            app:destination="@id/importedDictsFragment" />
+        <action
+            android:id="@+id/action_dictSettingsFragment_to_phrasesListFragment"
+            app:destination="@id/phrasesListFragment" />
+    </fragment>
+    <fragment
+        android:id="@+id/importedDictsFragment"
+        android:name="com.yuyan.imemodule.ui.fragment.ImportedDictsFragment"
+        android:label="用户词库" />
+    <fragment
+        android:id="@+id/phrasesListFragment"
+        android:name="com.yuyan.imemodule.ui.fragment.PhrasesListFragment"
+        android:label="用户词库" />
+    <activity
+        android:id="@+id/setupActivity"
+        android:name="com.yuyan.imemodule.ui.setup.SetupActivity"
+        android:label="activity_setup" />
+</navigation>
