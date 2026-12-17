@@ -109,6 +109,10 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
     private lateinit var mRightPaddingKey: ManagedPreference.PInt
     private lateinit var mBottomPaddingKey: ManagedPreference.PInt
     private var mFullDisplayKeyboardBar: FullDisplayKeyboardBar? = null
+    /** 键缝光效：铺满整张键盘卡片的一层光斑（含候选工具栏、顶筛胶囊、按键区、底部横条） */
+    private lateinit var mKeyGapGlow: KeyGapGlow
+    private lateinit var mKeyGapGlowLayoutParams: RelativeLayout.LayoutParams
+    private var mKeyGapGlowUnderKeys: Boolean? = null
     // 系统注入的 IME 导航栏按钮条（收起键盘 / 切换输入法）及其当前高度
     private var imeNavBarView: View? = null
     private var imeNavBarHeight = 0
@@ -146,6 +150,10 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
             updateBlurWindow()
         }
     }
+    /** 键缝光效「特效置底」开关一变，立刻调整光效层的层级 */
+    private val glowUnderKeysListener = ManagedPreference.OnChangeListener<Boolean> { _, _ ->
+        post { syncKeyGapGlowZOrder() }
+    }
     private val backgroundBlurLayoutChangeListener = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
         post { updateBlurWindow() }
     }
@@ -175,6 +183,7 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
             )
         }
         initView(context)
+        initKeyGapGlow()
         mSkbRoot.findViewById<View>(R.id.v_background_blur)?.addOnLayoutChangeListener(backgroundBlurLayoutChangeListener)
         mLlMainKeyboardCard.addOnLayoutChangeListener(backgroundBlurLayoutChangeListener)
         imeGlassBlurWindow?.dispose()
@@ -189,6 +198,58 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         }
     }
 
+    /** 键缝光效：铺满整张键盘卡片的一层，默认压在内容层下面（光只从键缝里透出） */
+    private fun initKeyGapGlow() {
+        val card = mLlMainKeyboardCard as? ViewGroup ?: return
+        mKeyGapGlow = KeyGapGlow(context)
+        mKeyGapGlowLayoutParams = RelativeLayout.LayoutParams(
+            LayoutParams.MATCH_PARENT,
+            LayoutParams.MATCH_PARENT
+        ).apply {
+            addRule(RelativeLayout.ALIGN_TOP, R.id.ll_foreground_content)
+            addRule(RelativeLayout.ALIGN_BOTTOM, R.id.ll_foreground_content)
+        }
+        // 背景模糊层是 0 号，光效层插在它上面、所有内容下面
+        card.addView(mKeyGapGlow, 1, mKeyGapGlowLayoutParams)
+        mKeyGapGlowUnderKeys = mKeyGapGlow.isUnderKeys()
+    }
+
+    /**
+     * 特效置底/置顶切换：置顶时把光效层挪到卡片最后，压住按键与胶囊。
+     * 每根手指按下时对一次，值没变就直接返回，几乎零开销。
+     */
+    private fun syncKeyGapGlowZOrder() {
+        if (!::mKeyGapGlow.isInitialized) return
+        val card = mLlMainKeyboardCard as? ViewGroup ?: return
+        val under = mKeyGapGlow.isUnderKeys()
+        if (mKeyGapGlowUnderKeys == under) return
+        mKeyGapGlowUnderKeys = under
+        val index = card.indexOfChild(mKeyGapGlow)
+        if (index < 0) return
+        if (under) {
+            if (index != 1) {
+                card.removeView(mKeyGapGlow)
+                card.addView(mKeyGapGlow, 1, mKeyGapGlowLayoutParams)
+            }
+        } else if (index != card.childCount - 1) {
+            card.bringChildToFront(mKeyGapGlow)
+        }
+    }
+
+    /** 触摸特效：任何一根手指按下就在落指处点亮光斑（按键区、顶筛胶囊、工具栏都算） */
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (::mKeyGapGlow.isInitialized && mKeyGapGlow.isGlowOn()) {
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
+                    syncKeyGapGlowZOrder()
+                    val index = ev.actionIndex
+                    mKeyGapGlow.onPressFrom(this, ev.getX(index), ev.getY(index))
+                }
+            }
+        }
+        return super.dispatchTouchEvent(ev)
+    }
+
     private fun registerBlurListeners() {
         if (blurListenersRegistered) return
         appPrefs.keyboardBlur.keyAlpha.registerOnChangeListener(keyAlphaListener)
@@ -201,6 +262,7 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         appPrefs.internal.keyboardBlurHighlightEnable.registerOnChangeListener(blurUpdateListener)
         appPrefs.internal.keyboardBlurHighlightAlpha.registerOnChangeListener(blurUpdateListener)
         appPrefs.internal.windowCornerRadiusDp.registerOnChangeListener(cornerRadiusListener)
+        appPrefs.internal.touchGlowUnderKeys.registerOnChangeListener(glowUnderKeysListener)
         blurListenersRegistered = true
     }
 
@@ -216,6 +278,7 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         appPrefs.internal.keyboardBlurHighlightEnable.unregisterOnChangeListener(blurUpdateListener)
         appPrefs.internal.keyboardBlurHighlightAlpha.unregisterOnChangeListener(blurUpdateListener)
         appPrefs.internal.windowCornerRadiusDp.unregisterOnChangeListener(cornerRadiusListener)
+        appPrefs.internal.touchGlowUnderKeys.unregisterOnChangeListener(glowUnderKeysListener)
         blurListenersRegistered = false
     }
 

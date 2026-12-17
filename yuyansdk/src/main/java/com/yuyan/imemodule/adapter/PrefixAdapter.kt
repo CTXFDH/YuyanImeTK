@@ -5,6 +5,7 @@ import android.content.res.Configuration
 import android.graphics.drawable.InsetDrawable
 import android.view.Gravity
 import android.view.LayoutInflater
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
@@ -83,6 +84,8 @@ class PrefixAdapter(
         // 否则首次绑定读到高度 0，会按屏幕高度的 28% 估一个偏大的项高，导致第 5 个被裁掉
         recyclerView.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
             val h = v.height
+            v.post {
+            }
             if (h > 0 && h != lastColumnHeight) {
                 lastColumnHeight = h
                 v.post { if (itemCount > 0) notifyDataSetChanged() }
@@ -238,6 +241,9 @@ class PrefixAdapter(
                 isHorizontal && isPrefixs
             }
 
+            // 顶筛胶囊的常态底色（未选中时为 null，表示这类栏位本来就没有胶囊底）
+            var capsuleFillColor: Int? = null
+
             if (isTopFilterMode) {
                 // 1. 顶筛模式（乱序17顶筛、拼音全键/小鹤双拼首笔筛选）：
                 // 专属绘制 5 个带清晰 14dp 圆角与外框的独立胶囊型按键
@@ -265,9 +271,9 @@ class PrefixAdapter(
                 holder.tvSymbolType.setPadding(0, paddingPx, 0, paddingPx)
                 holder.tvSymbolType.gravity = Gravity.CENTER
 
-                val capsuleFillColor = if (isSelected) {
-                    theme.accentKeyBackgroundColor
-                } else if (customColor != null) {
+                // 常态一律是普通底色：不再用「选中」常亮（那样松手后颜色不会恢复）。
+                // 笔画筛选进行到第几笔，由候选栏的笔画序列显示，胶囊只负责按下反馈。
+                val capsuleFill = if (customColor != null) {
                     // 单个符号胶囊的自定义颜色（按键客制化里逐个设的）
                     customColor
                 } else {
@@ -281,13 +287,9 @@ class PrefixAdapter(
                     }
                 }
 
-                val capsuleBg = android.graphics.drawable.GradientDrawable().apply {
-                    shape = android.graphics.drawable.GradientDrawable.RECTANGLE
-                    cornerRadius = 14f * density
-                    // 跟普通按键一样受「按键不透明度」控制，顶筛胶囊不能是死板的不透明色
-                    setColor(applyKeyAlpha(capsuleFillColor))
-                }
-                holder.tvSymbolType.background = capsuleBg
+                // 跟普通按键一样受「按键不透明度」控制，顶筛胶囊不能是死板的不透明色
+                capsuleFillColor = applyKeyAlpha(capsuleFill)
+                holder.tvSymbolType.background = roundRectFill(capsuleFillColor!!, 14f * density)
             } else if (isHorizontal) {
                 // 2. 底筛模式（乱序17底筛）：横向布局，无胶囊框，文本居中，
                 // 一屏正好显示 horizontalVisibleCount 个（符号/笔画 5、拼音 3），
@@ -323,13 +325,30 @@ class PrefixAdapter(
                 holder.tvSymbolType.background = null
             }
             holder.tvSymbolType.setText(sbc2dbcCase(label))
-            val textColor = if (isSelected) {
-                theme.accentKeyTextColor
+            // 文字色也只用常态色：常亮/加粗会让「松手恢复」看起来失败
+            holder.tvSymbolType.setTextColor(theme.sideSymbolKeyTextColor)
+            holder.tvSymbolType.typeface = android.graphics.Typeface.DEFAULT
+
+            // 按下颜色 + 松手恢复：这 5 个胶囊（以及侧边、底筛符号）要和下方按键一样有触摸反馈。
+            // 常态色叠一层【侧边符号区】按键按下高亮色，松手时换回常态色。
+            val restFill = capsuleFillColor
+            val cornerPx = if (isTopFilterMode) 14f * density else 8f * density
+            val pressOverlay = theme.sideSymbolKeyPressColor
+            val pressedFill = if (restFill != null) {
+                androidx.core.graphics.ColorUtils.compositeColors(pressOverlay, restFill)
             } else {
-                theme.sideSymbolKeyTextColor
+                pressOverlay
             }
-            holder.tvSymbolType.setTextColor(textColor)
-            holder.tvSymbolType.typeface = if (isSelected) android.graphics.Typeface.DEFAULT_BOLD else android.graphics.Typeface.DEFAULT
+            val restBg = restFill?.let { roundRectFill(it, cornerPx) }
+            val pressBg = roundRectFill(pressedFill, cornerPx)
+            holder.itemView.setOnTouchListener { _, e ->
+                when (e.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> holder.tvSymbolType.background = pressBg
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
+                        holder.tvSymbolType.background = restBg
+                }
+                false
+            }
 
             val previewHandler = onPreviewItemClick
             if (previewHandler != null) {
@@ -337,6 +356,14 @@ class PrefixAdapter(
             }
         }
     }
+
+    /** 圆角纯色底：胶囊用 14dp，无胶囊框的符号栏用 8dp，只为按下那一刻的即时反馈 */
+    private fun roundRectFill(color: Int, cornerPx: Float): android.graphics.drawable.GradientDrawable =
+        android.graphics.drawable.GradientDrawable().apply {
+            shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+            cornerRadius = cornerPx
+            setColor(color)
+        }
 
     /** 与 TextKeyboard 一致的按键透明度换算，保证顶筛胶囊和其它按键同步 */
     private fun applyKeyAlpha(color: Int): Int {

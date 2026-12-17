@@ -1,24 +1,33 @@
 package com.yuyan.imemodule.keyboard
 
+import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import android.os.SystemClock
+import android.util.AttributeSet
 import android.view.View
 import com.yuyan.imemodule.prefs.AppPrefs
 
 /**
  * 键缝光效（触摸特效）。
  *
- * 原理：键盘的按键位图里键帽是不透明的，键缝是全透明的。所以把一层径向光斑画在
- * 按键位图【下方】，光就只会从键缝里透出来 —— 天然就是「点哪个键，哪个键的缝里发光」，
+ * 原理：按键位图里键帽是不透明的，键缝是全透明的。所以把这一层径向光斑放在
+ * 按键【下方】，光就只会从键缝里透出来 —— 天然就是「点哪个键，哪个键的缝里发光」，
  * 不需要做任何抠图或遮罩。
  *
- * 「特效置底」关闭时改为画在按键位图【上方】，整片泛光（透明度低一点更像辉光）。
+ * 这一层铺满整张键盘卡片（候选工具栏 + 顶筛胶囊 + 按键区 + 底部横条），
+ * 所以光斑能一路扩散到胶囊和工具栏后面的缝里，不会在字母键上方被截断。
+ *
+ * 「特效置底」关闭时改由 InputView 把它挪到内容层【上方】，变成整片压键泛光。
  */
-internal class KeyGapGlow(private val view: View) {
+internal class KeyGapGlow @JvmOverloads constructor(
+    context: Context,
+    attrs: AttributeSet? = null,
+    defStyleAttr: Int = 0,
+) : View(context, attrs, defStyleAttr) {
 
     private class Spot(val cx: Float, val cy: Float, val startTime: Long)
 
@@ -32,25 +41,39 @@ internal class KeyGapGlow(private val view: View) {
 
     private val dirtyRect = RectF()
 
-    fun isEnabled(): Boolean = prefs.touchGlowEnable.getValue()
-
-    /** true: 光斑在按键下方（只从键缝透出）；false: 画在按键上方 */
-    fun isUnderKeys(): Boolean = prefs.touchGlowUnderKeys.getValue()
-
-    /** 手指按下：在该位置点亮一个光斑 */
-    fun onPress(x: Float, y: Float) {
-        if (!isEnabled()) return
-        if (!ensureShader()) return
-        if (spots.size >= MAX_SPOTS) spots.removeAt(0)
-        spots.add(Spot(x, y, SystemClock.uptimeMillis()))
-        // 先立刻画第一帧，避免等到下一次按键才出现
-        postInvalidateRegion(x, y, shaderRadius)
+    init {
+        // 这一层只负责发光：不参与点击、不被无障碍读到、不画背景
+        isClickable = false
+        isFocusable = false
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+        setWillNotDraw(false)
     }
 
-    /** 绘制当前所有光斑，返回时已安排好下一帧（若还有光斑在衰减） */
-    fun draw(canvas: Canvas) {
+    fun isGlowOn(): Boolean = prefs.touchGlowEnable.getValue()
+
+    /** true: 光斑在按键下方（只从键缝透出）；false: 画在按键上方（整片泛光） */
+    fun isUnderKeys(): Boolean = prefs.touchGlowUnderKeys.getValue()
+
+    /**
+     * 手指按下：在该位置点亮一个光斑。
+     * 入参是本 View 的祖先 [ancestor] 内的坐标（InputView 里的触摸坐标），这里换算成自己的坐标。
+     */
+    fun onPressFrom(ancestor: View, x: Float, y: Float) {
+        if (!isGlowOn()) return
+        if (!ensureShader()) return
+        val self = IntArray(2)
+        val anc = IntArray(2)
+        getLocationInWindow(self)
+        ancestor.getLocationInWindow(anc)
+        if (spots.size >= MAX_SPOTS) spots.removeAt(0)
+        spots.add(Spot(x + anc[0] - self[0], y + anc[1] - self[1], SystemClock.uptimeMillis()))
+        // 先立刻画第一帧，避免等到下一次按键才出现
+        postInvalidateRegion(spots.last().cx, spots.last().cy, shaderRadius)
+    }
+
+    override fun onDraw(canvas: Canvas) {
         if (spots.isEmpty()) return
-        if (!isEnabled()) {
+        if (!isGlowOn()) {
             spots.clear()
             return
         }
@@ -85,7 +108,7 @@ internal class KeyGapGlow(private val view: View) {
         paint.alpha = 255
 
         if (spots.isNotEmpty() && !dirtyRect.isEmpty) {
-            view.postInvalidateOnAnimation(
+            postInvalidateOnAnimation(
                 dirtyRect.left.toInt() - 1,
                 dirtyRect.top.toInt() - 1,
                 dirtyRect.right.toInt() + 1,
@@ -104,7 +127,7 @@ internal class KeyGapGlow(private val view: View) {
 
     private fun postInvalidateRegion(cx: Float, cy: Float, radius: Float) {
         val r = radius.coerceAtLeast(1f)
-        view.postInvalidateOnAnimation(
+        postInvalidateOnAnimation(
             (cx - r).toInt() - 1,
             (cy - r).toInt() - 1,
             (cx + r).toInt() + 1,
@@ -115,7 +138,7 @@ internal class KeyGapGlow(private val view: View) {
     /** 扩散半径（像素），扩散范围 1000 = 200dp */
     private fun spreadPx(): Float {
         val ratio = prefs.touchGlowSpread.getValue().coerceIn(0, 1000) / 1000f
-        return ratio * MAX_SPREAD_DP * view.resources.displayMetrics.density
+        return ratio * MAX_SPREAD_DP * resources.displayMetrics.density
     }
 
     /** 颜色或半径变了就重建渐变，其余帧复用 */
