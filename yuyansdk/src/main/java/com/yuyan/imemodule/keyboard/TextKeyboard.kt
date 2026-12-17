@@ -655,7 +655,7 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
             else -> floatArrayOf(radius, radius, radius, radius, radius, radius, radius, radius)
         }
 
-        val hasSkinCap = softKey.bdsBackStyle >= 0
+        val hasSkinCap = softKey.bdsBackStyle >= 0 && bdsVariant != null
         val textRect = if (hasSkinCap && bdsVariant != null) {
             // 必须和皮肤键帽用同一个矩形：键帽画在 mLeft..mRight，
             // 这里若再带 keyXMargin/边缘内缩，文字就会整体偏。
@@ -773,7 +773,9 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
         val cellCenterY = (softKey.mBottom + softKey.mTop) / 2.0f
         val quarterHeight = (softKey.mBottom - softKey.mTop) / 4.0f
 
-        if (!softKey.bdsSuppressText) {
+        // 皮肤只影响“有皮肤且皮肤键帽真的能画”的情况：预览非皮肤主题时，
+        // 键位上可能残留上一套皮肤的 bdsSuppressText，此时必须继续画主题文字。
+        if (bdsVariant == null || !softKey.bdsSuppressText) {
         if (showSmallSymbol && !hasSkinCap) {
             mPaint.color = smallSymbolColor
             applyFontWeightToPaint(mPaint, keyboardFontWeight)

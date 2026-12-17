@@ -431,7 +431,7 @@ class KeyboardPreviewView(context: Context) : RelativeLayout(context) {
                     layoutMode = InputModeSwitcher.MASK_SKB_LAYOUT_T9_PINYIN
                 }
 
-                val softKeyboard = KeyboardLoaderUtil.instance.getSoftKeyboard(layoutMode)
+                val softKeyboard = KeyboardLoaderUtil.instance.getPreviewSoftKeyboard(layoutMode, theme.name)
 
                 val isLx17 = layoutMode == InputModeSwitcher.MASK_SKB_LAYOUT_LX17
                 val isT9 = layoutMode == InputModeSwitcher.MASK_SKB_LAYOUT_T9_PINYIN
@@ -568,7 +568,7 @@ class KeyboardPreviewView(context: Context) : RelativeLayout(context) {
                 val tk = TextKeyboard(context).apply {
                     setTheme(theme)
                     selectSingleMode = this@KeyboardPreviewView.selectSingleMode
-                    val softKeyboard = KeyboardLoaderUtil.instance.getSoftKeyboard(InputModeSwitcher.MASK_SKB_LAYOUT_QWERTY_ABC)
+                    val softKeyboard = KeyboardLoaderUtil.instance.getPreviewSoftKeyboard(InputModeSwitcher.MASK_SKB_LAYOUT_QWERTY_ABC, theme.name)
                     setSoftKeyboard(softKeyboard)
                     setupTouchInteraction(this, softKeyboard)
                     selectedKey = prevSelectedKey
@@ -588,7 +588,7 @@ class KeyboardPreviewView(context: Context) : RelativeLayout(context) {
                 val tk = TextKeyboard(context).apply {
                     setTheme(theme)
                     selectSingleMode = this@KeyboardPreviewView.selectSingleMode
-                    val softKeyboard = KeyboardLoaderUtil.instance.getSoftKeyboard(InputModeSwitcher.MASK_SKB_LAYOUT_NUMBER)
+                    val softKeyboard = KeyboardLoaderUtil.instance.getPreviewSoftKeyboard(InputModeSwitcher.MASK_SKB_LAYOUT_NUMBER, theme.name)
                     setSoftKeyboard(softKeyboard)
                     setupTouchInteraction(this, softKeyboard)
                     selectedKey = prevSelectedKey

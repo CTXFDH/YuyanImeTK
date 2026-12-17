@@ -515,14 +515,29 @@ class KeyboardLoaderUtil private constructor() {
         }
     }
 
-    fun getSoftKeyboard(skbValue: Int): SoftKeyboard {
+    fun getSoftKeyboard(skbValue: Int): SoftKeyboard = loadSoftKeyboardWithSkin(skbValue, null, true)
+
+    /**
+     * 主题预览专用：按键底图只看“正在预览的这个主题”，不再套用当前激活主题的皮肤。
+     *
+     * 预览别的主题时若沿用激活主题的百度皮肤，按键上会残留 bdsBackStyle，
+     * TextKeyboard 会误以为每个键都有皮肤键帽而不再画主题底色，
+     * 表现为整个按键区发白、只剩白色键名。
+     */
+    fun getPreviewSoftKeyboard(skbValue: Int, themeName: String?): SoftKeyboard =
+        loadSoftKeyboardWithSkin(skbValue, themeName, false)
+
+    private fun loadSoftKeyboardWithSkin(skbValue: Int, themeName: String?, useActiveSkin: Boolean): SoftKeyboard {
         var softKeyboard = mSoftKeyboardMap[skbValue]
         if (softKeyboard == null) {
             softKeyboard = loadBaseSkb(skbValue)
             if (skbValue != InputModeSwitcher.MASK_SKB_LAYOUT_TEXTEDIT) {
-                BdsSkinRepository.activeSkin()
-                    ?.variant(EnvironmentSingleton.instance.isLandscape)
-                    ?.let { BdsSkinApplier.apply(softKeyboard, it, skbValue) }
+                val variant = if (useActiveSkin) {
+                    BdsSkinRepository.activeSkin()?.variant(EnvironmentSingleton.instance.isLandscape)
+                } else {
+                    themeName?.let { BdsSkinRepository.find(it)?.variant(EnvironmentSingleton.instance.isLandscape) }
+                }
+                variant?.let { BdsSkinApplier.apply(softKeyboard, it, skbValue) }
             }
             mSoftKeyboardMap[skbValue] = softKeyboard
         }
