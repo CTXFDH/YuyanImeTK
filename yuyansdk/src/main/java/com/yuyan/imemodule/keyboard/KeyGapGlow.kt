@@ -2,6 +2,7 @@ package com.yuyan.imemodule.keyboard
 
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RadialGradient
 import android.graphics.RectF
@@ -21,7 +22,7 @@ import com.yuyan.imemodule.prefs.AppPrefs
  * 这一层铺满整张键盘卡片（候选工具栏 + 顶筛胶囊 + 按键区 + 底部横条），
  * 所以光斑能一路扩散到胶囊和工具栏后面的缝里，不会在字母键上方被截断。
  *
- * 「特效置底」关闭时改由 InputView 把它挪到内容层【上方】，变成整片压键泛光。
+ * 永远保持在内容层下面（不再提供置顶选项），光只从缝里透出来。
  */
 internal class KeyGapGlow @JvmOverloads constructor(
     context: Context,
@@ -50,9 +51,6 @@ internal class KeyGapGlow @JvmOverloads constructor(
     }
 
     fun isGlowOn(): Boolean = prefs.touchGlowEnable.getValue()
-
-    /** true: 光斑在按键下方（只从键缝透出）；false: 画在按键上方（整片泛光） */
-    fun isUnderKeys(): Boolean = prefs.touchGlowUnderKeys.getValue()
 
     /**
      * 手指按下：在该位置点亮一个光斑。
@@ -145,12 +143,7 @@ internal class KeyGapGlow @JvmOverloads constructor(
     private fun ensureShader(): Boolean {
         val radius = spreadPx()
         if (radius < 1f) return false
-        val colors = intArrayOf(
-            prefs.touchGlowColorCenter.getValue(),
-            prefs.touchGlowColorInner.getValue(),
-            prefs.touchGlowColorOuter.getValue(),
-            prefs.touchGlowColorEdge.getValue()
-        )
+        val colors = buildColors(prefs.touchGlowColorCenter.getValue())
         val cached = shaderColors
         if (shader == null || shaderRadius != radius || cached == null || !cached.contentEquals(colors)) {
             shader = RadialGradient(
@@ -163,6 +156,20 @@ internal class KeyGapGlow @JvmOverloads constructor(
         }
         return true
     }
+
+    /**
+     * 只用用户选的一个中心色：内圈、外圈、边缘保持同一色相，只把不透明度按梯度降下去，
+     * 于是就是一个「由深到浅」的同心光晕，不用再让用户手调四个颜色。
+     */
+    private fun buildColors(center: Int): IntArray = intArrayOf(
+        center,
+        withAlphaScale(center, 0.62f),
+        withAlphaScale(center, 0.30f),
+        withAlphaScale(center, 0f)
+    )
+
+    private fun withAlphaScale(color: Int, scale: Float): Int =
+        (color and 0x00FFFFFF) or (((Color.alpha(color) * scale).toInt().coerceIn(0, 255)) shl 24)
 
     companion object {
         private const val MAX_SPOTS = 4

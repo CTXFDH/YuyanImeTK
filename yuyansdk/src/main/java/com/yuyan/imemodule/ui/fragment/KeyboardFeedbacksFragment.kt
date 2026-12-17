@@ -521,13 +521,9 @@ class KeyboardFeedbacksFragment : Fragment() {
 
         // ===================== 触摸特效（键缝光效） =====================
         val glowEnablePref = AppPrefs.getInstance().internal.touchGlowEnable
-        val glowUnderKeysPref = AppPrefs.getInstance().internal.touchGlowUnderKeys
         val glowSpreadPref = AppPrefs.getInstance().internal.touchGlowSpread
         val glowDurationPref = AppPrefs.getInstance().internal.touchGlowDuration
         val glowColorCenterPref = AppPrefs.getInstance().internal.touchGlowColorCenter
-        val glowColorInnerPref = AppPrefs.getInstance().internal.touchGlowColorInner
-        val glowColorOuterPref = AppPrefs.getInstance().internal.touchGlowColorOuter
-        val glowColorEdgePref = AppPrefs.getInstance().internal.touchGlowColorEdge
 
         val glowCategoryTitle = textView {
             text = "触摸特效"
@@ -542,18 +538,6 @@ class KeyboardFeedbacksFragment : Fragment() {
             cornerRadius = dp(11f)
             setColor(color)
             setStroke(dp(1), Color.parseColor("#33000000"))
-        }
-
-        // 光斑只有落在键缝里才看得见，所以这里放一个迷你示意：一排小方块 + 中间一道发光缝隙
-        val glowPreview = KeyGapGlowPreview(requireContext()).apply {
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(56))
-            setPadding(0, dp(6), 0, dp(8))
-            bind(
-                getCenter = { glowColorCenterPref.getValue() },
-                getInner = { glowColorInnerPref.getValue() },
-                getOuter = { glowColorOuterPref.getValue() },
-                getEdge = { glowColorEdgePref.getValue() },
-            )
         }
 
         fun switchRow(title: String, summary: String, s: android.widget.CompoundButton): LinearLayout = horizontalLayout {
@@ -605,7 +589,6 @@ class KeyboardFeedbacksFragment : Fragment() {
                 showGlowColorDialog(title, get()) { newColor ->
                     set(newColor)
                     capsule.background = capsuleDrawable(newColor)
-                    glowPreview.invalidate()
                 }
             }
         }
@@ -614,16 +597,8 @@ class KeyboardFeedbacksFragment : Fragment() {
             isChecked = glowEnablePref.getValue()
         }
 
-        val glowUnderKeysSwitch = switch {
-            isChecked = glowUnderKeysPref.getValue()
-            isEnabled = glowEnablePref.getValue()
-            setOnCheckedChangeListener { _, isChecked -> glowUnderKeysPref.setValue(isChecked) }
-        }
-
         glowSwitch.setOnCheckedChangeListener { _, isChecked ->
             glowEnablePref.setValue(isChecked)
-            glowUnderKeysSwitch.isEnabled = isChecked
-            glowPreview.invalidate()
         }
 
         val glowSpreadBar = SignSeekBar(requireContext())
@@ -651,7 +626,6 @@ class KeyboardFeedbacksFragment : Fragment() {
             override fun getProgressOnFinally(signSeekBar: SignSeekBar?, progress: Int, progressFloat: Float, fromUser: Boolean) {}
             override fun getProgressOnActionUp(signSeekBar: SignSeekBar?, progress: Int, progressFloat: Float) {
                 glowSpreadPref.setValue(progress)
-                glowPreview.invalidate()
             }
         })
 
@@ -686,14 +660,9 @@ class KeyboardFeedbacksFragment : Fragment() {
         val glowContent = verticalLayout {
             setPadding(dp(16), dp(4), dp(16), dp(12))
             add(switchRow("启用触摸特效", "按下按键时，光效只从键缝里透出来", glowSwitch), LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-            add(switchRow("特效置底", "开启：光在键帽下方，只从键缝透出；关闭：光会压在按键之上", glowUnderKeysSwitch), LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-            add(glowPreview, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(56)))
             add(sliderBlock("扩散范围", glowSpreadBar), LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
             add(sliderBlock("持续时间", glowDurationBar), LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-            add(colorRow("光斑中心色", { glowColorCenterPref.getValue() }) { v -> glowColorCenterPref.setValue(v) }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-            add(colorRow("内圈色", { glowColorInnerPref.getValue() }) { v -> glowColorInnerPref.setValue(v) }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-            add(colorRow("外圈色", { glowColorOuterPref.getValue() }) { v -> glowColorOuterPref.setValue(v) }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-            add(colorRow("边缘色", { glowColorEdgePref.getValue() }) { v -> glowColorEdgePref.setValue(v) }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            add(colorRow("光斑颜色", { glowColorCenterPref.getValue() }) { v -> glowColorCenterPref.setValue(v) }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         }
 
         val glowCardContainer = LinearLayout(requireContext()).apply {
@@ -875,63 +844,3 @@ class KeyboardFeedbacksFragment : Fragment() {
         dialog.show()
     }
 }
-
-/** 设置页里的迷你示意：一排键帽盖在一团光斑上，光只从键缝透出来 */
-private class KeyGapGlowPreview(context: android.content.Context) : View(context) {
-
-    private var getCenter: () -> Int = { 0xCC66D9FF.toInt() }
-    private var getInner: () -> Int = { 0x994FC3F7.toInt() }
-    private var getOuter: () -> Int = { 0x4D3EA6FF.toInt() }
-    private var getEdge: () -> Int = { 0x003EA6FF }
-
-    private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#17171C") }
-    private val keyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#3A3A44") }
-    private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val rect = RectF()
-
-    fun bind(getCenter: () -> Int, getInner: () -> Int, getOuter: () -> Int, getEdge: () -> Int) {
-        this.getCenter = getCenter
-        this.getInner = getInner
-        this.getOuter = getOuter
-        this.getEdge = getEdge
-        invalidate()
-    }
-
-    override fun onDraw(canvas: Canvas) {
-        super.onDraw(canvas)
-        val w = width.toFloat()
-        val h = height.toFloat()
-        if (w <= 0f || h <= 0f) return
-        val radius = dpLocal(14f)
-        rect.set(0f, 0f, w, h)
-        canvas.drawRoundRect(rect, radius, radius, bgPaint)
-
-        val gap = dpLocal(6f)
-        val sidePadding = dpLocal(10f)
-        val keyCount = 5
-        val keyWidth = (w - sidePadding * 2 - gap * (keyCount - 1)) / keyCount
-        val keyTop = dpLocal(6f)
-        val keyBottom = h - dpLocal(6f)
-
-        // 光斑落在第 2、3 个键之间
-        val glowCx = sidePadding + keyWidth * 2 + gap * 1.5f
-        val glowCy = h / 2f
-        glowPaint.shader = RadialGradient(
-            glowCx, glowCy, (h * 0.95f),
-            intArrayOf(getCenter(), getInner(), getOuter(), getEdge()),
-            floatArrayOf(0f, 0.35f, 0.7f, 1f),
-            android.graphics.Shader.TileMode.CLAMP
-        )
-        canvas.drawCircle(glowCx, glowCy, h * 0.95f, glowPaint)
-        glowPaint.shader = null
-
-        for (i in 0 until keyCount) {
-            val left = sidePadding + (keyWidth + gap) * i
-            rect.set(left, keyTop, left + keyWidth, keyBottom)
-            canvas.drawRoundRect(rect, dpLocal(8f), dpLocal(8f), keyPaint)
-        }
-    }
-
-    private fun dpLocal(value: Float): Float = value * resources.displayMetrics.density
-}
-

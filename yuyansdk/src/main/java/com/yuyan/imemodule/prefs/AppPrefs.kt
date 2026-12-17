@@ -97,13 +97,10 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
 
         // ===== 触摸特效：键缝光效 =====
         val touchGlowEnable = bool("touch_glow_enable", false)          // 是否启用键缝光效
-        val touchGlowUnderKeys = bool("touch_glow_under_keys", true)    // true: 光斑在按键下方（只从键缝透出）
         val touchGlowSpread = int("touch_glow_spread", 500)            // 扩散范围 0-1000（1000 = 200dp 半径）
         val touchGlowDuration = int("touch_glow_duration", 700)        // 持续时间 ms
-        val touchGlowColorCenter = int("touch_glow_color_center", 0xCC66D9FF.toInt()) // 光斑中心色
-        val touchGlowColorInner = int("touch_glow_color_inner", 0x994FC3F7.toInt())   // 内圈色
-        val touchGlowColorOuter = int("touch_glow_color_outer", 0x4D3EA6FF.toInt())   // 外圈色
-        val touchGlowColorEdge = int("touch_glow_color_edge", 0x003EA6FF)             // 边缘色
+        // 只需要一个光斑中心色，内圈/外圈/边缘由它按透明度递减推出来（由深到浅）
+        val touchGlowColorCenter = int("touch_glow_color_center", 0xCC66D9FF.toInt())
     }
 
     @Suppress("unused")

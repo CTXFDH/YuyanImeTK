@@ -108,36 +108,54 @@ object DictDecoder {
 
     private const val EMAIL_MAX_CANDIDATES = 6
 
+    /** 当前这一轮列出来的域名候选（用于判断点中的是不是域名） */
+    private var currentEmailItems: List<CandidateListItem> = emptyList()
+
     /** 上屏了 @ 后进入邮箱联想 */
     fun enterEmailSuggest() {
         isEmailSuggesting = true
-        updateEmailCandidates("")
+        currentEmailItems = emailDomains.take(EMAIL_MAX_CANDIDATES).map { CandidateListItem("", it) }
+        isAssociate = false
+        activeCandidate = 0
+        activeCandidateBar = 0
+        updateCandidatesValue(currentEmailItems)
     }
 
     fun exitEmailSuggest() {
         if (!isEmailSuggesting) return
         isEmailSuggesting = false
+        currentEmailItems = emptyList()
         updateCandidatesValue(emptyList())
     }
 
-    /** 若该位置是邮箱联想候选，取出域名并结束联想 */
-    fun takeEmailCandidate(candId: Int): String? {
-        if (!isEmailSuggesting) return null
+    /**
+     * 邮箱联想：按已经打出的前缀过滤域名，追加在正常候选后面。
+     * 正常候选（拼音/英文/数字）一个都不动，所以「接着打字」和「点域名」可以并存。
+     */
+    private fun matchedEmailCandidates(rawPrefix: String): List<CandidateListItem> {
+        val prefix = rawPrefix.lowercase().filter { it in 'a'..'z' || it in '0'..'9' || it == '.' || it == '-' }
+        return emailDomains.asSequence()
+            .filter { it.startsWith(prefix) }
+            .take(EMAIL_MAX_CANDIDATES)
+            .map { CandidateListItem("", it) }
+            .toList()
+    }
+
+    /** 联想期间上屏的单个字母不打断联想（英文模式下字母是直接上屏的） */
+    fun keepsEmailSuggest(text: String): Boolean =
+        isEmailSuggesting && text.length == 1 &&
+            (text[0].isLetterOrDigit() || text[0] == '.' || text[0] == '-' || text[0] == '_')
+
+    /** 若该位置是域名联想候选，取出域名并结束联想 */
+    fun takeEmailCandidate(candId: Int): String? {        if (!isEmailSuggesting) return null
         val item = candidatesLiveData.value?.getOrNull(candId) ?: return null
+        if (currentEmailItems.none { it.text == item.text }) return null
         isEmailSuggesting = false
+        currentEmailItems = emptyList()
         // 丢掉可能残留的英文 composition，随后由调用方上屏完整域名
         RimeEngine.reset()
         updateCandidatesValue(emptyList())
         return item.text
-    }
-
-    private fun updateEmailCandidates(rawPrefix: String) {
-        val prefix = rawPrefix.lowercase().filter { it in 'a'..'z' || it in '0'..'9' || it == '.' || it == '-' }
-        val list = emailDomains.filter { it.startsWith(prefix) }.take(EMAIL_MAX_CANDIDATES)
-        isAssociate = false
-        activeCandidate = 0
-        activeCandidateBar = 0
-        updateCandidatesValue(list.map { CandidateListItem("", it) })
     }
 
     /**
@@ -374,11 +392,13 @@ object DictDecoder {
      * 对输入的拼音进行查询。
      */
     fun updateDecodingCandidate() {
-        // 邮箱联想优先：@ 之后只看引擎里尚未上屏的字母作前缀
-        if (isEmailSuggesting) {
-            updateEmailCandidates(RimeEngine.showComposition)
-            return
+        // 邮箱联想：域名候选只是追加在正常候选后面，打字照旧走拼音/英文流程
+        currentEmailItems = if (isEmailSuggesting) {
+            matchedEmailCandidates(RimeEngine.showComposition).also { if (it.isEmpty()) isEmailSuggesting = false }
+        } else {
+            emptyList()
         }
+        val emailItems = currentEmailItems
 
         val candidates = RimeEngine.showCandidates
         val showComposition = RimeEngine.showComposition
@@ -386,20 +406,20 @@ object DictDecoder {
         if (showComposition.isNotBlank() && candidates.isEmpty()) {
             isAssociate = false
             val filtered = filterRareCandidates(listOf(CandidateListItem("", showComposition)))
-            updateCandidatesValue(filtered)
+            updateCandidatesValue(filtered + emailItems)
             return
         }
 
         if (candidates.isEmpty()) {
             isAssociate = false
-            updateCandidatesValue(emptyList())
+            updateCandidatesValue(emailItems)
             return
         }
 
         isAssociate = showComposition.isBlank()
         var filtered = filterCandidatesByStrokeSequence(candidates, activeStrokeFilterSequence)
         filtered = filterRareCandidates(filtered)
-        updateCandidatesValue(filtered)
+        updateCandidatesValue(filtered + emailItems)
     }
 
     /**
