@@ -7,7 +7,6 @@ import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
-import android.view.Gravity
 import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
@@ -24,7 +23,6 @@ import com.yuyan.imemodule.prefs.AppPrefs
 import com.yuyan.imemodule.prefs.InputFeedbacks
 import com.yuyan.imemodule.prefs.SoundQuietHours
 import com.yuyan.imemodule.utils.DevicesUtils
-import com.yuyan.imemodule.utils.DialogStyleUtils
 import com.yuyan.imemodule.view.widget.seekbar.SignSeekBar
 import splitties.dimensions.dp
 import splitties.views.dsl.appcompat.switch
@@ -571,28 +569,6 @@ class KeyboardFeedbacksFragment : Fragment() {
             add(bar, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         }
 
-        fun colorRow(title: String, get: () -> Int, set: (Int) -> Unit): LinearLayout = horizontalLayout {
-            isClickable = true
-            setPadding(0, dp(10), 0, dp(10))
-            gravity = gravityVerticalCenter
-            add(textView {
-                text = title
-                textSize = 15f
-                setTextColor(titleTextColor)
-            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-            val capsule = View(context).apply {
-                layoutParams = LinearLayout.LayoutParams(dp(44), dp(22))
-                background = capsuleDrawable(get())
-            }
-            add(capsule, LinearLayout.LayoutParams(dp(44), dp(22)))
-            setOnClickListener {
-                showGlowColorDialog(title, get()) { newColor ->
-                    set(newColor)
-                    capsule.background = capsuleDrawable(newColor)
-                }
-            }
-        }
-
         val glowSwitch = switch {
             isChecked = glowEnablePref.getValue()
         }
@@ -657,12 +633,133 @@ class KeyboardFeedbacksFragment : Fragment() {
             }
         })
 
+        // ── 光斑颜色：不弹窗，点这一行就地展开（透明度滑杆 + 预选色） ──
+        val glowColorCapsule = View(requireContext()).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(44), dp(22))
+            background = capsuleDrawable(glowColorCenterPref.getValue())
+        }
+
+        fun currentGlowAlphaPercent(): Int =
+            ((glowColorCenterPref.getValue() ushr 24) and 0xFF) * 100 / 255
+
+        fun applyGlowColor(color: Int) {
+            glowColorCenterPref.setValue(color)
+            glowColorCapsule.background = capsuleDrawable(color)
+        }
+
+        val glowAlphaValue = textView {
+            textSize = 13.5f
+            setTextColor(summaryTextColor)
+        }
+        fun refreshAlphaLabel(percent: Int) {
+            glowAlphaValue.text = "$percent%"
+        }
+        refreshAlphaLabel(currentGlowAlphaPercent())
+
+        val glowAlphaBar = SignSeekBar(requireContext())
+        glowAlphaBar.getConfigBuilder()
+            .min(0f).max(100f).progress(currentGlowAlphaPercent().toFloat())
+            .sectionCount(4)
+            .trackSize(2)
+            .secondTrackSize(2)
+            .trackColor(grayColor)
+            .secondTrackColor(accentColor)
+            .thumbColor(accentColor)
+            .thumbRadius(6)
+            .thumbRadiusOnDragging(8)
+            .showThumbShadow(showThumbShadow = false)
+            .showSectionText()
+            .sectionTextPosition(SignSeekBar.TextPosition.BELOW_SECTION_MARK)
+            .sectionTextColor(summaryTextColor)
+            .sectionTextSize(12)
+            .bottomSidesLabels(arrayOf("0", "25", "50", "75", "100"))
+            .autoAdjustSectionMark()
+            .touchToSeek()
+            .build()
+        glowAlphaBar.setOnProgressChangedListener(object : SignSeekBar.OnProgressChangedListener {
+            override fun onProgressChanged(signSeekBar: SignSeekBar?, progress: Int, progressFloat: Float, fromUser: Boolean) {
+                refreshAlphaLabel(progress)
+                if (fromUser) {
+                    applyGlowColor((progress * 255 / 100 shl 24) or (glowColorCenterPref.getValue() and 0x00FFFFFF))
+                }
+            }
+            override fun getProgressOnFinally(signSeekBar: SignSeekBar?, progress: Int, progressFloat: Float, fromUser: Boolean) {}
+            override fun getProgressOnActionUp(signSeekBar: SignSeekBar?, progress: Int, progressFloat: Float) {
+                refreshAlphaLabel(progress)
+                applyGlowColor((progress * 255 / 100 shl 24) or (glowColorCenterPref.getValue() and 0x00FFFFFF))
+            }
+        })
+
+        val glowPresetColors = intArrayOf(
+            Color.parseColor("#66D9FF"), Color.parseColor("#3EA6FF"), Color.parseColor("#7C5CFF"),
+            Color.parseColor("#FF5CA8"), Color.parseColor("#FF3B30"), Color.parseColor("#FFD60A"),
+            Color.parseColor("#34D399"), Color.parseColor("#C0C0C0"), Color.parseColor("#8E8E93"),
+            Color.parseColor("#2C3238"), Color.parseColor("#FFFFFF"), Color.parseColor("#000000"),
+        )
+        val glowPresetGrid = verticalLayout {
+            setPadding(0, dp(8), 0, dp(2))
+            glowPresetColors.toList().chunked(6).forEach { rowColors ->
+                add(horizontalLayout {
+                    setPadding(0, dp(3), 0, dp(3))
+                    rowColors.forEachIndexed { i, color ->
+                        val cell = View(requireContext()).apply {
+                            background = capsuleDrawable(color)
+                            setOnClickListener {
+                                val alpha = (glowColorCenterPref.getValue() ushr 24) and 0xFF
+                                applyGlowColor((alpha shl 24) or (color and 0x00FFFFFF))
+                            }
+                        }
+                        add(
+                            cell,
+                            LinearLayout.LayoutParams(0, dp(32), 1f).apply {
+                                if (i < rowColors.lastIndex) marginEnd = dp(6)
+                            }
+                        )
+                    }
+                }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            }
+        }
+
+        val glowColorPanel = verticalLayout {
+            visibility = View.GONE
+            setPadding(0, 0, 0, dp(4))
+            add(horizontalLayout {
+                gravity = gravityVerticalCenter
+                add(textView {
+                    text = "透明度"
+                    textSize = 15f
+                    typeface = android.graphics.Typeface.DEFAULT_BOLD
+                    setTextColor(titleTextColor)
+                }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                add(glowAlphaValue, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            add(glowAlphaBar, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            add(glowPresetGrid, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        }
+
+        val glowColorRow = horizontalLayout {
+            isClickable = true
+            setPadding(0, dp(10), 0, dp(10))
+            gravity = gravityVerticalCenter
+            add(textView {
+                text = "光斑颜色"
+                textSize = 15f
+                setTextColor(titleTextColor)
+            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            add(glowColorCapsule, LinearLayout.LayoutParams(dp(44), dp(22)))
+            setOnClickListener {
+                val expand = glowColorPanel.visibility != View.VISIBLE
+                glowColorPanel.visibility = if (expand) View.VISIBLE else View.GONE
+            }
+        }
+
         val glowContent = verticalLayout {
             setPadding(dp(16), dp(4), dp(16), dp(12))
             add(switchRow("启用触摸特效", "按下按键时，光效只从键缝里透出来", glowSwitch), LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
             add(sliderBlock("扩散范围", glowSpreadBar), LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
             add(sliderBlock("持续时间", glowDurationBar), LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-            add(colorRow("光斑颜色", { glowColorCenterPref.getValue() }) { v -> glowColorCenterPref.setValue(v) }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            add(glowColorRow, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            add(glowColorPanel, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         }
 
         val glowCardContainer = LinearLayout(requireContext()).apply {
@@ -699,167 +796,4 @@ class KeyboardFeedbacksFragment : Fragment() {
         root
     }
 
-    /** 触摸特效色值取色对话框：点颜色即刻生效（无确定键），支持 #AARRGGBB / #RRGGBB */
-    private fun showGlowColorDialog(title: String, current: Int, onPicked: (Int) -> Unit) {
-        val ctx = requireContext()
-        val density = ctx.resources.displayMetrics.density
-        fun dpi(value: Int): Int = (value * density).toInt()
-        fun dpf(value: Float): Float = value * density
-
-        val isDark = DialogStyleUtils.isDarkUiMode(ctx)
-        val textColor = if (isDark) Color.WHITE else Color.parseColor("#18181B")
-        val inputBgColor = if (isDark) Color.parseColor("#2D2D32") else Color.parseColor("#F3F4F6")
-        val labelColor = if (isDark) Color.parseColor("#A1A1AA") else Color.parseColor("#71717A")
-
-        var picked = current
-        // 点色块即生效并关窗，所以下面的确定键不需要了
-        lateinit var dialog: androidx.appcompat.app.AlertDialog
-        var updatingInput = false
-
-        fun pill(color: Int, radius: Float): GradientDrawable = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = radius
-            setColor(color)
-            setStroke(dpi(1), Color.parseColor("#33000000"))
-        }
-
-        val root = LinearLayout(ctx).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dpi(20), dpi(14), dpi(20), dpi(4))
-        }
-
-        val previewRow = LinearLayout(ctx).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-
-        val swatch = View(ctx).apply {
-            layoutParams = LinearLayout.LayoutParams(dpi(36), dpi(36)).apply { marginEnd = dpi(12) }
-        }
-        previewRow.addView(swatch)
-
-        val input = EditText(ctx).apply {
-            setTextColor(textColor)
-            textSize = 15f
-            typeface = android.graphics.Typeface.MONOSPACE
-            inputType = android.text.InputType.TYPE_CLASS_TEXT
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dpf(10f)
-                setColor(inputBgColor)
-            }
-            setPadding(dpi(14), dpi(10), dpi(14), dpi(10))
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        previewRow.addView(input)
-        root.addView(previewRow)
-
-        // 只刷新预览，不提交
-        fun preview(color: Int) {
-            picked = color
-            updatingInput = true
-            input.setText(String.format("#%08X", color))
-            updatingInput = false
-            swatch.background = pill(color, dpf(18f))
-        }
-        // 改完就写进偏好（透明度、手输色值都走这里），弹窗不关，方便接着调
-        fun apply(color: Int) {
-            preview(color)
-            onPicked(color)
-        }
-        // 点色块：立刻生效并关窗
-        fun commit(color: Int) {
-            apply(color)
-            dialog.dismiss()
-        }
-        preview(picked)
-
-        input.addTextChangedListener(object : android.text.TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) = Unit
-            override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) = Unit
-            override fun afterTextChanged(s: android.text.Editable?) {
-                if (updatingInput) return
-                val text = s?.toString()?.trim().orEmpty()
-                if (text.isEmpty()) return
-                val color = runCatching {
-                    Color.parseColor(if (text.startsWith("#")) text else "#$text")
-                }.getOrNull() ?: return
-                apply(color)
-            }
-        })
-
-        fun addLabel(text: String) {
-            root.addView(TextView(ctx).apply {
-                this.text = text
-                textSize = 12.5f
-                setTextColor(labelColor)
-                setPadding(0, dpi(12), 0, dpi(6))
-            })
-        }
-
-        addLabel("透明度（越靠外越应该透明）")
-        val alphaRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
-        val alphaSteps = intArrayOf(0, 25, 50, 75, 100)
-        alphaSteps.forEach { percent ->
-            val alpha = percent * 255 / 100
-            val chip = TextView(ctx).apply {
-                text = "$percent%"
-                textSize = 13f
-                gravity = Gravity.CENTER
-                setTextColor(textColor)
-                background = GradientDrawable().apply {
-                    shape = GradientDrawable.RECTANGLE
-                    cornerRadius = dpf(14f)
-                    setColor(inputBgColor)
-                }
-                layoutParams = LinearLayout.LayoutParams(0, dpi(34), 1f).apply { marginEnd = dpi(6) }
-                setOnClickListener {
-                    // 透明度点了就保存，不用等选色
-                    apply((picked and 0x00FFFFFF) or (alpha shl 24))
-                }
-            }
-            alphaRow.addView(chip)
-        }
-        root.addView(alphaRow)
-
-        addLabel("常用色（保留当前透明度）")
-        val presetColors = intArrayOf(
-            Color.parseColor("#FFFFFF"), Color.parseColor("#66D9FF"), Color.parseColor("#3EA6FF"),
-            Color.parseColor("#7C5CFF"), Color.parseColor("#FF5CA8"), Color.parseColor("#FF3B30"),
-            Color.parseColor("#34D399"), Color.parseColor("#FFD60A"), Color.parseColor("#C0C0C0"),
-            Color.parseColor("#8E8E93"), Color.parseColor("#2C3238"), Color.parseColor("#000000"),
-        )
-        val presetGrid = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
-        var presetRow: LinearLayout? = null
-        presetColors.forEachIndexed { index, color ->
-            if (index % 6 == 0) {
-                presetRow = LinearLayout(ctx).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    layoutParams = LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT
-                    ).apply { bottomMargin = dpi(6) }
-                }
-                presetGrid.addView(presetRow)
-            }
-            val cell = View(ctx).apply {
-                layoutParams = LinearLayout.LayoutParams(0, dpi(32), 1f).apply { marginEnd = dpi(6) }
-                background = pill(color, dpf(16f))
-                setOnClickListener {
-                    val alpha = (picked ushr 24) and 0xFF
-                    commit((alpha shl 24) or (color and 0x00FFFFFF))
-                }
-            }
-            presetRow?.addView(cell)
-        }
-        root.addView(presetGrid)
-
-        dialog = androidx.appcompat.app.AlertDialog.Builder(ctx)
-            .setTitle("选择色值 - $title")
-            .setView(root)
-            .setNegativeButton(android.R.string.cancel, null)
-            .create()
-        DialogStyleUtils.styleDialog(dialog, ctx)
-        dialog.show()
-    }
 }
