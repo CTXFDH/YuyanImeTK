@@ -94,6 +94,16 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
         val keyboardBlurAlphaDark = int("keyboard_blur_alpha_dark", 60)
         val keyboardBlurHighlightEnable = bool("keyboard_blur_highlight_enable", true)
         val keyboardBlurHighlightAlpha = int("keyboard_blur_highlight_alpha", 30)
+
+        // ===== 触摸特效：键缝光效 =====
+        val touchGlowEnable = bool("touch_glow_enable", false)          // 是否启用键缝光效
+        val touchGlowUnderKeys = bool("touch_glow_under_keys", true)    // true: 光斑在按键下方（只从键缝透出）
+        val touchGlowSpread = int("touch_glow_spread", 500)            // 扩散范围 0-1000（1000 = 200dp 半径）
+        val touchGlowDuration = int("touch_glow_duration", 700)        // 持续时间 ms
+        val touchGlowColorCenter = int("touch_glow_color_center", 0xCC66D9FF.toInt()) // 光斑中心色
+        val touchGlowColorInner = int("touch_glow_color_inner", 0x994FC3F7.toInt())   // 内圈色
+        val touchGlowColorOuter = int("touch_glow_color_outer", 0x4D3EA6FF.toInt())   // 外圈色
+        val touchGlowColorEdge = int("touch_glow_color_edge", 0x003EA6FF)             // 边缘色
     }
 
     @Suppress("unused")

@@ -82,7 +82,7 @@ class ImeSettingsFragment : CsPreferenceFragment() {
                 )
                 addDestinationPreference(
                     R.string.keyboard_feedback,
-                    "按键音效和振动反馈",
+                    "按键音效、振动反馈与键缝光效",
                     R.drawable.ic_menu_touch,
                     R.id.keyboardFeedbackFragment,
                 )

@@ -19,6 +19,7 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.text.TextUtils
 import android.view.KeyEvent
+import android.view.MotionEvent
 import androidx.core.content.ContextCompat
 import com.yuyan.imemodule.R
 import com.yuyan.imemodule.data.theme.Theme
@@ -74,6 +75,8 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
     protected var mDirtyRect = Rect()
     private var candidateOverlayLeft = -1f
     private var candidateOverlayBottom = -1f
+    // 按键触摸特效（键缝光效）
+    private val keyGapGlow by lazy { KeyGapGlow(this) }
 
     /** 主题预览专用：>0 时覆盖全局环境里的尺寸与字号，保证预览始终是竖屏观感 */
     var previewWidthOverride = 0
@@ -285,7 +288,15 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
         if (mDrawPending || (mBuffer == null) || mKeyboardChanged) {
             onBufferDraw()
         }
+        // 键缝光效：置底时先画光斑，键帽位图盖上去，光只从键缝透出；置顶时画在键帽之上
+        val isGlowUnderKeys = keyGapGlow.isUnderKeys()
+        if (isGlowUnderKeys) {
+            keyGapGlow.draw(canvas)
+        }
         canvas.drawBitmap(mBuffer!!, 0f, 0f, null)
+        if (!isGlowUnderKeys) {
+            keyGapGlow.draw(canvas)
+        }
 
         // 直接在屏幕顶层 Canvas 绘制黑白相间“蚂蚁选区虚线框”，零延迟！100% 显现圈住！
         selectedKey?.let { selected ->
@@ -294,8 +305,19 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
         }
     }
 
-    override fun onBufferDraw() {
-        if (mBuffer == null || mKeyboardChanged) {
+    /** 按下即在落指处点亮一个键缝光斑（多指各点一个） */
+    override fun onTouchEvent(me: MotionEvent): Boolean {
+        when (me.actionMasked) {
+            MotionEvent.ACTION_DOWN -> keyGapGlow.onPress(me.x, me.y)
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                val index = me.actionIndex
+                keyGapGlow.onPress(me.getX(index), me.getY(index))
+            }
+        }
+        return super.onTouchEvent(me)
+    }
+
+    override fun onBufferDraw() {        if (mBuffer == null || mKeyboardChanged) {
             if (mBuffer == null || mBuffer!!.width != width || mBuffer!!.height != height) {
                 if (mBuffer != null && !mBuffer!!.isRecycled) {
                     mBuffer!!.recycle()
