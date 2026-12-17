@@ -69,6 +69,16 @@ object ThemeFilesManager {
                         val theme = pair.first
                         val migrated = pair.second
                         if (!seenNames.contains(theme.name)) {
+                            // 文件夹名与内部主题名不一致（多为早期推送/改名残留的残目录）时，
+                            // 若规范命名的目录已存在，则这个残目录视为脏数据直接清掉，
+                            // 否则残目录会抢占同名主题（其 logo 等相对路径失效）。
+                            if (subFile.name != theme.name) {
+                                val canonicalDir = getThemeDir(theme.name)
+                                if (File(canonicalDir, "theme.json").exists()) {
+                                    subFile.deleteRecursively()
+                                    return@runCatching
+                                }
+                            }
                             seenNames.add(theme.name)
                             if (migrated) saveThemeFiles(theme)
                             themes.add(theme)
