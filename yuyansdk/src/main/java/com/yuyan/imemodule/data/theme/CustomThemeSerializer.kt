@@ -263,6 +263,9 @@ object CustomThemeSerializer : JsonTransformingSerializer<Theme.Custom>(Theme.Cu
         sb.append("  # 工具栏图标高亮/选中状态颜色\n")
         sb.append("  \"toolbarActiveIconColor\": \"${theme.toolbarActiveIconColor.toHexString()}\",\n\n")
 
+        sb.append("  # 左上角默认 Logo 颜色（未选择自定义 Logo 图片时生效）\n")
+        sb.append("  \"logoColor\": \"${theme.logoColor.toHexString()}\",\n\n")
+
         sb.append("  # 候选词列表文字颜色\n")
         sb.append("  \"candidateTextColor\": \"${theme.candidateTextColor.toHexString()}\",\n\n")
 

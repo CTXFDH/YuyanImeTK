@@ -1031,8 +1031,8 @@ class CandidatesBar(context: Context?, attrs: AttributeSet?) : RelativeLayout(co
                 } catch (_: Exception) {}
             }
         }
-        applyThemeLogo(ivMenu, activeTheme.accentKeyBackgroundColor)
-        applyThemeLogo(ivCandidateLogo, activeTheme.accentKeyBackgroundColor)
+        applyThemeLogo(ivMenu, activeTheme.logoColor)
+        applyThemeLogo(ivCandidateLogo, activeTheme.logoColor)
     }
 
     private fun applyThemeLogo(view: ImageView?, accentColor: Int) {

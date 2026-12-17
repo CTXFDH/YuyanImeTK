@@ -123,6 +123,7 @@ sealed class Theme : Parcelable {
 
     open val toolbarTextColor: Int get() = keyTextColor                         // 工具栏文字色
     open val toolbarActiveIconColor: Int get() = accentKeyBackgroundColor       // 工具栏图标高亮色
+    open val logoColor: Int get() = accentKeyBackgroundColor                    // 左上角默认 Logo 的颜色（未选自定义 Logo 时生效）
     open val candidateTextColor: Int get() = toolbarTextColor                   // 候选字文字颜色
     open val composingTagTextColor: Int get() = keyTextColor                    // 悬浮编码（拼音胶囊）文字色
     open val composingTagBackgroundColor: Int get() = keyBackgroundColor        // 悬浮编码（拼音胶囊）背景色
@@ -207,6 +208,8 @@ sealed class Theme : Parcelable {
         override val sideSymbolKeyPressColor: Int = keyPressHighlightColor,
         override val toolbarTextColor: Int = keyTextColor,
         override val toolbarActiveIconColor: Int = accentKeyBackgroundColor,
+        // 左上角默认 Logo 的颜色（只有未选择自定义 Logo 图片时才起作用）
+        override val logoColor: Int = accentKeyBackgroundColor,
         override val candidateTextColor: Int = toolbarTextColor,
         override val composingTagTextColor: Int = keyTextColor,
         override val composingTagBackgroundColor: Int = keyBackgroundColor,

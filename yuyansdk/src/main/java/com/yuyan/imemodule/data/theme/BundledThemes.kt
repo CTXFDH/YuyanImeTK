@@ -30,6 +30,18 @@ object BundledThemes {
         "复刻-微信.yus",
         "复刻-微信暗.yus",
         "珊瑚晴白.yus",
+        // 浅色系
+        "青瓷月白.yus",
+        "焦糖拿铁.yus",
+        "薄荷汽水.yus",
+        "雾霭青蓝.yus",
+        "蜜桃奶霜.yus",
+        // 深色系
+        "夜空墨蓝.yus",
+        "松林夜雨.yus",
+        "樱灰夜.yus",
+        "琥珀暗金.yus",
+        "冰川深青.yus",
     )
 
     @Volatile
@@ -144,13 +156,14 @@ object BundledThemes {
 
     /**
      * 把 [EDITABLE_ASSETS] 里的主题包释放到常规主题目录，当普通自定义主题用。
-     * 每个安装版本只释放一次（用 APK lastUpdateTime 做标记），用户手动删掉不会在同版本内复活。
+     * 标记 = APK lastUpdateTime + 可编辑主题清单哈希：安装版本变化、或随包主题增减时会重新走一遍；
+     * 已存在的主题目录不会被覆盖，所以用户改过的主题不会丢，手动删掉的也不会在同版本内复活。
      */
     private fun releaseEditableThemes(context: Context, assets: List<String>) {
         val editable = assets.filter { EDITABLE_ASSETS.contains(it) }
         if (editable.isEmpty()) return
         val sp = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val marker = currentMarker(context)
+        val marker = currentMarker(context) + "#" + editable.sorted().joinToString("|").hashCode()
         if (sp.getString(KEY_MARKER, null) == marker) return
 
         editable.forEach { asset ->

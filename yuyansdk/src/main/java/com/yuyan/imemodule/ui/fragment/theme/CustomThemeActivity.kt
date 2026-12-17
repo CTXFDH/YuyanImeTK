@@ -477,6 +477,7 @@ class CustomThemeActivity : AppCompatActivity() {
         logoLabel.isVisible = false
         toolbarTextColorRow.isVisible = false
         toolbarActiveIconColorRow.isVisible = false
+        logoColorRow.isVisible = false
         if (isToolbarLogoInitialized) toolbarLogoButtonsRow.isVisible = false
 
         keyBgColorRow.isVisible = false
@@ -651,7 +652,7 @@ class CustomThemeActivity : AppCompatActivity() {
 
     private fun handleToolbarSelectionInEditMode() {
         previewUi.selectToolbarArea()
-        setConsoleBarContent("已圈选按键区域：[ 工具栏区域 ]", toolbarLogoButtonsRow, toolbarTextColorRow, toolbarActiveIconColorRow, arrowTextColorRow)
+        setConsoleBarContent("已圈选按键区域：[ 工具栏区域 ]", toolbarLogoButtonsRow, logoColorRow, toolbarTextColorRow, toolbarActiveIconColorRow, arrowTextColorRow)
     }
 
     private val keyboardColorRow by lazy { createColorPickerItem("键盘底层背景色", { theme.keyboardColor }) { color -> updateColorTheme { it.copy(keyboardColor = color, barColor = color) } } }
@@ -745,6 +746,13 @@ class CustomThemeActivity : AppCompatActivity() {
     private val toolbarActiveIconColorRow by lazy {
         createColorPickerItem("【工具栏】图标高亮色", { theme.toolbarActiveIconColor }) { color ->
             updateColorTheme { it.copy(toolbarActiveIconColor = color) }
+            previewUi.setTheme(theme, getInitialBackgroundDrawable())
+        }
+    }
+    // 仅对默认 Logo 生效；选了自定义 Logo 图片时以图片本身颜色为准
+    private val logoColorRow by lazy {
+        createColorPickerItem("【工具栏】默认 Logo 颜色", { theme.logoColor }) { color ->
+            updateColorTheme { it.copy(logoColor = color) }
             previewUi.setTheme(theme, getInitialBackgroundDrawable())
         }
     }
