@@ -473,7 +473,6 @@ class CustomThemeActivity : AppCompatActivity() {
     }
 
     private fun hideAllKeyColorRows() {
-        arrowBgColorRow.isVisible = false
         arrowTextColorRow.isVisible = false
         logoLabel.isVisible = false
         toolbarTextColorRow.isVisible = false
@@ -490,6 +489,7 @@ class CustomThemeActivity : AppCompatActivity() {
 
         sideSymbolKeyBgColorRow.isVisible = false
         sideSymbolKeyTextColorRow.isVisible = false
+        sideSymbolKeyPressColorRow.isVisible = false
 
         deleteKeyBgColorRow.isVisible = false
         deleteKeyTextColorRow.isVisible = false
@@ -620,7 +620,7 @@ class CustomThemeActivity : AppCompatActivity() {
                 setConsoleBarContent("已圈选按键区域：[ 123数字键 ]", createOpacitySlider({ theme.numberKeyBackgroundColor ushr 24 }) { alpha -> updateColorTheme { it.copy(numberKeyBackgroundColor = it.numberKeyBackgroundColor.withAlpha(alpha)) } }, numberKeyBgColorRow, numberKeyTextColorRow, numberKeyPressColorRow)
             }
             isSideSymbol -> {
-                setConsoleBarContent("已圈选按键区域：[ 侧边符号选择区 ]", createOpacitySlider({ theme.sideSymbolKeyBackgroundColor ushr 24 }) { alpha -> updateColorTheme { it.copy(sideSymbolKeyBackgroundColor = it.sideSymbolKeyBackgroundColor.withAlpha(alpha)) } }, sideSymbolKeyBgColorRow, sideSymbolKeyTextColorRow)
+                setConsoleBarContent("已圈选按键区域：[ 侧边符号选择区 ]", createOpacitySlider({ theme.sideSymbolKeyBackgroundColor ushr 24 }) { alpha -> updateColorTheme { it.copy(sideSymbolKeyBackgroundColor = it.sideSymbolKeyBackgroundColor.withAlpha(alpha)) } }, sideSymbolKeyBgColorRow, sideSymbolKeyTextColorRow, sideSymbolKeyPressColorRow)
             }
             key.code == android.view.KeyEvent.KEYCODE_DEL || label == "⌫" || label == "删除" -> {
                 setConsoleBarContent("已圈选按键区域：[ 删除键 ]", createOpacitySlider({ theme.deleteKeyBackgroundColor ushr 24 }) { alpha -> updateColorTheme { it.copy(deleteKeyBackgroundColor = it.deleteKeyBackgroundColor.withAlpha(alpha)) } }, deleteKeyBgColorRow, deleteKeyTextColorRow, deleteKeyPressColorRow, deleteSwipeHintBgColorRow, deleteSwipeHintTextColorRow)
@@ -668,6 +668,7 @@ class CustomThemeActivity : AppCompatActivity() {
     // 2. 侧边符号选择区
     private val sideSymbolKeyBgColorRow by lazy { createColorPickerItem("【侧边符号区】按键背景色", { theme.sideSymbolKeyBackgroundColor }) { color -> updateColorTheme { it.copy(sideSymbolKeyBackgroundColor = color) } } }
     private val sideSymbolKeyTextColorRow by lazy { createColorPickerItem("【侧边符号区】符号颜色", { theme.sideSymbolKeyTextColor }) { color -> updateColorTheme { it.copy(sideSymbolKeyTextColor = color) } } }
+    private val sideSymbolKeyPressColorRow by lazy { createColorPickerItem("【侧边符号区】按键按下高亮色", { theme.sideSymbolKeyPressColor }) { color -> updateColorTheme { it.copy(sideSymbolKeyPressColor = color) } } }
 
     // 3. 删除键
     private val deleteKeyBgColorRow by lazy { createColorPickerItem("【删除键】按键背景色", { theme.deleteKeyBackgroundColor }) { color -> updateColorTheme { it.copy(deleteKeyBackgroundColor = color) } } }
@@ -769,7 +770,6 @@ class CustomThemeActivity : AppCompatActivity() {
             updateColorTheme { it.copy(candidateActiveBackgroundColor = color) }
         }
     }
-    private val arrowBgColorRow by lazy { createColorPickerItem("【右侧箭头】背景色", { theme.arrowButtonBackgroundColor }) { color -> updateColorTheme { it.copy(arrowButtonBackgroundColor = color) } } }
     private val arrowTextColorRow by lazy {
         createColorPickerItem("折叠箭头颜色", { theme.arrowButtonTextColor }) { color ->
             updateColorTheme { it.copy(arrowButtonTextColor = color) }

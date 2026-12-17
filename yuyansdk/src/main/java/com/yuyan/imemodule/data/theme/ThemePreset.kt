@@ -63,7 +63,6 @@ object ThemePreset {
         sideSymbolKeyBackgroundColor = 0xFFFFFFFF.toInt(),
         sideSymbolKeyTextColor = 0xFF37474F.toInt(),
         sideSymbolKeyPressColor = 0x1F000000,
-        arrowButtonBackgroundColor = 0xFFC9CED1.toInt(),
         toolbarTextColor = 0xFF37474F.toInt(),
         toolbarActiveIconColor = 0xFF007AFF.toInt(),
         candidateTextColor = 0xFF37474F.toInt(),

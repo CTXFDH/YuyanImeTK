@@ -251,9 +251,6 @@ object CustomThemeSerializer : JsonTransformingSerializer<Theme.Custom>(Theme.Cu
         sb.append("  # 九宫格侧边高频符号栏按下高亮颜色\n")
         sb.append("  \"sideSymbolKeyPressColor\": \"${theme.sideSymbolKeyPressColor.toHexString()}\",\n\n")
 
-        sb.append("  # 工具栏右侧展开/收起箭头按键背景颜色\n")
-        sb.append("  \"arrowButtonBackgroundColor\": \"${theme.arrowButtonBackgroundColor.toHexString()}\",\n\n")
-
         sb.append("  # 折叠箭头颜色\n")
         sb.append("  \"arrowButtonTextColor\": \"${theme.arrowButtonTextColor.toHexString()}\",\n\n")
 

@@ -121,14 +121,12 @@ sealed class Theme : Parcelable {
     abstract val sideSymbolKeyTextColor: Int       // 侧边符号区文字色
     abstract val sideSymbolKeyPressColor: Int      // 侧边符号区按下高亮色
 
-    open val toolbarBackgroundColor: Int get() = barColor                       // 工具栏背景色
     open val toolbarTextColor: Int get() = keyTextColor                         // 工具栏文字色
     open val toolbarActiveIconColor: Int get() = accentKeyBackgroundColor       // 工具栏图标高亮色
     open val candidateTextColor: Int get() = toolbarTextColor                   // 候选字文字颜色
     open val composingTagTextColor: Int get() = keyTextColor                    // 悬浮编码（拼音胶囊）文字色
     open val composingTagBackgroundColor: Int get() = keyBackgroundColor        // 悬浮编码（拼音胶囊）背景色
     open val candidateActiveBackgroundColor: Int get() = keyBackgroundColor      // 候选词第一项（选中）背景色
-    open val arrowButtonBackgroundColor: Int get() = functionKeyBackgroundColor   // 右侧箭头按键背景色
     open val arrowButtonTextColor: Int get() = keyTextColor                     // 右侧箭头图标色
 
     open val accentKeyPressColor: Int get() = keyPressHighlightColor            // 发送/回车键按下高亮色
@@ -213,7 +211,6 @@ sealed class Theme : Parcelable {
         override val composingTagTextColor: Int = keyTextColor,
         override val composingTagBackgroundColor: Int = keyBackgroundColor,
         override val candidateActiveBackgroundColor: Int = keyBackgroundColor,
-        override val arrowButtonBackgroundColor: Int = functionKeyBackgroundColor,
         override val arrowButtonTextColor: Int = keyTextColor,
         override val spaceKeyTextColor: Int = keyTextColor,
         override val accentKeyPressColor: Int = keyPressHighlightColor,
@@ -355,7 +352,6 @@ sealed class Theme : Parcelable {
         override val shiftKeyActiveBackgroundColor: Int = accentKeyBackgroundColor,
         override val shiftKeyLockBackgroundColor: Int = shiftKeyActiveBackgroundColor,
         override val langKeyBackgroundColor: Int = functionKeyBackgroundColor,
-        override val arrowButtonBackgroundColor: Int = functionKeyBackgroundColor,
         override val toolbarTextColor: Int = keyTextColor,
         override val toolbarActiveIconColor: Int = accentKeyBackgroundColor,
         override val candidateTextColor: Int = toolbarTextColor,
@@ -442,7 +438,6 @@ sealed class Theme : Parcelable {
             spaceKeyTextColor = spaceKeyTextColor,
             toolbarTextColor = toolbarTextColor,
             candidateTextColor = candidateTextColor,
-            arrowButtonBackgroundColor = arrowButtonBackgroundColor,
             arrowButtonTextColor = arrowButtonTextColor,
             accentKeyPressColor = accentKeyPressColor,
             popupHighlightColor = popupHighlightColor,
@@ -502,7 +497,6 @@ sealed class Theme : Parcelable {
             spaceKeyTextColor = spaceKeyTextColor,
             toolbarTextColor = toolbarTextColor,
             candidateTextColor = candidateTextColor,
-            arrowButtonBackgroundColor = arrowButtonBackgroundColor,
             arrowButtonTextColor = arrowButtonTextColor,
             accentKeyPressColor = accentKeyPressColor,
             popupHighlightColor = popupHighlightColor,
