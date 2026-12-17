@@ -651,8 +651,12 @@ class KeyboardPreviewView(context: Context) : RelativeLayout(context) {
 
     private fun drawPrefixMarqueeBox(canvas: android.graphics.Canvas, rv: androidx.recyclerview.widget.RecyclerView) {
         val strokeHalfWidth = dp(1.5f)
-        // 选了某个具体符号就只圈住那一个胶囊，没选出具体符号时圈整栏
-        val label = textKeyboard?.selectedKey?.takeIf { it.isSideSymbolItem }?.label
+        // 主题编辑模式下 5 个胶囊共用一个颜色，一律圈整栏；只有按键客制化（单键模式）才圈具体那一格
+        val label = if (selectSingleMode) {
+            textKeyboard?.selectedKey?.takeIf { it.isSideSymbolItem }?.label
+        } else {
+            null
+        }
         val child = if (label.isNullOrEmpty()) null else findPrefixChild(rv, label)
         val rect = if (child != null) {
             android.graphics.Rect(0, 0, child.width, child.height).also {
