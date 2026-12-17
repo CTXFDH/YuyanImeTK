@@ -14,8 +14,8 @@ import java.util.zip.ZipInputStream
  * 1. 内置主题（大多数）：启动时直接解析成 Theme 对象交给 [ThemeManager.BuiltinThemes]，
  *    和黑金尊享、Pixel、Nord 这些代码内置主题平级——装完就有、不可编辑不可删除。
  *    主题包内自带的图片释放到应用内部目录 `files/bundled_themes/<主题名>/`。
- * 2. 可编辑主题（见 [EDITABLE_ASSETS]，目前是复刻-微信/复刻-微信暗/珊瑚晴白）：装完/升级后
- *    释放到常规主题目录当普通自定义主题，用户可以继续编辑、导出、删除。
+ * 2. 可编辑主题（见 [EDITABLE_ASSETS]，绝大多数浅色/深色自制主题与两个月虹渐变）：装完/升级后
+ *    释放到常规主题目录当普通自定义主题，归入「我的主题」，用户可以继续编辑、导出、删除。
  */
 object BundledThemes {
 
@@ -42,6 +42,9 @@ object BundledThemes {
         "樱灰夜.yus",
         "琥珀暗金.yus",
         "冰川深青.yus",
+        // 渐变系列按「我的主题」发行
+        "月虹渐变17.yus",
+        "月虹渐变26.yus",
     )
 
     @Volatile

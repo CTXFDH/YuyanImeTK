@@ -179,7 +179,8 @@ class ThemeThumbnailUi(override val ctx: Context) : Ui {
         editButton.apply {
             visibility = if (editable) View.VISIBLE else View.GONE
             background = rippleDrawable(theme.keyBackgroundColor)
-            imageTintList = foregroundTint
+            // 铅笔颜色跟随右下角的回车/确认圆点，保持每张卡片自己的强调色
+            imageTintList = ColorStateList.valueOf(theme.accentKeyBackgroundColor)
         }
         checkMark.imageTintList = foregroundTint
     }
