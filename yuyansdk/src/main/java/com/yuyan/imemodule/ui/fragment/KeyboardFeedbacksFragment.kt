@@ -699,7 +699,7 @@ class KeyboardFeedbacksFragment : Fragment() {
         root
     }
 
-    /** 触摸特效四段色值的取色对话框：支持 #AARRGGBB / #RRGGBB，另附常用色与透明度快捷键 */
+    /** 触摸特效色值取色对话框：点颜色即刻生效（无确定键），支持 #AARRGGBB / #RRGGBB */
     private fun showGlowColorDialog(title: String, current: Int, onPicked: (Int) -> Unit) {
         val ctx = requireContext()
         val density = ctx.resources.displayMetrics.density
@@ -712,6 +712,16 @@ class KeyboardFeedbacksFragment : Fragment() {
         val labelColor = if (isDark) Color.parseColor("#A1A1AA") else Color.parseColor("#71717A")
 
         var picked = current
+        // 点色块即生效并关窗，所以下面的确定键不需要了
+        lateinit var dialog: androidx.appcompat.app.AlertDialog
+        var updatingInput = false
+
+        fun pill(color: Int, radius: Float): GradientDrawable = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = radius
+            setColor(color)
+            setStroke(dpi(1), Color.parseColor("#33000000"))
+        }
 
         val root = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
@@ -744,17 +754,35 @@ class KeyboardFeedbacksFragment : Fragment() {
         previewRow.addView(input)
         root.addView(previewRow)
 
-        fun applyPicked(color: Int) {
+        // 只刷新预览，不提交
+        fun preview(color: Int) {
             picked = color
+            updatingInput = true
             input.setText(String.format("#%08X", color))
-            swatch.background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dpf(10f)
-                setColor(color)
-                setStroke(dpi(1), Color.parseColor("#33000000"))
-            }
+            updatingInput = false
+            swatch.background = pill(color, dpf(18f))
         }
-        applyPicked(picked)
+        // 点色块：立刻生效并关窗
+        fun commit(color: Int) {
+            picked = color
+            onPicked(color)
+            dialog.dismiss()
+        }
+        preview(picked)
+
+        input.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) = Unit
+            override fun afterTextChanged(s: android.text.Editable?) {
+                if (updatingInput) return
+                val text = s?.toString()?.trim().orEmpty()
+                if (text.isEmpty()) return
+                val color = runCatching {
+                    Color.parseColor(if (text.startsWith("#")) text else "#$text")
+                }.getOrNull() ?: return
+                preview(color)
+            }
+        })
 
         fun addLabel(text: String) {
             root.addView(TextView(ctx).apply {
@@ -782,7 +810,7 @@ class KeyboardFeedbacksFragment : Fragment() {
                 }
                 layoutParams = LinearLayout.LayoutParams(0, dpi(34), 1f).apply { marginEnd = dpi(6) }
                 setOnClickListener {
-                    applyPicked((picked and 0x00FFFFFF) or (alpha shl 24))
+                    preview((picked and 0x00FFFFFF) or (alpha shl 24))
                 }
             }
             alphaRow.addView(chip)
@@ -811,33 +839,19 @@ class KeyboardFeedbacksFragment : Fragment() {
             }
             val cell = View(ctx).apply {
                 layoutParams = LinearLayout.LayoutParams(0, dpi(32), 1f).apply { marginEnd = dpi(6) }
-                background = GradientDrawable().apply {
-                    shape = GradientDrawable.RECTANGLE
-                    cornerRadius = dpf(10f)
-                    setColor(color)
-                    setStroke(dpi(1), Color.parseColor("#33000000"))
-                }
+                background = pill(color, dpf(16f))
                 setOnClickListener {
                     val alpha = (picked ushr 24) and 0xFF
-                    applyPicked((alpha shl 24) or (color and 0x00FFFFFF))
+                    commit((alpha shl 24) or (color and 0x00FFFFFF))
                 }
             }
             presetRow?.addView(cell)
         }
         root.addView(presetGrid)
 
-        val dialog = androidx.appcompat.app.AlertDialog.Builder(ctx)
+        dialog = androidx.appcompat.app.AlertDialog.Builder(ctx)
             .setTitle("选择色值 - $title")
             .setView(root)
-            .setPositiveButton(android.R.string.ok) { _, _ ->
-                val text = input.text.toString().trim()
-                try {
-                    val color = Color.parseColor(if (text.startsWith("#")) text else "#$text")
-                    onPicked(color)
-                } catch (_: Exception) {
-                    android.widget.Toast.makeText(ctx, "颜色格式不正确，例：#66D9FF 或 #CC66D9FF", android.widget.Toast.LENGTH_SHORT).show()
-                }
-            }
             .setNegativeButton(android.R.string.cancel, null)
             .create()
         DialogStyleUtils.styleDialog(dialog, ctx)
