@@ -4,6 +4,7 @@ package com.yuyan.imemodule.ui.fragment.theme
 import android.view.ViewGroup
 import androidx.recyclerview.widget.RecyclerView
 import com.yuyan.imemodule.data.theme.Theme
+import com.yuyan.imemodule.data.theme.ThemeManager
 import splitties.views.dsl.core.Ui
 import kotlin.math.sign
 
@@ -132,11 +133,14 @@ abstract class ThemeListAdapter : RecyclerView.Adapter<ThemeListAdapter.ViewHold
                 root.setOnClickListener {
                     onSelectTheme(theme)
                 }
+                // 随包发行的内置主题也是 Theme.Custom，但和代码内置主题一样不许编辑/导出
+                val custom = theme as? Theme.Custom
+                val editable = custom != null && !ThemeManager.isBuiltinTheme(theme.name)
                 onExportClick = {
-                    if (theme is Theme.Custom) onExportTheme(theme)
+                    if (editable) onExportTheme(custom!!)
                 }
                 editButton.setOnClickListener {
-                    if (theme is Theme.Custom) onEditTheme(theme)
+                    if (editable) onEditTheme(custom!!)
                 }
             }
             else -> throw IllegalArgumentException(INVALID_TYPE + it)

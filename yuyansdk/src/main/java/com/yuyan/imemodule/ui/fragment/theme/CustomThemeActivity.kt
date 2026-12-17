@@ -793,7 +793,7 @@ class CustomThemeActivity : AppCompatActivity() {
     private val numberKeyPressColorRow by lazy { createColorPickerItem("【123键】按键按下高亮色", { theme.numberKeyPressColor }) { color -> updateColorTheme { it.copy(numberKeyPressColor = color) } } }
 
     // 6. 空格键
-    private val spaceKeyBgColorRow by lazy { createColorPickerItem("【空格键】按键背景色", { theme.spaceKeyBackgroundColor }) { color -> updateColorTheme { it.copy(functionKeyBackgroundColor = color) } } }
+    private val spaceKeyBgColorRow by lazy { createColorPickerItem("【空格键】按键背景色", { theme.spaceKeyBackgroundColor }) { color -> updateColorTheme { it.copy(spaceKeyBackgroundColor = color) } } }
     private val spaceKeyTextColorRow by lazy { createColorPickerItem("【空格键】按键文字与图标色", { theme.spaceKeyTextColor }) { color -> updateColorTheme { it.copy(spaceKeyTextColor = color) } } }
     private val spaceKeyPressColorRow by lazy { createColorPickerItem("【空格键】按键按下高亮色", { theme.spaceKeyPressHighlightColor }) { color -> updateColorTheme { it.copy(functionKeyPressHighlightColor = color) } } }
 

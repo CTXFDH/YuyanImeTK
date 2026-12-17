@@ -212,6 +212,8 @@ sealed class Theme : Parcelable {
         override val composingTagBackgroundColor: Int = keyBackgroundColor,
         override val candidateActiveBackgroundColor: Int = keyBackgroundColor,
         override val arrowButtonTextColor: Int = keyTextColor,
+        // 空格键可以单独配色（默认跟功能键一致），参考键盘里空格是蓝色、功能键是白色
+        override val spaceKeyBackgroundColor: Int = functionKeyBackgroundColor,
         override val spaceKeyTextColor: Int = keyTextColor,
         override val accentKeyPressColor: Int = keyPressHighlightColor,
         override val popupHighlightColor: Int = keyPressHighlightColor,

@@ -14,6 +14,7 @@ import androidx.core.graphics.drawable.toDrawable
 import androidx.core.view.isVisible
 import com.yuyan.imemodule.R
 import com.yuyan.imemodule.data.theme.Theme
+import com.yuyan.imemodule.data.theme.ThemeManager
 import com.yuyan.imemodule.data.theme.displayName
 import com.yuyan.imemodule.utils.DialogStyleUtils
 import com.yuyan.imemodule.utils.rippleDrawable
@@ -102,10 +103,12 @@ class ThemeThumbnailUi(override val ctx: Context) : Ui {
     }
 
     fun setTheme(theme: Theme) {
+        // 随包发行的内置主题是 Theme.Custom，但按内置主题对待：不给编辑、不给导出
+        val editable = theme is Theme.Custom && !ThemeManager.isBuiltinTheme(theme.name)
         root.apply {
             foreground = rippleDrawable(theme.keyboardColor)
             setOnLongClickListener { anchorView ->
-                if (theme is Theme.Custom) {
+                if (editable) {
                     // 解耦键盘选中的主题，按钮背景色严格根据设置页面是深色模式还是浅色模式而决定
                     val isDarkUi = DialogStyleUtils.isDarkUiMode(ctx)
                     val bgColor = if (isDarkUi) Color.parseColor("#232427") else Color.parseColor("#FFFFFF")
@@ -166,7 +169,7 @@ class ThemeThumbnailUi(override val ctx: Context) : Ui {
         themeNameView.text = theme.displayName
         themeNameView.isVisible = true
         editButton.apply {
-            visibility = if (theme is Theme.Custom) View.VISIBLE else View.GONE
+            visibility = if (editable) View.VISIBLE else View.GONE
             background = rippleDrawable(theme.keyBackgroundColor)
             imageTintList = foregroundTint
         }

@@ -236,6 +236,9 @@ object CustomThemeSerializer : JsonTransformingSerializer<Theme.Custom>(Theme.Cu
         sb.append("  # .句点键按下高亮色\n")
         sb.append("  \"periodKeyPressColor\": \"${theme.periodKeyPressColor.toHexString()}\",\n\n")
 
+        sb.append("  # 空格键背景颜色（留空则跟随功能键）\n")
+        sb.append("  \"spaceKeyBackgroundColor\": \"${theme.spaceKeyBackgroundColor.toHexString()}\",\n\n")
+
         sb.append("  # 空格键文字与图标颜色\n")
         sb.append("  \"spaceKeyTextColor\": \"${theme.spaceKeyTextColor.toHexString()}\",\n\n")
 

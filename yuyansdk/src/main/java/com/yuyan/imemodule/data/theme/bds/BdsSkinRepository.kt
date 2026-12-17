@@ -15,7 +15,7 @@ object BdsSkinRepository {
     private val cache = HashMap<String, BdsSkin?>()
 
     fun hasSkin(themeName: String): Boolean {
-        val dir = ThemeFilesManager.getThemeDir(themeName)
+        val dir = ThemeFilesManager.peekThemeDir(themeName)
         val root = skinRoot(dir) ?: return false
         return File(root, "Info.txt").exists()
     }
@@ -23,7 +23,7 @@ object BdsSkinRepository {
     fun find(themeName: String): BdsSkin? {
         if (!hasSkin(themeName)) return null
         if (cache.containsKey(themeName)) return cache[themeName]
-        val dir = ThemeFilesManager.getThemeDir(themeName)
+        val dir = ThemeFilesManager.peekThemeDir(themeName)
         val root = skinRoot(dir) ?: return null
         val preferDark = runCatching {
             File(dir, "bds_skin_mode.txt").readText().trim().equals("dark", ignoreCase = true)

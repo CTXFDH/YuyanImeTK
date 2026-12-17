@@ -29,7 +29,7 @@ class Launcher {
     private fun currentInit() {
         AppPrefs.init(PreferenceManager.getDefaultSharedPreferences(context))
         // 内置主题释放必须在 ThemeManager 首次扫描主题目录之前完成
-        BundledThemes.installIfNeeded(context)
+        BundledThemes.prepare(context)
         ThemeManager.init(context.resources.configuration)
         ClipboardHelper.init()
     }

@@ -11,6 +11,12 @@ object ThemeFilesManager {
         return File(dir, themeName).apply { mkdirs() }
     }
 
+    /**
+     * 只读场景用的主题目录：不 mkdirs。
+     * 内置主题并没有对应的外部目录，用 getThemeDir 去查皮肤会凭空建出一堆空文件夹。
+     */
+    fun peekThemeDir(themeName: String): File = File(dir, themeName)
+
     private fun themeFile(theme: Theme.Custom) = File(getThemeDir(theme.name), "theme.json")
 
     fun generateNextThemeName(): String {

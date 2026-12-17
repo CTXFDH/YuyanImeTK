@@ -2,43 +2,162 @@ package com.yuyan.imemodule.data.theme
 
 import android.content.Context
 import android.util.Log
+import com.yuyan.imemodule.application.Launcher
 import java.io.BufferedInputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.util.zip.ZipInputStream
 
 /**
- * 随 APK 发行的内置主题。
+ * 随 APK 发行的主题包（assets/theme_presets 下的 .yus），分两类发行：
  *
- * `.yus` 主题包放在 `assets/theme_presets/` 下，每次安装/升级后的首次启动会解包到
- * `files/theme/<主题名>/`（theme.json + logo.png / src.png），此后它们就和普通自定义主题
- * 一样可被选中、编辑——但不再依赖外部文件，装完就有。
- *
- * 每个安装版本只释放一次（用 APK 的 lastUpdateTime 做标记），用户手动删掉的主题
- * 不会在同版本内被强行塞回来。
+ * 1. 内置主题（大多数）：启动时直接解析成 Theme 对象交给 [ThemeManager.BuiltinThemes]，
+ *    和黑金尊享、Pixel、Nord 这些代码内置主题平级——装完就有、不可编辑不可删除。
+ *    主题包内自带的图片释放到应用内部目录 `files/bundled_themes/<主题名>/`。
+ * 2. 可编辑主题（见 [EDITABLE_ASSETS]，目前是复刻-微信/复刻-微信暗/珊瑚晴白）：装完/升级后
+ *    释放到常规主题目录当普通自定义主题，用户可以继续编辑、导出、删除。
  */
 object BundledThemes {
 
     private const val TAG = "BundledThemes"
     private const val ASSET_DIR = "theme_presets"
+    private const val INTERNAL_DIR = "bundled_themes"
     private const val PREFS_NAME = "bundled_themes"
     private const val KEY_MARKER = "installed_marker"
 
-    fun installIfNeeded(context: Context) {
-        runCatching {
-            val marker = currentMarker(context)
-            val sp = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            if (sp.getString(KEY_MARKER, null) == marker) return
+    /** 这几个主题包按「自定义主题」发行：释放到主题目录，允许用户编辑 */
+    private val EDITABLE_ASSETS = setOf(
+        "复刻-微信.yus",
+        "复刻-微信暗.yus",
+        "珊瑚晴白.yus",
+    )
 
-            val assets = context.assets.list(ASSET_DIR).orEmpty()
-                .filter { it.endsWith(".yus", ignoreCase = true) }
-            assets.forEach { asset ->
-                runCatching { installOne(context, asset) }
-                    .onFailure { Log.w(TAG, "释放内置主题 $asset 失败: ${it.message}") }
+    @Volatile
+    private var cached: List<Theme.Custom>? = null
+
+    /** 提前加载：Launcher 里调用，必须早于 ThemeManager.init() 读取主题偏好 */
+    fun prepare(context: Context) {
+        themes(context)
+    }
+
+    /** 内置主题列表；进程内只解析一次 */
+    fun themes(context: Context? = null): List<Theme.Custom> {
+        cached?.let { return it }
+        val ctx = context ?: runCatching { Launcher.instance.context }.getOrNull() ?: return emptyList()
+        return load(ctx)
+    }
+
+    @Synchronized
+    private fun load(context: Context): List<Theme.Custom> {
+        cached?.let { return it }
+        val result = ArrayList<Theme.Custom>()
+        val assets = runCatching {
+            context.assets.list(ASSET_DIR)
+                ?.filter { it.endsWith(".yus", ignoreCase = true) }
+                ?.sorted()
+        }.getOrNull().orEmpty()
+
+        assets.forEach { asset ->
+            if (EDITABLE_ASSETS.contains(asset)) {
+                // 可编辑主题：释放到主题目录后就交给 ThemeManager 当普通自定义主题
+            } else {
+                runCatching { parse(context, asset) }
+                    .onSuccess { parsed -> if (parsed != null) result.add(parsed) }
+                    .onFailure { Log.w(TAG, "解析内置主题 $asset 失败: ${it.message}") }
             }
-            // 标记写入，同版本内不再重复释放
-            sp.edit().putString(KEY_MARKER, marker).apply()
-        }.onFailure { Log.w(TAG, "释放内置主题失败: ${it.message}") }
+        }
+        cached = result
+
+        // 可编辑主题：每个安装版本释放一次；用户删掉后同版本内不再塞回来
+        runCatching { releaseEditableThemes(context, assets) }
+            .onFailure { Log.w(TAG, "释放可编辑主题失败: ${it.message}") }
+
+        // 上一版是把 .yus 解到外部主题目录当「自定义主题」用的；这里把和 APK 里完全一致的
+        // 旧副本清掉，避免同一个主题在两处各出现一份。用户自己改过颜色的副本不动。
+        result.forEach { cleanupLegacyCopy(it) }
+        return result
+    }
+
+    private fun parse(context: Context, assetName: String): Theme.Custom? {
+        var base: Theme.Custom? = null
+        var logoEntry: Pair<String, ByteArray>? = null
+        var srcEntry: Pair<String, ByteArray>? = null
+
+        context.assets.open("$ASSET_DIR/$assetName").use { input ->
+            ZipInputStream(BufferedInputStream(input)).use { zip ->
+                var entry = zip.nextEntry
+                while (entry != null) {
+                    val simple = entry.name.replace('\\', '/').substringAfterLast('/').lowercase()
+                    when {
+                        simple == "theme.json" -> {
+                            val raw = zip.readBytes().toString(Charsets.UTF_8)
+                            base = CustomThemeSerializer.LenientJson.decodeFromString(
+                                CustomThemeSerializer.WithMigrationStatus,
+                                CustomThemeSerializer.stripJsonComments(raw)
+                            ).first
+                        }
+
+                        simple.startsWith("logo.") -> logoEntry = simple to zip.readBytes()
+                        simple.startsWith("src.") || simple.startsWith("background_src.") ->
+                            srcEntry = simple to zip.readBytes()
+                    }
+                    zip.closeEntry()
+                    entry = zip.nextEntry
+                }
+            }
+        }
+
+        val theme = base ?: return null
+        val name = theme.name.ifEmpty { assetName.substringBeforeLast('.') }
+        val mediaDir = File(File(context.filesDir, INTERNAL_DIR), name)
+
+        val logoPath = logoEntry?.let { (fileName, bytes) ->
+            writeIfChanged(File(mediaDir, fileName), bytes)?.absolutePath
+        }
+        val srcPath = srcEntry?.let { (fileName, bytes) ->
+            writeIfChanged(File(mediaDir, fileName), bytes)?.absolutePath
+        }
+        val background = if (srcPath != null) {
+            Theme.Custom.CustomBackground(
+                srcFilePath = srcPath,
+                brightness = theme.backgroundImage?.brightness ?: 100,
+                cropRect = theme.backgroundImage?.cropRect,
+            )
+        } else {
+            theme.backgroundImage
+        }
+
+        return theme.copy(
+            name = name,
+            backgroundImage = background,
+            customLogoFilePath = logoPath ?: theme.customLogoFilePath,
+        )
+    }
+
+    private fun writeIfChanged(dest: File, bytes: ByteArray): File? = runCatching {
+        if (!dest.exists() || dest.length() != bytes.size.toLong()) {
+            dest.parentFile?.mkdirs()
+            FileOutputStream(dest).use { it.write(bytes) }
+        }
+        dest
+    }.getOrNull()
+
+    /**
+     * 把 [EDITABLE_ASSETS] 里的主题包释放到常规主题目录，当普通自定义主题用。
+     * 每个安装版本只释放一次（用 APK lastUpdateTime 做标记），用户手动删掉不会在同版本内复活。
+     */
+    private fun releaseEditableThemes(context: Context, assets: List<String>) {
+        val editable = assets.filter { EDITABLE_ASSETS.contains(it) }
+        if (editable.isEmpty()) return
+        val sp = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val marker = currentMarker(context)
+        if (sp.getString(KEY_MARKER, null) == marker) return
+
+        editable.forEach { asset ->
+            runCatching { releaseOne(context, asset) }
+                .onFailure { Log.w(TAG, "释放主题 $asset 失败: ${it.message}") }
+        }
+        sp.edit().putString(KEY_MARKER, marker).apply()
     }
 
     /** 安装版本变化（lastUpdateTime 不同）就当作一次新的释放时机 */
@@ -47,7 +166,7 @@ object BundledThemes {
         context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime.toString()
     }.getOrDefault("0")
 
-    private fun installOne(context: Context, assetName: String) {
+    private fun releaseOne(context: Context, assetName: String) {
         val tempDir = File(context.cacheDir, "bundled_theme_tmp").apply {
             deleteRecursively()
             mkdirs()
@@ -121,5 +240,20 @@ object BundledThemes {
             )
         )
         tempDir.deleteRecursively()
+    }
+
+    /** 清掉上一版遗留的外部副本：只有内容和 APK 里那份一致（没被用户改过）才删 */
+    private fun cleanupLegacyCopy(bundled: Theme.Custom) {
+        runCatching {
+            val dir = File(ThemeFilesManager.dir, bundled.name)
+            val json = File(dir, "theme.json")
+            if (!json.exists()) return
+            val legacy = CustomThemeSerializer.LenientJson.decodeFromString(
+                CustomThemeSerializer.WithMigrationStatus,
+                CustomThemeSerializer.stripJsonComments(json.readText())
+            ).first
+            val identical = legacy.copy(customLogoFilePath = null) == bundled.copy(customLogoFilePath = null)
+            if (identical) dir.deleteRecursively()
+        }.onFailure { Log.w(TAG, "清理内置主题旧副本 ${bundled.name} 失败: ${it.message}") }
     }
 }

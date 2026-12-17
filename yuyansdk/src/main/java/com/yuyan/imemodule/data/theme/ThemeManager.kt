@@ -13,7 +13,8 @@ object ThemeManager {
         fun onThemeChange(theme: Theme)
     }
 
-    val BuiltinThemes = listOf(
+    /** 纯代码写的内置主题（黑金尊享、Pixel、Nord…） */
+    private val codeBuiltinThemes: List<Theme> = listOf(
         ThemePreset.IceSkyBlue,
         ThemePreset.BlackGoldLuxury,
         ThemePreset.PixelLight,
@@ -21,6 +22,17 @@ object ThemeManager {
         ThemePreset.NordLight,
         ThemePreset.NordDark,
     )
+
+    /**
+     * 随 APK 发行的 .yus 内置主题（assets/theme_presets），解析后和代码内置主题并列，
+     * 排在前面，方便用户挑。它们同样不可编辑、不可删除。
+     */
+    private val bundledThemeList: List<Theme> by lazy { BundledThemes.themes().toList() }
+
+    val BuiltinThemes: List<Theme> get() = bundledThemeList + codeBuiltinThemes
+
+    /** 是否是内置主题（含随包发行的那批）：内置主题不提供编辑/导出/删除 */
+    fun isBuiltinTheme(name: String): Boolean = BuiltinThemes.any { it.name == name }
 
     val DefaultTheme = ThemePreset.IceSkyBlue
 
