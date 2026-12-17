@@ -762,10 +762,14 @@ class KeyboardFeedbacksFragment : Fragment() {
             updatingInput = false
             swatch.background = pill(color, dpf(18f))
         }
+        // 改完就写进偏好（透明度、手输色值都走这里），弹窗不关，方便接着调
+        fun apply(color: Int) {
+            preview(color)
+            onPicked(color)
+        }
         // 点色块：立刻生效并关窗
         fun commit(color: Int) {
-            picked = color
-            onPicked(color)
+            apply(color)
             dialog.dismiss()
         }
         preview(picked)
@@ -780,7 +784,7 @@ class KeyboardFeedbacksFragment : Fragment() {
                 val color = runCatching {
                     Color.parseColor(if (text.startsWith("#")) text else "#$text")
                 }.getOrNull() ?: return
-                preview(color)
+                apply(color)
             }
         })
 
@@ -810,7 +814,8 @@ class KeyboardFeedbacksFragment : Fragment() {
                 }
                 layoutParams = LinearLayout.LayoutParams(0, dpi(34), 1f).apply { marginEnd = dpi(6) }
                 setOnClickListener {
-                    preview((picked and 0x00FFFFFF) or (alpha shl 24))
+                    // 透明度点了就保存，不用等选色
+                    apply((picked and 0x00FFFFFF) or (alpha shl 24))
                 }
             }
             alphaRow.addView(chip)
