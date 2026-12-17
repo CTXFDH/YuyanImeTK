@@ -20,12 +20,6 @@ object ThemeManager {
         ThemePreset.PixelDark,
         ThemePreset.NordLight,
         ThemePreset.NordDark,
-        ThemePreset.CustomRed,
-        ThemePreset.CustomBlue,
-        ThemePreset.CustomPink,
-        ThemePreset.CustomCrimson,
-        ThemePreset.CustomYellow,
-        ThemePreset.CustomPurple,
     )
 
     val DefaultTheme = ThemePreset.IceSkyBlue

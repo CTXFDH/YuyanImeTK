@@ -533,12 +533,6 @@ val Theme.displayName: String
         "NordDark" -> "Nord 暗色"
         "AMOLEDBlack" -> "AMOLED 纯黑"
         "Monokai" -> "Monokai"
-        "CustomRed" -> "炫光红"
-        "CustomBlue" -> "宝石蓝"
-        "CustomPink" -> "樱花粉"
-        "CustomYellow" -> "暖阳黄"
-        "CustomPurple" -> "神秘紫"
-        "CustomCrimson" -> "深红"
         "TransparentLight" -> "透明亮色"
         "TransparentDark" -> "透明暗色"
         else -> name

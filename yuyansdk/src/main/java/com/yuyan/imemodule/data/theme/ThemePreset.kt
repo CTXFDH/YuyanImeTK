@@ -1,8 +1,6 @@
 
 package com.yuyan.imemodule.data.theme
 
-import com.yuyan.imemodule.R
-
 object ThemePreset {
 
     val PixelLight = Theme.Builtin(
@@ -118,22 +116,6 @@ object ThemePreset {
         functionKeyPressHighlightColor = 0x1fffffff,
     )
 
-    val CustomBlue = Theme.Builtin(
-        name = "CustomBlue",
-        isDark = false,
-        keyboardResources = R.drawable.skb_background_blue,
-        barColor = 0xff1488cc,
-        keyboardColor = 0xffeceff1,
-        keyBackgroundColor = 0x33fbfbfc,
-        keyTextColor = 0xffffffff,
-        accentKeyBackgroundColor = 0xff2196f3,
-        accentKeyTextColor = 0xffffffff,
-        keyPressHighlightColor = 0x1f000000,
-        popupBackgroundColor = 0xff0d47a1,
-        functionKeyBackgroundColor = 0x5affffff,
-        functionKeyPressHighlightColor = 0x1f000000,
-    )
-
     /**
      * transparent background with semi-transparent white keys
      */
@@ -168,82 +150,6 @@ object ThemePreset {
         accentKeyTextColor = 0xffffffff,
         keyPressHighlightColor = 0x1f000000,
         popupBackgroundColor = 0xffeeeeee,
-        functionKeyBackgroundColor = 0x5affffff,
-        functionKeyPressHighlightColor = 0x1f000000,
-    )
-
-    val CustomRed = Theme.Builtin(
-        name = "CustomRed",
-        isDark = false,
-        keyboardResources = R.drawable.skb_background_red,
-        barColor = 0xfffbae44,
-        keyboardColor = 0xffeceff1,
-        keyBackgroundColor = 0x33fbfbfc,
-        keyTextColor = 0xffffffff,
-        accentKeyBackgroundColor = 0xffffaaa5,
-        accentKeyTextColor = 0xffffffff,
-        keyPressHighlightColor = 0x1f000000,
-        popupBackgroundColor = 0xfffd3422,
-        functionKeyBackgroundColor = 0x5affffff,
-        functionKeyPressHighlightColor = 0x1f000000,
-    )
-    val CustomPink = Theme.Builtin(
-        name = "CustomPink",
-        isDark = false,
-        keyboardResources = R.drawable.skb_background_pink,
-        barColor = 0xffd5a3a4,
-        keyboardColor = 0xffeceff1,
-        keyBackgroundColor = 0x33fbfbfc,
-        keyTextColor = 0xff2E3440,
-        accentKeyBackgroundColor = 0xff6eaca8,
-        accentKeyTextColor = 0xffffffff,
-        keyPressHighlightColor = 0x1f000000,
-        popupBackgroundColor = 0xffd7c4d0,
-        functionKeyBackgroundColor = 0x5affffff,
-        functionKeyPressHighlightColor = 0x1f000000,
-    )
-    val CustomYellow = Theme.Builtin(
-        name = "CustomYellow",
-        isDark = false,
-        keyboardResources = R.drawable.skb_background_yellow,
-        barColor = 0xffffecba,
-        keyboardColor = 0xffeceff1,
-        keyBackgroundColor = 0x33fbfbfc,
-        keyTextColor = 0xff2E3440,
-        accentKeyBackgroundColor = 0xff6eaca8,
-        accentKeyTextColor = 0xffffffff,
-        keyPressHighlightColor = 0x1f000000,
-        popupBackgroundColor = 0xfff16877,
-        functionKeyBackgroundColor = 0x5affffff,
-        functionKeyPressHighlightColor = 0x1f000000,
-    )
-    val CustomCrimson = Theme.Builtin(
-        name = "CustomCrimson",
-        isDark = true,
-        keyboardResources = R.drawable.skb_background_crimso,
-        barColor = 0XFF860001,
-        keyboardColor = 0xffeceff1,
-        keyBackgroundColor = 0x33fbfbfc,
-        keyTextColor = 0xffffffff,
-        accentKeyBackgroundColor = 0xff6eaca8,
-        accentKeyTextColor = 0xffffffff,
-        keyPressHighlightColor = 0x1f000000,
-        popupBackgroundColor = 0XFF480603,
-        functionKeyBackgroundColor = 0x5affffff,
-        functionKeyPressHighlightColor = 0x1f000000,
-    )
-    val CustomPurple = Theme.Builtin(
-        name = "CustomPurple",
-        isDark = false,
-        keyboardResources = R.drawable.skb_background_purple,
-        barColor = 0xffe100ff,
-        keyboardColor = 0xffeceff1,
-        keyBackgroundColor = 0x33fbfbfc,
-        keyTextColor = 0xffffffff,
-        accentKeyBackgroundColor = 0xff7F00FF,
-        accentKeyTextColor = 0xffffffff,
-        keyPressHighlightColor = 0x1f000000,
-        popupBackgroundColor = 0xff9f00ff,
         functionKeyBackgroundColor = 0x5affffff,
         functionKeyPressHighlightColor = 0x1f000000,
     )

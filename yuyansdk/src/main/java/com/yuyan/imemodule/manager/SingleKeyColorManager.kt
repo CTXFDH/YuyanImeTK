@@ -36,6 +36,10 @@ object SingleKeyColorManager {
         "丶" to "！",
         "乙" to "～",
         "乛" to "～",
+        // 顶筛实际用的折笔字形是注音「ㄥ」(U+3025)，不是汉字「乙」；漏掉它会让第 5 个胶囊
+        // 在有候选时取不到主题色，回落到侧栏符号底色（表现为输入状态颜色突变）
+        "ㄥ" to "～",
+        "ㄣ" to "～",
     )
 
     /** 符号胶囊的客制化 id；不在固定表里（不会出现在顶筛那 5 格）返回 -1 */
@@ -94,8 +98,14 @@ object SingleKeyColorManager {
     }
 
     /** 符号胶囊在顶筛那一排里的位置（0 起），笔画按别名对齐到对应符号；不在表内返回 -1 */
-    fun sideSymbolIndex(label: String): Int =
-        SIDE_SYMBOL_ORDER.indexOf(SIDE_STROKE_ALIAS[label] ?: label)
+    fun sideSymbolIndex(label: String): Int {
+        val idx = SIDE_SYMBOL_ORDER.indexOf(SIDE_STROKE_ALIAS[label] ?: label)
+        if (idx >= 0) return idx
+        // 兜底：任何首笔字形（横竖撇点折）按笔画顺序落到同一格的标点上，
+        // 将来再换折笔写法也不会掉色
+        val strokeIdx = com.yuyan.imemodule.service.CharFirstStrokeMap.STROKE_LABELS.indexOf(label)
+        return if (strokeIdx in 0 until SIDE_SYMBOL_SLOTS) strokeIdx else -1
+    }
 
     /**
      * 把当前布局下用户设过的所有单键颜色整理成主题能用的三份参数：

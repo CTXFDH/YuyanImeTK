@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.preference.PreferenceManager
 import com.yuyan.imemodule.data.emojicon.YuyanEmojiCompat
+import com.yuyan.imemodule.data.theme.BundledThemes
 import com.yuyan.imemodule.data.theme.ThemeManager
 import com.yuyan.imemodule.data.theme.ThemeManager.prefs
 import com.yuyan.imemodule.database.DataBaseKT
@@ -27,6 +28,8 @@ class Launcher {
 
     private fun currentInit() {
         AppPrefs.init(PreferenceManager.getDefaultSharedPreferences(context))
+        // 内置主题释放必须在 ThemeManager 首次扫描主题目录之前完成
+        BundledThemes.installIfNeeded(context)
         ThemeManager.init(context.resources.configuration)
         ClipboardHelper.init()
     }
