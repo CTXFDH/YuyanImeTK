@@ -161,6 +161,12 @@ object CustomThemeSerializer : JsonTransformingSerializer<Theme.Custom>(Theme.Cu
         sb.append("  # 删除键按下高亮色\n")
         sb.append("  \"deleteKeyPressColor\": \"${theme.deleteKeyPressColor.toHexString()}\",\n\n")
 
+        sb.append("  # 删除键长按「上滑清空」提示背景颜色\n")
+        sb.append("  \"deleteSwipeHintBackgroundColor\": \"${theme.deleteSwipeHintBackgroundColor.toHexString()}\",\n\n")
+
+        sb.append("  # 删除键长按「上滑清空」提示文字颜色\n")
+        sb.append("  \"deleteSwipeHintTextColor\": \"${theme.deleteSwipeHintTextColor.toHexString()}\",\n\n")
+
         sb.append("  # 清空/重输键背景颜色\n")
         sb.append("  \"clearKeyBackgroundColor\": \"${theme.clearKeyBackgroundColor.toHexString()}\",\n\n")
 
@@ -221,6 +227,15 @@ object CustomThemeSerializer : JsonTransformingSerializer<Theme.Custom>(Theme.Cu
         sb.append("  # 123键按下高亮色\n")
         sb.append("  \"numberKeyPressColor\": \"${theme.numberKeyPressColor.toHexString()}\",\n\n")
 
+        sb.append("  # .句点键背景颜色\n")
+        sb.append("  \"periodKeyBackgroundColor\": \"${theme.periodKeyBackgroundColor.toHexString()}\",\n\n")
+
+        sb.append("  # .句点键文字与图标颜色\n")
+        sb.append("  \"periodKeyTextColor\": \"${theme.periodKeyTextColor.toHexString()}\",\n\n")
+
+        sb.append("  # .句点键按下高亮色\n")
+        sb.append("  \"periodKeyPressColor\": \"${theme.periodKeyPressColor.toHexString()}\",\n\n")
+
         sb.append("  # 空格键文字与图标颜色\n")
         sb.append("  \"spaceKeyTextColor\": \"${theme.spaceKeyTextColor.toHexString()}\",\n\n")
 
@@ -250,6 +265,15 @@ object CustomThemeSerializer : JsonTransformingSerializer<Theme.Custom>(Theme.Cu
 
         sb.append("  # 候选词列表文字颜色\n")
         sb.append("  \"candidateTextColor\": \"${theme.candidateTextColor.toHexString()}\",\n\n")
+
+        sb.append("  # 候选词第一项（选中项）背景颜色\n")
+        sb.append("  \"candidateActiveBackgroundColor\": \"${theme.candidateActiveBackgroundColor.toHexString()}\",\n\n")
+
+        sb.append("  # 悬浮编码（拼音胶囊）文字颜色\n")
+        sb.append("  \"composingTagTextColor\": \"${theme.composingTagTextColor.toHexString()}\",\n\n")
+
+        sb.append("  # 悬浮编码（拼音胶囊）背景颜色\n")
+        sb.append("  \"composingTagBackgroundColor\": \"${theme.composingTagBackgroundColor.toHexString()}\",\n\n")
 
         sb.append("  # 选定壁纸的高斯模糊度 (0-100)\n")
         sb.append("  \"backgroundBlurRadius\": ${theme.backgroundBlurRadius},\n\n")

@@ -730,7 +730,7 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
             isDeleteKey(softKey) -> mActiveTheme.deleteKeyTextColor
             isClearKey(softKey) -> mActiveTheme.clearKeyTextColor
             isShiftKey(softKey) -> mActiveTheme.shiftKeyTextColor
-            isReturnKey(softKey) -> mActiveTheme.keyTextColor
+            isReturnKey(softKey) -> mActiveTheme.returnKeyTextColor
             isLangKey(softKey) -> mActiveTheme.langKeyTextColor
             isDotKey(softKey) -> mActiveTheme.periodKeyTextColor
             isSymbolKey(softKey) -> mActiveTheme.symbolKeyTextColor

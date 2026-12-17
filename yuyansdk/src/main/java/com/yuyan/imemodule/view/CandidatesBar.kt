@@ -354,16 +354,6 @@ class CandidatesBar(context: Context?, attrs: AttributeSet?) : RelativeLayout(co
             mCandidatesMenuAdapter.setOnItemClickLitener { _: RecyclerView.Adapter<*>?, view: View?, position: Int ->
                 mCandidatesMenuAdapter.getMenuMode(position)?.let { onClickMenu(it, view) }
             }
-            mCandidatesMenuAdapter.setOnItemLongClickListener { _, v, position ->
-                val mode = mCandidatesMenuAdapter.getMenuMode(position)
-                if (mode == SkbMenuMode.Pinyin26Double) {
-                    InputModeSwitcher.showDoublePinyinSchemaDialog(context, v ?: mRVContainerMenu) {
-                        mCandidatesMenuAdapter.notifyChanged()
-                    }
-                    return@setOnItemLongClickListener true
-                }
-                return@setOnItemLongClickListener false
-            }
             mRVContainerMenu.setAdapter(mCandidatesMenuAdapter)
             val itemTouchHelper = ItemTouchHelper(object : ItemTouchHelper.SimpleCallback(
                 ItemTouchHelper.LEFT or ItemTouchHelper.RIGHT, 0
@@ -833,16 +823,6 @@ class CandidatesBar(context: Context?, attrs: AttributeSet?) : RelativeLayout(co
         super.onMeasure(widthMeasure, heightMeasure)
     }
 
-    private fun showViewVisibility(candidatesContainer: View) {
-        if(candidatesContainer === mCandidatesMenuContainer){
-            mCandidatesMenuContainer.visibility = VISIBLE
-            mCandidatesDataContainer.visibility = GONE
-        } else {
-            mCandidatesMenuContainer.visibility = GONE
-            mCandidatesDataContainer.visibility = VISIBLE
-        }
-    }
-
     // 刷新主题
     @SuppressLint("WrongThread")
     fun updateTheme(textColor: Int) {
@@ -869,13 +849,13 @@ class CandidatesBar(context: Context?, attrs: AttributeSet?) : RelativeLayout(co
             val tagBg = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = dp(6f)
-                setColor(activeTheme.keyBackgroundColor)
+                setColor(activeTheme.composingTagBackgroundColor)
             }
             mComposingTagContainer.background = tagBg
         }
 
         if (::mComposingView.isInitialized) {
-            mComposingView.setTextColor(activeTheme.keyTextColor)
+            mComposingView.setTextColor(activeTheme.composingTagTextColor)
             mComposingView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f)
             mComposingView.typeface = android.graphics.Typeface.DEFAULT
         }

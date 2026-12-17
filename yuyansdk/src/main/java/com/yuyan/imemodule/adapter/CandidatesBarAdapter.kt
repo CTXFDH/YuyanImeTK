@@ -86,7 +86,7 @@ class CandidatesBarAdapter(context: Context?) :
         val activePosition = if (mActiveCandNo > 0) mActiveCandNo - 1 else 0
 
         if (position == activePosition) {
-            view.background = getActiveBgDrawable(activeTheme.keyBackgroundColor, view.dp(6f))
+            view.background = getActiveBgDrawable(activeTheme.candidateActiveBackgroundColor, view.dp(6f))
             view.setPadding(view.dp(12f).toInt(), 0, view.dp(12f).toInt(), 0)
             lp?.let {
                 val verticalMargin = view.dp(5f).toInt()

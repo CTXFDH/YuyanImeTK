@@ -967,10 +967,10 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         val tagBg = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = dp(6f)
-            setColor(activeTheme.keyBackgroundColor)
+            setColor(activeTheme.composingTagBackgroundColor)
         }
         mComposingTagContainer.background = tagBg
-        mComposingView.setTextColor(activeTheme.keyTextColor)
+        mComposingView.setTextColor(activeTheme.composingTagTextColor)
         mComposingView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13f)
         mComposingView.typeface = android.graphics.Typeface.DEFAULT
     }

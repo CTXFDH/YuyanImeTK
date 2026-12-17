@@ -623,7 +623,7 @@ class CustomThemeActivity : AppCompatActivity() {
                 setConsoleBarContent("已圈选按键区域：[ 侧边符号选择区 ]", createOpacitySlider({ theme.sideSymbolKeyBackgroundColor ushr 24 }) { alpha -> updateColorTheme { it.copy(sideSymbolKeyBackgroundColor = it.sideSymbolKeyBackgroundColor.withAlpha(alpha)) } }, sideSymbolKeyBgColorRow, sideSymbolKeyTextColorRow)
             }
             key.code == android.view.KeyEvent.KEYCODE_DEL || label == "⌫" || label == "删除" -> {
-                setConsoleBarContent("已圈选按键区域：[ 删除键 ]", createOpacitySlider({ theme.deleteKeyBackgroundColor ushr 24 }) { alpha -> updateColorTheme { it.copy(deleteKeyBackgroundColor = it.deleteKeyBackgroundColor.withAlpha(alpha)) } }, deleteKeyBgColorRow, deleteKeyTextColorRow, deleteKeyPressColorRow)
+                setConsoleBarContent("已圈选按键区域：[ 删除键 ]", createOpacitySlider({ theme.deleteKeyBackgroundColor ushr 24 }) { alpha -> updateColorTheme { it.copy(deleteKeyBackgroundColor = it.deleteKeyBackgroundColor.withAlpha(alpha)) } }, deleteKeyBgColorRow, deleteKeyTextColorRow, deleteKeyPressColorRow, deleteSwipeHintBgColorRow, deleteSwipeHintTextColorRow)
             }
             key.code == android.view.KeyEvent.KEYCODE_CLEAR || label == "重输" -> {
                 setConsoleBarContent("已圈选按键区域：[ 重输键 ]", createOpacitySlider({ theme.clearKeyBackgroundColor ushr 24 }) { alpha -> updateColorTheme { it.copy(clearKeyBackgroundColor = it.clearKeyBackgroundColor.withAlpha(alpha)) } }, clearKeyBgColorRow, clearKeyTextColorRow, clearKeyPressColorRow)
@@ -673,6 +673,8 @@ class CustomThemeActivity : AppCompatActivity() {
     private val deleteKeyBgColorRow by lazy { createColorPickerItem("【删除键】按键背景色", { theme.deleteKeyBackgroundColor }) { color -> updateColorTheme { it.copy(deleteKeyBackgroundColor = color) } } }
     private val deleteKeyTextColorRow by lazy { createColorPickerItem("【删除键】按键图标色", { theme.deleteKeyTextColor }) { color -> updateColorTheme { it.copy(deleteKeyTextColor = color) } } }
     private val deleteKeyPressColorRow by lazy { createColorPickerItem("【删除键】按键按下高亮色", { theme.deleteKeyPressColor }) { color -> updateColorTheme { it.copy(deleteKeyPressColor = color) } } }
+    private val deleteSwipeHintBgColorRow by lazy { createColorPickerItem("【删除键】上滑清空提示背景色", { theme.deleteSwipeHintBackgroundColor }) { color -> updateColorTheme { it.copy(deleteSwipeHintBackgroundColor = color) } } }
+    private val deleteSwipeHintTextColorRow by lazy { createColorPickerItem("【删除键】上滑清空提示文字色", { theme.deleteSwipeHintTextColor }) { color -> updateColorTheme { it.copy(deleteSwipeHintTextColor = color) } } }
 
     // 3.5. 重输键
     private val clearKeyBgColorRow by lazy { createColorPickerItem("【重输键】按键背景色", { theme.clearKeyBackgroundColor }) { color -> updateColorTheme { it.copy(clearKeyBackgroundColor = color) } } }
@@ -749,6 +751,22 @@ class CustomThemeActivity : AppCompatActivity() {
         createColorPickerItem("候选字颜色", { theme.candidateTextColor }) { color ->
             updateColorTheme { it.copy(candidateTextColor = color) }
             previewUi.setTheme(theme, getInitialBackgroundDrawable())
+        }
+    }
+    // 悬浮编码（拼音胶囊）与候选选中项
+    private val composingTagTextColorRow by lazy {
+        createColorPickerItem("悬浮编码文字颜色", { theme.composingTagTextColor }) { color ->
+            updateColorTheme { it.copy(composingTagTextColor = color) }
+        }
+    }
+    private val composingTagBgColorRow by lazy {
+        createColorPickerItem("悬浮编码背景色", { theme.composingTagBackgroundColor }) { color ->
+            updateColorTheme { it.copy(composingTagBackgroundColor = color) }
+        }
+    }
+    private val candidateActiveBgColorRow by lazy {
+        createColorPickerItem("候选词选中背景色", { theme.candidateActiveBackgroundColor }) { color ->
+            updateColorTheme { it.copy(candidateActiveBackgroundColor = color) }
         }
     }
     private val arrowBgColorRow by lazy { createColorPickerItem("【右侧箭头】背景色", { theme.arrowButtonBackgroundColor }) { color -> updateColorTheme { it.copy(arrowButtonBackgroundColor = color) } } }
@@ -1037,6 +1055,9 @@ class CustomThemeActivity : AppCompatActivity() {
 
             candidateTextColorRow.isVisible = true
             safeAddView(card1, candidateTextColorRow)
+            safeAddView(card1, composingTagTextColorRow)
+            safeAddView(card1, composingTagBgColorRow)
+            safeAddView(card1, candidateActiveBgColorRow)
             safeAddView(card1, keyboardColorRow)
             safeAddView(card1, wallpaperButtonsRow, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
                 setMargins(0, dp(8), 0, dp(4))
@@ -1234,26 +1255,6 @@ class CustomThemeActivity : AppCompatActivity() {
     ) {
         if (theme.backgroundImage != null || theme.keyboardResources != 0)
             block(backgroundStates, theme.backgroundImage)
-    }
-
-    private fun setKeyVariant(background: Theme.Custom.CustomBackground?, darkKeys: Boolean) {
-        val basePreset = if (darkKeys) ThemePreset.TransparentDark else ThemePreset.TransparentLight
-        customTheme = if (background != null) {
-            basePreset.deriveCustomBackground(
-                theme.name,
-                background.srcFilePath,
-                brightnessSeekBar.progress,
-                background.cropRect
-            )
-        } else {
-            theme.copy(
-                isDark = darkKeys,
-                keyBackgroundColor = basePreset.keyBackgroundColor,
-                keyTextColor = basePreset.keyTextColor,
-                functionKeyBackgroundColor = basePreset.functionKeyBackgroundColor
-            )
-        }
-        updateColorTheme { theme }
     }
 
     private fun getInitialBackgroundDrawable(): android.graphics.drawable.Drawable {

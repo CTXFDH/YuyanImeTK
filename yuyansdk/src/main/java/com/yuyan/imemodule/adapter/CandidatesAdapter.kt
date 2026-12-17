@@ -36,7 +36,8 @@ class CandidatesAdapter(context: Context?) :
             cachedKeyBgColor = 0
             notifyItemRangeChanged(0, itemCount, PAYLOAD_THEME_CHANGED)
         }
-    private val textColor: Int get() = activeTheme.keyTextColor
+    // 展开候选词用主题的「候选词颜色」，与顶栏候选保持一致；选中项背景走「候选词选中背景色」
+    private val textColor: Int get() = activeTheme.candidateTextColor
     private var mOnItemClickListener: OnRecyclerItemClickListener? = null
     fun setOnItemClickLitener(mOnItemClickLitener: OnRecyclerItemClickListener?) {
         mOnItemClickListener = mOnItemClickLitener
@@ -122,7 +123,7 @@ class CandidatesAdapter(context: Context?) :
         view.setTextColor(textColor)
 
         if (position == 0) {
-            view.background = getActiveBgDrawable(activeTheme.keyBackgroundColor)
+            view.background = getActiveBgDrawable(activeTheme.candidateActiveBackgroundColor)
         } else {
             view.background = null
         }
@@ -133,7 +134,7 @@ class CandidatesAdapter(context: Context?) :
             val view = holder.textView
             view.setTextColor(textColor)
             if (position == 0) {
-                view.background = getActiveBgDrawable(activeTheme.keyBackgroundColor)
+                view.background = getActiveBgDrawable(activeTheme.candidateActiveBackgroundColor)
             }
         } else {
             super.onBindViewHolder(holder, position, payloads)

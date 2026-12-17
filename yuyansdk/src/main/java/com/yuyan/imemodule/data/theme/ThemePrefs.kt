@@ -10,22 +10,6 @@ import com.yuyan.imemodule.view.preference.ManagedPreference
 class ThemePrefs(sharedPreferences: SharedPreferences) :
     ManagedPreferenceCategory(R.string.theme, sharedPreferences) {
 
-    private fun themePreference(
-        @StringRes
-        title: Int,
-        key: String,
-        defaultValue: Theme,
-        @StringRes
-        summary: Int? = null,
-        enableUiOn: (() -> Boolean)? = null,
-    ): ManagedThemePreference {
-        val pref = ManagedThemePreference(sharedPreferences, key, defaultValue)
-        val ui = ManagedThemePreferenceUi(title, key, defaultValue, summary, enableUiOn)
-        pref.register()
-        ui.registerUi()
-        return pref
-    }
-
     // 主题设置title
     val themeSetting = category(R.string.theme_select)
     /**

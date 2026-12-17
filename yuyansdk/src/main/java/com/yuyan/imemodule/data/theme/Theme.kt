@@ -84,6 +84,8 @@ sealed class Theme : Parcelable {
     open val deleteKeyBackgroundColor: Int get() = functionKeyBackgroundColor   // 删除键背景色
     open val deleteKeyTextColor: Int get() = keyTextColor                       // 删除键图标色
     open val deleteKeyPressColor: Int get() = keyPressHighlightColor            // 删除键按下高亮色
+    open val deleteSwipeHintBackgroundColor: Int get() = popupBackgroundColor   // 删除键长按「上滑清空」提示背景色
+    open val deleteSwipeHintTextColor: Int get() = keyTextColor                 // 删除键长按「上滑清空」提示文字色
 
     open val clearKeyBackgroundColor: Int get() = functionKeyBackgroundColor    // 重输键背景色
     open val clearKeyTextColor: Int get() = keyTextColor                        // 重输键图标与文字色
@@ -123,6 +125,9 @@ sealed class Theme : Parcelable {
     open val toolbarTextColor: Int get() = keyTextColor                         // 工具栏文字色
     open val toolbarActiveIconColor: Int get() = accentKeyBackgroundColor       // 工具栏图标高亮色
     open val candidateTextColor: Int get() = toolbarTextColor                   // 候选字文字颜色
+    open val composingTagTextColor: Int get() = keyTextColor                    // 悬浮编码（拼音胶囊）文字色
+    open val composingTagBackgroundColor: Int get() = keyBackgroundColor        // 悬浮编码（拼音胶囊）背景色
+    open val candidateActiveBackgroundColor: Int get() = keyBackgroundColor      // 候选词第一项（选中）背景色
     open val arrowButtonBackgroundColor: Int get() = functionKeyBackgroundColor   // 右侧箭头按键背景色
     open val arrowButtonTextColor: Int get() = keyTextColor                     // 右侧箭头图标色
 
@@ -174,6 +179,8 @@ sealed class Theme : Parcelable {
         override val deleteKeyBackgroundColor: Int = functionKeyBackgroundColor,
         override val deleteKeyTextColor: Int = keyTextColor,
         override val deleteKeyPressColor: Int = keyPressHighlightColor,
+        override val deleteSwipeHintBackgroundColor: Int = popupBackgroundColor,
+        override val deleteSwipeHintTextColor: Int = keyTextColor,
         override val clearKeyBackgroundColor: Int = functionKeyBackgroundColor,
         override val clearKeyTextColor: Int = keyTextColor,
         override val clearKeyPressColor: Int = keyPressHighlightColor,
@@ -203,6 +210,9 @@ sealed class Theme : Parcelable {
         override val toolbarTextColor: Int = keyTextColor,
         override val toolbarActiveIconColor: Int = accentKeyBackgroundColor,
         override val candidateTextColor: Int = toolbarTextColor,
+        override val composingTagTextColor: Int = keyTextColor,
+        override val composingTagBackgroundColor: Int = keyBackgroundColor,
+        override val candidateActiveBackgroundColor: Int = keyBackgroundColor,
         override val arrowButtonBackgroundColor: Int = functionKeyBackgroundColor,
         override val arrowButtonTextColor: Int = keyTextColor,
         override val spaceKeyTextColor: Int = keyTextColor,

@@ -28,12 +28,12 @@ import kotlin.math.roundToInt
 
 class PopupKeyboardMenuUi(bounds: Rect, onDismissSelf: PopupContainerUi.() -> Unit = {}, private val radius: Float, private val keyWidth: Int, private var isSelect: Boolean, private var popupMenuPair: Pair<PopupMenuMode, String>) : PopupContainerUi(Launcher.instance.context, bounds, onDismissSelf) {
 
-    class PopupKeyUi(override val ctx: Context, val text: String) : Ui {
+    class PopupKeyUi(override val ctx: Context, val text: String, private val textColor: Int = ThemeManager.activeTheme.keyTextColor) : Ui {
         val textView = view(::AutoScaleTextView) {
             text = this@PopupKeyUi.text
             scaleMode = AutoScaleTextView.Mode.Proportional
             setTextSize(TypedValue.COMPLEX_UNIT_PX, EnvironmentSingleton.instance.keyTextSize * 1.2f)
-            setTextColor(ThemeManager.activeTheme.keyTextColor)
+            setTextColor(textColor)
         }
 
         override val root = frameLayout {
@@ -43,9 +43,14 @@ class PopupKeyboardMenuUi(bounds: Rect, onDismissSelf: PopupContainerUi.() -> Un
         }
     }
 
+    /** 删除键长按弹出的「上滑清空」提示，配色单独由主题控制 */
+    private val isClearHint = popupMenuPair.first == PopupMenuMode.Clear
+
+    private val hintTextColor = if (isClearHint) ThemeManager.activeTheme.deleteSwipeHintTextColor else ThemeManager.activeTheme.keyTextColor
+
     private val inactiveBackground = GradientDrawable().apply {
         cornerRadius = radius
-        setColor(ThemeManager.activeTheme.popupBackgroundColor)
+        setColor(if (isClearHint) ThemeManager.activeTheme.deleteSwipeHintBackgroundColor else ThemeManager.activeTheme.popupBackgroundColor)
     }
 
     private val focusBackground = GradientDrawable().apply {
@@ -55,7 +60,7 @@ class PopupKeyboardMenuUi(bounds: Rect, onDismissSelf: PopupContainerUi.() -> Un
 
     private val focusBackgroundClear = GradientDrawable().apply {
         cornerRadius = radius
-        setColor(ctx.getColor(R.color.red_400))
+        setColor(ThemeManager.activeTheme.deleteSwipeHintBackgroundColor)
     }
 
     private val rowCount: Int
@@ -91,7 +96,7 @@ class PopupKeyboardMenuUi(bounds: Rect, onDismissSelf: PopupContainerUi.() -> Un
     private var focusedIndex = keyOrders[focusRow][focusColumn]
 
     private var keyUis = keys.map {
-        PopupKeyUi(ctx, it)
+        PopupKeyUi(ctx, it, hintTextColor)
     }
 
     init {
@@ -120,14 +125,14 @@ class PopupKeyboardMenuUi(bounds: Rect, onDismissSelf: PopupContainerUi.() -> Un
     private fun markFocus(index: Int) {
         keyUis.getOrNull(index)?.apply {
             root.background =  if(popupMenuPair.first == PopupMenuMode.Clear)focusBackgroundClear else focusBackground
-            textView.setTextColor(ThemeManager.activeTheme.keyTextColor)
+            textView.setTextColor(hintTextColor)
         }
     }
 
     private fun markInactive() {
         keyUis.getOrNull(0)?.apply {
             root.background = null
-            textView.setTextColor(ThemeManager.activeTheme.keyTextColor)
+            textView.setTextColor(hintTextColor)
         }
     }
 

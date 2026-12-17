@@ -199,38 +199,6 @@ object BdsSkinApplier {
         }?.id
     }
 
-    /** 从任意布局里找某个字母对应的 FORE 图样式，严格区分大小写（如 'o'/'X'/'v'） */
-    private fun findLetterForeStyle(
-        variant: BdsVariant,
-        ch: Char,
-        preferred: List<BdsKeySpec>,
-    ): Int? {
-        val candidates = (preferred.asSequence() + variant.layouts.values.asSequence()
-            .flatMap { it.keys.asSequence() }).toList()
-
-        // 1. 优先精确定位大小写完全一致的 Spec（如 'X' 匹配大写 'X'，'o' 匹配小写 'o'）
-        val exactSpec = candidates.firstOrNull { spec ->
-            val center = spec.center?.trim()?.ifEmpty { spec.show?.trim() }.orEmpty()
-            center.length == 1 && center[0] == ch
-        }
-        val exactFore = exactSpec?.foreStyles?.firstOrNull { id ->
-            val ref = variant.style(id)?.nmImg ?: return@firstOrNull false
-            !ref.name.equals("blank", ignoreCase = true) && variant.imagePath(ref.name) != null
-        }
-        if (exactFore != null) return exactFore
-
-        // 2. 兜底策略：若皮肤中没有对应大小写的单独烘焙图，再忽略大小写匹配
-        val targetLower = ch.lowercaseChar()
-        val ignoreCaseSpec = candidates.firstOrNull { spec ->
-            val center = spec.center?.trim()?.ifEmpty { spec.show?.trim() }.orEmpty()
-            center.length == 1 && center[0].lowercaseChar() == targetLower
-        }
-        return ignoreCaseSpec?.foreStyles?.firstOrNull { id ->
-            val ref = variant.style(id)?.nmImg ?: return@firstOrNull false
-            !ref.name.equals("blank", ignoreCase = true) && variant.imagePath(ref.name) != null
-        }
-    }
-
     private fun findSpec(key: SoftKey, specs: List<BdsKeySpec>, isT9: Boolean): BdsKeySpec? {
         if (isT9) {
             val digit = t9DigitByCode[key.code]

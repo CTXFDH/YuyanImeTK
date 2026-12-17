@@ -115,14 +115,6 @@ class SettingsContainer(context: Context, inputView: InputView) : BaseContainer(
         adapter?.setOnItemClickLitener { _: RecyclerView.Adapter<*>?, _: View?, position: Int ->
             inputView.onSettingsMenuClick(funItems[position].skbMenuMode)
         }
-        adapter?.setOnItemLongClickListener { _, v, position ->
-            val item = funItems[position]
-            if (item.skbMenuMode == SkbMenuMode.Pinyin26Double) {
-                InputModeSwitcher.showDoublePinyinSchemaDialog(context, v ?: mRVMenuLayout)
-                return@setOnItemLongClickListener true
-            }
-            return@setOnItemLongClickListener false
-        }
         mRVMenuLayout!!.setAdapter(adapter)
         startMuteCountdown()
     }
