@@ -312,6 +312,8 @@ open class BaseKeyboardView(mContext: Context?) : View(mContext) {
     private var lastEventActionIndex:Int = 0
     // 加速删除：长按删除键后向下滑动超过阈值即锁存加速，手指上抬回一段距离后退出
     private var fastDeleteLatched = false
+    // 长按连发时上一次点亮键缝光效的时刻（用来把连发压成一闪一闪）
+    private var lastRepeatGlowAt = 0L
 
     private fun updateFastDeleteLatch(downEvent: MotionEvent, currentEvent: MotionEvent) {
         if (mCurrentKey?.code != KeyEvent.KEYCODE_DEL) return
@@ -474,6 +476,7 @@ open class BaseKeyboardView(mContext: Context?) : View(mContext) {
                 if (currentDistanceX < -10f && currentDistanceX.absoluteValue >= currentDistanceY.absoluteValue) { // 长按向左滑动：按顺序恢复被删除的文字 (Undo Delete)
                     mService?.responseLongKeyEvent(Pair(PopupMenuMode.Revertl, ""))
                 } else {
+                    flashRepeatGlow()
                     DevicesUtils.tryPlayKeyDown(KeyEvent.KEYCODE_DEL)
                     DevicesUtils.tryVibrate(this)
                     mService?.responseKeyEvent(SoftKey(KeyEvent.KEYCODE_DEL))
@@ -495,6 +498,24 @@ open class BaseKeyboardView(mContext: Context?) : View(mContext) {
             }
         }
         return true
+    }
+
+    /**
+     * 长按连发（连续删除）时让键缝光效跟着一闪一闪：
+     * 在删除键中心连续点亮“短命”的光斑，间隔略大于连发间隔，于是像连续点击那样一明一暗。
+     */
+    private fun flashRepeatGlow() {
+        val key = mCurrentKey ?: return
+        if (key.mRight <= key.mLeft || key.mBottom <= key.mTop) return
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now - lastRepeatGlowAt < REPEAT_GLOW_INTERVAL) return
+        lastRepeatGlowAt = now
+        mService?.flashGlowFrom(
+            this,
+            (key.mLeft + key.mRight) / 2f,
+            (key.mTop + key.mBottom) / 2f,
+            REPEAT_GLOW_DURATION
+        )
     }
 
     private fun removeMessages() {
@@ -591,5 +612,7 @@ open class BaseKeyboardView(mContext: Context?) : View(mContext) {
         private const val FAST_DELETE_ENTER_DP = 16f // 向下滑动超过该距离进入加速删除
         private const val FAST_DELETE_EXIT_DP = 8f // 手指回抬到该距离内退出加速删除
         private const val REPEAT_START_DELAY = 400L
+        private const val REPEAT_GLOW_INTERVAL = 80L // 连发时点亮光斑的最小间隔，保证看得出闪烁
+        private const val REPEAT_GLOW_DURATION = 130L // 连发光斑比正常按键更短命
     }
 }

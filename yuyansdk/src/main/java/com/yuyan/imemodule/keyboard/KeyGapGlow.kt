@@ -30,7 +30,13 @@ internal class KeyGapGlow @JvmOverloads constructor(
     defStyleAttr: Int = 0,
 ) : View(context, attrs, defStyleAttr) {
 
-    private class Spot(val cx: Float, val cy: Float, val startTime: Long)
+    private class Spot(
+        val cx: Float,
+        val cy: Float,
+        val startTime: Long,
+        /** 0 表示用偏好里的持续时间；长按连发时传一个很短的值，形成一闪一闪的效果 */
+        val durationMs: Long = 0L
+    )
 
     private val prefs = AppPrefs.getInstance().internal
     private val spots = ArrayList<Spot>(MAX_SPOTS)
@@ -56,7 +62,7 @@ internal class KeyGapGlow @JvmOverloads constructor(
      * 手指按下：在该位置点亮一个光斑。
      * 入参是本 View 的祖先 [ancestor] 内的坐标（InputView 里的触摸坐标），这里换算成自己的坐标。
      */
-    fun onPressFrom(ancestor: View, x: Float, y: Float) {
+    fun onPressFrom(ancestor: View, x: Float, y: Float, durationMs: Long = 0L) {
         if (!isGlowOn()) return
         if (!ensureShader()) return
         val self = IntArray(2)
@@ -64,7 +70,14 @@ internal class KeyGapGlow @JvmOverloads constructor(
         getLocationInWindow(self)
         ancestor.getLocationInWindow(anc)
         if (spots.size >= MAX_SPOTS) spots.removeAt(0)
-        spots.add(Spot(x + anc[0] - self[0], y + anc[1] - self[1], SystemClock.uptimeMillis()))
+        spots.add(
+            Spot(
+                x + anc[0] - self[0],
+                y + anc[1] - self[1],
+                SystemClock.uptimeMillis(),
+                durationMs
+            )
+        )
         // 先立刻画第一帧，避免等到下一次按键才出现
         postInvalidateRegion(spots.last().cx, spots.last().cy, shaderRadius)
     }
@@ -80,19 +93,20 @@ internal class KeyGapGlow @JvmOverloads constructor(
             return
         }
         val radius = shaderRadius
-        val duration = prefs.touchGlowDuration.getValue().coerceAtLeast(MIN_DURATION_MS)
+        val defaultDuration = prefs.touchGlowDuration.getValue().toLong().coerceAtLeast(MIN_DURATION_MS.toLong())
         val now = SystemClock.uptimeMillis()
 
         dirtyRect.setEmpty()
         val iterator = spots.iterator()
         while (iterator.hasNext()) {
             val spot = iterator.next()
+            val duration = if (spot.durationMs > 0L) spot.durationMs else defaultDuration
             val elapsed = now - spot.startTime
             if (elapsed >= duration) {
                 iterator.remove()
                 continue
             }
-            val remain = 1f - elapsed.toFloat() / duration
+            val remain = 1f - elapsed.toFloat() / duration.toFloat()
             paint.shader = shader
             // 二次方衰减：按下瞬间最亮，然后快速收干净
             paint.alpha = (remain * remain * 255f).toInt().coerceIn(0, 255)

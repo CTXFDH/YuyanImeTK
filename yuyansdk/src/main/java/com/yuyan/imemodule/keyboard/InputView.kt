@@ -221,6 +221,16 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         return super.dispatchTouchEvent(ev)
     }
 
+    /**
+     * 长按连发（如连续删除）时点亮光斑：坐标是 [view] 自己的坐标系。
+     * 传 [durationMs] 可以让这一次光斑比正常按键更短命，连发时就是一明一暗的闪。
+     */
+    fun flashGlowFrom(view: View, x: Float, y: Float, durationMs: Long = 0L) {
+        if (::mKeyGapGlow.isInitialized && mKeyGapGlow.isGlowOn()) {
+            mKeyGapGlow.onPressFrom(view, x, y, durationMs)
+        }
+    }
+
     private fun registerBlurListeners() {
         if (blurListenersRegistered) return
         appPrefs.keyboardBlur.keyAlpha.registerOnChangeListener(keyAlphaListener)
