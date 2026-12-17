@@ -43,6 +43,8 @@ class ThemeThumbnailUi(override val ctx: Context) : Ui {
 
     var onExportClick: (() -> Unit)? = null
 
+    var onDeleteClick: (() -> Unit)? = null
+
     private val bkg = imageView {
         scaleType = ImageView.ScaleType.CENTER_CROP
     }
@@ -107,47 +109,48 @@ class ThemeThumbnailUi(override val ctx: Context) : Ui {
         })
     }
 
-    fun setTheme(theme: Theme) {
-        // 所有主题都允许编辑/导出，内置主题编辑时会在编辑器里转成可保存的副本
+    fun setTheme(theme: Theme, showMenu: Boolean = !ThemeManager.isBuiltinTheme(theme.name)) {
+        // 所有主题都允许编辑；导/删等长按菜单只给用户主题，内置主题不弹
         val editable = true
         root.apply {
             foreground = rippleDrawable(theme.keyboardColor)
             setOnLongClickListener { anchorView ->
-                if (editable) {
-                    // 解耦键盘选中的主题，按钮背景色严格根据设置页面是深色模式还是浅色模式而决定
-                    val isDarkUi = DialogStyleUtils.isDarkUiMode(ctx)
-                    val bgColor = if (isDarkUi) Color.parseColor("#232427") else Color.parseColor("#FFFFFF")
-                    val textColor = if (isDarkUi) Color.WHITE else Color.parseColor("#1F2937")
+                if (!showMenu) return@setOnLongClickListener false
+                // 解耦键盘选中的主题，按钮背景色严格根据设置页面是深色模式还是浅色模式而决定
+                val isDarkUi = DialogStyleUtils.isDarkUiMode(ctx)
+                val bgColor = if (isDarkUi) Color.parseColor("#232427") else Color.parseColor("#FFFFFF")
+                val textColor = if (isDarkUi) Color.WHITE else Color.parseColor("#1F2937")
+                val deleteColor = Color.parseColor("#EF4444")
+                val actions = arrayOf("导出主题 (.yus)", "删除主题")
 
-                    val popup = androidx.appcompat.widget.ListPopupWindow(ctx).apply {
-                        this.anchorView = anchorView
-                        isModal = true
-                        width = ctx.dp(160)
-                        setBackgroundDrawable(GradientDrawable().apply {
-                            shape = GradientDrawable.RECTANGLE
-                            cornerRadius = ctx.dp(12f)
-                            setColor(bgColor)
-                            setStroke(ctx.dp(1), if (isDarkUi) 0x30FFFFFF.toInt() else Color.parseColor("#E5E7EB"))
-                        })
-                        setAdapter(object : android.widget.ArrayAdapter<String>(ctx, android.R.layout.simple_list_item_1, arrayOf("导出主题 (.yus)")) {
-                            override fun getView(position: Int, convertView: View?, parent: android.view.ViewGroup): View {
-                                val view = super.getView(position, convertView, parent)
-                                (view as? android.widget.TextView)?.apply {
-                                    setTextColor(textColor)
-                                    textSize = 13.5f
-                                    gravity = Gravity.CENTER
-                                }
-                                return view
+                val popup = androidx.appcompat.widget.ListPopupWindow(ctx).apply {
+                    this.anchorView = anchorView
+                    isModal = true
+                    width = ctx.dp(160)
+                    setBackgroundDrawable(GradientDrawable().apply {
+                        shape = GradientDrawable.RECTANGLE
+                        cornerRadius = ctx.dp(12f)
+                        setColor(bgColor)
+                        setStroke(ctx.dp(1), if (isDarkUi) 0x30FFFFFF.toInt() else Color.parseColor("#E5E7EB"))
+                    })
+                    setAdapter(object : android.widget.ArrayAdapter<String>(ctx, android.R.layout.simple_list_item_1, actions) {
+                        override fun getView(position: Int, convertView: View?, parent: android.view.ViewGroup): View {
+                            val view = super.getView(position, convertView, parent)
+                            (view as? android.widget.TextView)?.apply {
+                                setTextColor(if (position == 1) deleteColor else textColor)
+                                textSize = 13.5f
+                                gravity = Gravity.CENTER
                             }
-                        })
-                        setOnItemClickListener { _, _, _, _ ->
-                            onExportClick?.invoke()
-                            dismiss()
+                            return view
                         }
+                    })
+                    setOnItemClickListener { _, _, position, _ ->
+                        if (position == 1) onDeleteClick?.invoke() else onExportClick?.invoke()
+                        dismiss()
                     }
-                    popup.show()
-                    true
-                } else false
+                }
+                popup.show()
+                true
             }
         }
         val thumbDrawable = if (theme.backgroundImage != null) {

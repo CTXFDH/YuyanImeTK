@@ -25,6 +25,7 @@ import com.yuyan.imemodule.data.theme.Theme
 import com.yuyan.imemodule.data.theme.ThemeArchiveUtils
 import com.yuyan.imemodule.data.theme.ThemeFilesManager
 import com.yuyan.imemodule.data.theme.ThemeManager
+import com.yuyan.imemodule.data.theme.displayName
 import kotlinx.coroutines.launch
 import splitties.dimensions.dp
 
@@ -143,6 +144,7 @@ class ThemeListFragment : Fragment() {
             override fun onSelectTheme(theme: Theme) = selectTheme(theme)
             override fun onEditTheme(theme: Theme) = editTheme(theme)
             override fun onExportTheme(theme: Theme) = exportTheme(theme)
+            override fun onDeleteTheme(theme: Theme) = deleteTheme(theme)
         }
         ThemeManager.refreshThemes()
         themeListAdapter.setThemes(ThemeManager.getAllThemes())
@@ -311,6 +313,33 @@ class ThemeListFragment : Fragment() {
         themeToExport = theme.toCustom()
         val baseName = theme.name.removeSuffix(".yus").removeSuffix(".json")
         exportYusLauncher.launch("$baseName.yus")
+    }
+
+    private fun deleteTheme(theme: Theme) {
+        val ctx = requireContext()
+        val name = theme.displayName
+        val inUse = ThemeManager.activeTheme.name == theme.name
+        val message = if (inUse) {
+            "主题「$name」正在使用中，删除后会切换回默认主题，且无法恢复。"
+        } else {
+            "删除后无法恢复，确定要删除主题「$name」吗？"
+        }
+        val dialog = AlertDialog.Builder(ctx)
+            .setTitle(getString(R.string.delete_theme))
+            .setMessage(message)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(getString(R.string.delete_theme)) { _, _ ->
+                lifecycleScope.launch {
+                    ThemeManager.deleteTheme(theme.name)
+                    ThemeManager.refreshThemes()
+                    themeListAdapter.setThemes(ThemeManager.getAllThemes())
+                    updateSelectedThemes()
+                    android.widget.Toast.makeText(ctx, "已删除主题：$name", android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }
+            .create()
+        com.yuyan.imemodule.utils.DialogStyleUtils.styleDialog(dialog, ctx)
+        dialog.show()
     }
 
 }

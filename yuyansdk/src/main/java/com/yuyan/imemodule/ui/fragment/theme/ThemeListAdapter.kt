@@ -154,6 +154,7 @@ abstract class ThemeListAdapter : RecyclerView.Adapter<ThemeListAdapter.ViewHold
                 }
                 // 所有主题都允许编辑/导出；内置主题编辑时会先转成可保存的自定义副本
                 onExportClick = { onExportTheme(theme) }
+                onDeleteClick = { onDeleteTheme(theme) }
                 editButton.setOnClickListener { onEditTheme(theme) }
             }
             null -> Unit
@@ -176,6 +177,8 @@ abstract class ThemeListAdapter : RecyclerView.Adapter<ThemeListAdapter.ViewHold
     abstract fun onEditTheme(theme: Theme)
 
     abstract fun onExportTheme(theme: Theme)
+
+    abstract fun onDeleteTheme(theme: Theme)
 
     companion object {
         const val THEME = 0
