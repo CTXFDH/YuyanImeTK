@@ -600,7 +600,9 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
                     when {
                         id >= base && id < base + 10 -> mActiveTheme.numberRowColors[(id - base).toString()]
                         softKey.isNumberLineKey -> mActiveTheme.numberRowColors[softKey.label.trim()]
-                        else -> mActiveTheme.numberRowColors[softKey.labelSmall.trim()]
+                        // 非数字行的按键（如乱序17键盘字母键上的角标小数字 1~0）不参与数字行配色，
+                        // 否则主题的 numberRowColors 会盖掉这些键自己的 keyCustomOverrides 颜色。
+                        else -> null
                     }
                 }
         )
