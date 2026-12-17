@@ -99,8 +99,8 @@ class ThemeFragment : Fragment() {
         TabLayoutMediator(tabLayout, viewPager) { tab, position ->
             tab.text = getString(
                 when (position) {
-                    0 -> R.string.theme
-                    else -> R.string.more
+                    0 -> R.string.theme_tab_settings
+                    else -> R.string.theme
                 }
             )
         }.attach()
@@ -135,7 +135,7 @@ class ThemeFragment : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        val initialTab = arguments?.getInt("initial_tab", 0) ?: 0
+        val initialTab = arguments?.getInt("initial_tab", 1) ?: 1
         if (initialTab in 0 until 2) {
             viewPager.post {
                 viewPager.setCurrentItem(initialTab, false)

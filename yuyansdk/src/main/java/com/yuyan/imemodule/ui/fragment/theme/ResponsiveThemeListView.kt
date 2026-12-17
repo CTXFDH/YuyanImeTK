@@ -10,8 +10,8 @@ import kotlin.math.max
 class ResponsiveThemeListView(context: Context) : RecyclerView(context) {
 
     // 每行排 3 个主题，比原来的 2 个更紧凑
-    var itemWidth = dp(102)
-    var itemHeight = dp(74)
+    var itemWidth = dp(ThemeListAdapter.ITEM_WIDTH_DP)
+    var itemHeight = dp(ThemeListAdapter.ITEM_HEIGHT_DP)
     var minMargin = dp(10)
 
     private lateinit var grid: GridLayoutManager

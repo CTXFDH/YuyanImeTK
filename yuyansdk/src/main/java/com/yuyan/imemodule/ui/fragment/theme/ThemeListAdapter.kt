@@ -6,6 +6,7 @@ import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.yuyan.imemodule.data.theme.Theme
 import com.yuyan.imemodule.data.theme.ThemeManager
+import splitties.dimensions.dp
 import splitties.views.dsl.core.Ui
 
 abstract class ThemeListAdapter : RecyclerView.Adapter<ThemeListAdapter.ViewHolder>() {
@@ -13,8 +14,7 @@ abstract class ThemeListAdapter : RecyclerView.Adapter<ThemeListAdapter.ViewHold
 
     /** 列表项：分组标题 / 具体主题 */
     private sealed class Item {
-        /** [addAction] 为 true 时标题右侧带「新增主题」入口 */
-        data class Section(val title: String, val addAction: Boolean = false) : Item()
+        data class Section(val title: String) : Item()
         data class Entry(val theme: Theme) : Item()
     }
 
@@ -33,16 +33,16 @@ abstract class ThemeListAdapter : RecyclerView.Adapter<ThemeListAdapter.ViewHold
 
     /** 用户主题区的第一格（「我的主题」标题之后） */
     private fun userSectionInsertIndex(): Int {
-        val sectionIndex = items.indexOfFirst { it is Item.Section && it.addAction }
+        val sectionIndex = items.indexOfFirst { it is Item.Section }
         return if (sectionIndex == -1) 0 else sectionIndex + 1
     }
 
     fun setThemes(themes: List<Theme>) {
         items.clear()
-        val userThemes = themes.filterNot { ThemeManager.isBuiltinTheme(it.name) }
-        val builtinThemes = themes.filter { ThemeManager.isBuiltinTheme(it.name) }
+        val userThemes = themes.filterNot { ThemeManager.isBuiltinTheme(it.name) }.sortedBy { if (isDarkTheme(it)) 1 else 0 }
+        val builtinThemes = themes.filter { ThemeManager.isBuiltinTheme(it.name) }.sortedBy { if (isDarkTheme(it)) 1 else 0 }
 
-        items.add(Item.Section("我的主题 · ${userThemes.size}", addAction = true))
+        items.add(Item.Section("我的主题 · ${userThemes.size}"))
         userThemes.forEach { items.add(Item.Entry(it)) }
         if (builtinThemes.isNotEmpty()) {
             items.add(Item.Section("内置主题 · ${builtinThemes.size}"))
@@ -53,6 +53,12 @@ abstract class ThemeListAdapter : RecyclerView.Adapter<ThemeListAdapter.ViewHold
         lightIndex = -1
         darkIndex = -1
         notifyDataSetChanged()
+    }
+
+    /** 浅色主题排前面、深色主题排后面；isDark 缺失时按键盘底色亮度判断 */
+    private fun isDarkTheme(theme: Theme): Boolean {
+        if (theme.isDark) return true
+        return androidx.core.graphics.ColorUtils.calculateLuminance(theme.keyboardColor) < 0.4
     }
 
     fun setSelectedThemes(active: Theme, light: Theme? = null, dark: Theme? = null) {
@@ -112,10 +118,16 @@ abstract class ThemeListAdapter : RecyclerView.Adapter<ThemeListAdapter.ViewHold
             else -> throw IllegalArgumentException(INVALID_TYPE + viewType)
         }
         val holder = ViewHolder(ui)
-        if (viewType == SECTION) {
-            holder.itemView.layoutParams = GridLayoutManager.LayoutParams(
+        // 每个列表项都给固定尺寸，避免个别卡片（例如「蜜桃奶霜」）被撑高
+        holder.itemView.layoutParams = if (viewType == SECTION) {
+            GridLayoutManager.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        } else {
+            GridLayoutManager.LayoutParams(
+                parent.context.dp(ITEM_WIDTH_DP),
+                parent.context.dp(ITEM_HEIGHT_DP)
             )
         }
         return holder
@@ -123,14 +135,7 @@ abstract class ThemeListAdapter : RecyclerView.Adapter<ThemeListAdapter.ViewHold
 
     override fun onBindViewHolder(holder: ViewHolder, position: Int) {
         when (val item = itemAt(position)) {
-            is Item.Section -> (holder.ui as ThemeSectionHeaderUi).apply {
-                setTitle(item.title)
-                if (item.addAction) {
-                    setAction("＋ 新增主题") { onAddNewTheme() }
-                } else {
-                    setAction(null, null)
-                }
-            }
+            is Item.Section -> (holder.ui as ThemeSectionHeaderUi).setTitle(item.title)
             is Item.Entry -> (holder.ui as ThemeThumbnailUi).apply {
                 val theme = item.theme
                 setTheme(theme)
@@ -166,8 +171,6 @@ abstract class ThemeListAdapter : RecyclerView.Adapter<ThemeListAdapter.ViewHold
     /** 分组标题需要占满整行 */
     fun isFullSpanItem(position: Int) = itemAt(position) is Item.Section
 
-    abstract fun onAddNewTheme()
-
     abstract fun onSelectTheme(theme: Theme)
 
     abstract fun onEditTheme(theme: Theme)
@@ -179,5 +182,9 @@ abstract class ThemeListAdapter : RecyclerView.Adapter<ThemeListAdapter.ViewHold
         const val SECTION = 1
 
         const val INVALID_TYPE = "Invalid ItemView Type: "
+
+        /** 单张主题卡片的尺寸（宽度取 3 列时能放下的最大值），ResponsiveThemeListView 按同一份尺寸算列数 */
+        const val ITEM_WIDTH_DP = 120
+        const val ITEM_HEIGHT_DP = 74
     }
 }

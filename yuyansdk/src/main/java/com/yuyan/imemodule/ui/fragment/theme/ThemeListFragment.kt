@@ -1,11 +1,15 @@
 package com.yuyan.imemodule.ui.fragment.theme
 
 import android.content.Intent
+import android.content.res.ColorStateList
+import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.RelativeLayout
 import android.widget.TextView
@@ -15,12 +19,12 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
+import com.google.android.material.floatingactionbutton.FloatingActionButton
 import com.yuyan.imemodule.R
 import com.yuyan.imemodule.data.theme.Theme
 import com.yuyan.imemodule.data.theme.ThemeArchiveUtils
 import com.yuyan.imemodule.data.theme.ThemeFilesManager
 import com.yuyan.imemodule.data.theme.ThemeManager
-import com.yuyan.imemodule.view.widget.applyNavBarInsetsBottomPadding
 import kotlinx.coroutines.launch
 import splitties.dimensions.dp
 
@@ -136,7 +140,6 @@ class ThemeListFragment : Fragment() {
         savedInstanceState: Bundle?
     ): View {
         themeListAdapter = object : ThemeListAdapter() {
-            override fun onAddNewTheme() = addTheme()
             override fun onSelectTheme(theme: Theme) = selectTheme(theme)
             override fun onEditTheme(theme: Theme) = editTheme(theme)
             override fun onExportTheme(theme: Theme) = exportTheme(theme)
@@ -144,9 +147,43 @@ class ThemeListFragment : Fragment() {
         ThemeManager.refreshThemes()
         themeListAdapter.setThemes(ThemeManager.getAllThemes())
         updateSelectedThemes()
-        return ResponsiveThemeListView(requireContext()).apply {
+
+        val listView = ResponsiveThemeListView(requireContext()).apply {
             adapter = themeListAdapter
-            applyNavBarInsetsBottomPadding()
+            clipToPadding = false
+            // 底部留出导航栏 + 悬浮按钮的高度，最后一行不会被按钮挡住
+            androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(this) { view, insets ->
+                val nav = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.navigationBars()).bottom
+                view.setPadding(view.paddingLeft, view.paddingTop, view.paddingRight, nav + dp(28 + 88))
+                insets
+            }
+        }
+
+        // 与「用户词库」页保持一致的右下角悬浮按钮
+        val fab = FloatingActionButton(requireContext()).apply {
+            setImageResource(R.drawable.ic_menu_plus)
+            backgroundTintList = ColorStateList.valueOf(
+                if (com.yuyan.imemodule.utils.DialogStyleUtils.isDarkUiMode(requireContext()))
+                    Color.parseColor("#10B981") else Color.parseColor("#047857")
+            )
+            imageTintList = ColorStateList.valueOf(Color.WHITE)
+            contentDescription = "新增主题"
+            setOnClickListener { addTheme() }
+        }
+
+        return FrameLayout(requireContext()).apply {
+            addView(listView, ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            ))
+            addView(fab, FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                gravity = Gravity.BOTTOM or Gravity.END
+                bottomMargin = dp(24)
+                rightMargin = dp(24)
+            })
         }
     }
 

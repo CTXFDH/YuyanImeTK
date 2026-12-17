@@ -114,6 +114,7 @@
     <string name="github_repo">https://github.com/kuangru52/YuyanImeK</string>
     <string name="reset">重置</string>
     <string name="theme">主题</string>
+    <string name="theme_tab_settings">设置</string>
 
     <string name="sidebar_symbol_pinyin">拼音侧边栏</string>
     <string name="sidebar_symbol_number">数字侧边栏</string>

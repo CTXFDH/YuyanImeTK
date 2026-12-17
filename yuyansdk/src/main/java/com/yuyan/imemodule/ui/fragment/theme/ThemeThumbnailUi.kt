@@ -8,7 +8,6 @@ import android.graphics.drawable.ShapeDrawable
 import android.graphics.drawable.shapes.OvalShape
 import android.view.Gravity
 import android.view.View
-import android.view.ViewOutlineProvider
 import android.widget.ImageView
 import androidx.core.graphics.drawable.toDrawable
 import androidx.core.view.isVisible
@@ -77,7 +76,13 @@ class ThemeThumbnailUi(override val ctx: Context) : Ui {
     }
 
     override val root = constraintLayout {
-        outlineProvider = ViewOutlineProvider.BOUNDS
+        // 圆角卡片：背景带圆角并裁剪内容，阴影也跟着圆角走
+        background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(10f)
+            setColor(Color.TRANSPARENT)
+        }
+        clipToOutline = true
         elevation = dp(2f)
         add(bkg, lParams(matchParent, matchParent))
         add(themeNameView, lParams(wrapContent, wrapContent) {

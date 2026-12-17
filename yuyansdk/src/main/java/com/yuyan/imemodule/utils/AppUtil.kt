@@ -43,7 +43,7 @@ object AppUtil {
 
 
 
-    fun launchSettingsToTheme(context: Context, initialTab: Int = 0) =
+    fun launchSettingsToTheme(context: Context, initialTab: Int = 1) =
         launchMainToDest(context, R.id.themeFragment, Bundle().apply { putInt("initial_tab", initialTab) })
 
     fun launchSettingsToKeyboard(context: Context) =
