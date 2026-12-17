@@ -9,9 +9,10 @@ import kotlin.math.max
 
 class ResponsiveThemeListView(context: Context) : RecyclerView(context) {
 
-    var itemWidth = dp(128)
-    var itemHeight = dp(92)
-    var minMargin = dp(16)
+    // 每行排 3 个主题，比原来的 2 个更紧凑
+    var itemWidth = dp(102)
+    var itemHeight = dp(74)
+    var minMargin = dp(10)
 
     private lateinit var grid: GridLayoutManager
 
@@ -22,6 +23,11 @@ class ResponsiveThemeListView(context: Context) : RecyclerView(context) {
         if (!this::grid.isInitialized) {
             grid = object : GridLayoutManager(context, spanCount) {
                 override fun generateDefaultLayoutParams() = LayoutParams(itemWidth, itemHeight)
+            }.apply {
+                spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
+                    override fun getSpanSize(position: Int): Int =
+                        if (isFullSpanItem(position)) spanCount else 1
+                }
             }
             layoutManager = grid
             addItemDecoration(ThemeListItemDecoration(itemWidth, spanCount))
@@ -29,6 +35,13 @@ class ResponsiveThemeListView(context: Context) : RecyclerView(context) {
             grid.spanCount = spanCount
             invalidateItemDecorations()
         }
+    }
+
+    /** 主题列表的分组标题占满整行；其它列表（比如复制内置主题弹窗）保持原样 */
+    private fun isFullSpanItem(position: Int): Boolean {
+        val listAdapter = adapter as? ThemeListAdapter ?: return false
+        if (position < 0 || position >= listAdapter.itemCount) return false
+        return listAdapter.isFullSpanItem(position)
     }
 
     private fun estimateSpanCount(width: Int) = (width - minMargin) / (itemWidth + minMargin)

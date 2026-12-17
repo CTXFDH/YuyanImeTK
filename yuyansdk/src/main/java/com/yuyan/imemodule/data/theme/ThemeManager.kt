@@ -31,8 +31,26 @@ object ThemeManager {
 
     val BuiltinThemes: List<Theme> get() = bundledThemeList + codeBuiltinThemes
 
-    /** 是否是内置主题（含随包发行的那批）：内置主题不提供编辑/导出/删除 */
+    /** 是否是内置主题（含随包发行的那批） */
     fun isBuiltinTheme(name: String): Boolean = BuiltinThemes.any { it.name == name }
+
+    /** 该主题是否存在用户自己的副本（内置主题被编辑过、或随包主题就是按自定义落地的） */
+    fun hasCustomCopy(name: String): Boolean = customThemes.any { it.name == name }
+
+    /**
+     * 恢复默认：删掉用户的副本，内置/随包主题回到出厂样式。
+     * 随包发行的可编辑主题会把 assets 里的原始 .yus 重新释放一份。
+     */
+    fun restoreDefaultTheme(name: String) {
+        customThemes.find { it.name == name }?.let {
+            runCatching { ThemeFilesManager.deleteThemeFiles(it) }
+            customThemes.remove(it)
+        }
+        if (BundledThemes.isEditableAsset(name)) {
+            runCatching { BundledThemes.restoreEditableTheme(name) }
+        }
+        refreshThemes()
+    }
 
     val DefaultTheme = ThemePreset.IceSkyBlue
 
@@ -42,7 +60,11 @@ object ThemeManager {
     fun getTheme(name: String) =
         customThemes.find { it.name == name } ?: BuiltinThemes.find { it.name == name }
 
-    fun getAllThemes() = customThemes + BuiltinThemes
+    fun getAllThemes(): List<Theme> {
+        // 内置主题被用户改过之后会有一份同名自定义副本：只显示改过的那份，避免同一主题出现两次
+        val customNames = customThemes.mapTo(HashSet()) { it.name }
+        return customThemes + BuiltinThemes.filterNot { it.name in customNames }
+    }
 
     fun refreshThemes() {
         customThemes.clear()

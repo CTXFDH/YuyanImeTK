@@ -29,7 +29,7 @@ class ThemeListFragment : Fragment() {
     private lateinit var imageLauncher: ActivityResultLauncher<Theme.Custom?>
     private lateinit var importYusLauncher: ActivityResultLauncher<String>
     private lateinit var exportYusLauncher: ActivityResultLauncher<String>
-    private var themeToExport: Theme.Custom? = null
+    private var themeToExport: Theme? = null
 
     private lateinit var themeListAdapter: ThemeListAdapter
 
@@ -58,6 +58,11 @@ class ThemeListFragment : Fragment() {
                     updateSelectedThemes()
                 }
                 is CustomThemeActivity.BackgroundResult.Updated -> {
+                    ThemeManager.refreshThemes()
+                    themeListAdapter.setThemes(ThemeManager.getAllThemes())
+                    updateSelectedThemes()
+                }
+                is CustomThemeActivity.BackgroundResult.Restored -> {
                     ThemeManager.refreshThemes()
                     themeListAdapter.setThemes(ThemeManager.getAllThemes())
                     updateSelectedThemes()
@@ -100,7 +105,7 @@ class ThemeListFragment : Fragment() {
             val theme = themeToExport
             if ((uri != null) && (theme != null)) {
                 try {
-                    ThemeArchiveUtils.exportThemeToYus(requireContext(), theme, uri)
+                    ThemeArchiveUtils.exportThemeToYus(requireContext(), theme.toCustom(), uri)
 
                     // 检查并自动纠正系统文件选择器追加的 "123.yus (1)" 为规范的 "123(1).yus"
                     val docFile = androidx.documentfile.provider.DocumentFile.fromSingleUri(requireContext(), uri)
@@ -133,8 +138,8 @@ class ThemeListFragment : Fragment() {
         themeListAdapter = object : ThemeListAdapter() {
             override fun onAddNewTheme() = addTheme()
             override fun onSelectTheme(theme: Theme) = selectTheme(theme)
-            override fun onEditTheme(theme: Theme.Custom) = editTheme(theme)
-            override fun onExportTheme(theme: Theme.Custom) = exportTheme(theme)
+            override fun onEditTheme(theme: Theme) = editTheme(theme)
+            override fun onExportTheme(theme: Theme) = exportTheme(theme)
         }
         ThemeManager.refreshThemes()
         themeListAdapter.setThemes(ThemeManager.getAllThemes())
@@ -260,12 +265,13 @@ class ThemeListFragment : Fragment() {
         updateSelectedThemes()
     }
 
-    private fun editTheme(theme: Theme.Custom) {
-        imageLauncher.launch(theme)
+    private fun editTheme(theme: Theme) {
+        // 内置主题也能编辑：先转成一份可编辑的 Custom 副本，保存后才会落地成用户副本
+        imageLauncher.launch(theme.toCustom())
     }
 
-    private fun exportTheme(theme: Theme.Custom) {
-        themeToExport = theme
+    private fun exportTheme(theme: Theme) {
+        themeToExport = theme.toCustom()
         val baseName = theme.name.removeSuffix(".yus").removeSuffix(".json")
         exportYusLauncher.launch("$baseName.yus")
     }

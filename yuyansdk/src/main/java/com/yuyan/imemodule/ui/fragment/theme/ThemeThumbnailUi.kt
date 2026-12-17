@@ -103,8 +103,8 @@ class ThemeThumbnailUi(override val ctx: Context) : Ui {
     }
 
     fun setTheme(theme: Theme) {
-        // 随包发行的内置主题是 Theme.Custom，但按内置主题对待：不给编辑、不给导出
-        val editable = theme is Theme.Custom && !ThemeManager.isBuiltinTheme(theme.name)
+        // 所有主题都允许编辑/导出，内置主题编辑时会在编辑器里转成可保存的副本
+        val editable = true
         root.apply {
             foreground = rippleDrawable(theme.keyboardColor)
             setOnLongClickListener { anchorView ->

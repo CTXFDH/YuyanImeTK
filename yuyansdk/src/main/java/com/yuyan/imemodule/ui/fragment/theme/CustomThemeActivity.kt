@@ -116,6 +116,10 @@ class CustomThemeActivity : AppCompatActivity() {
 
         @Parcelize
         data class Deleted(val name: String) : BackgroundResult
+
+        /** 恢复出厂样式（内置/随包主题丢弃用户改动） */
+        @Parcelize
+        data class Restored(val name: String) : BackgroundResult
     }
 
     class Contract : ActivityResultContract<Theme.Custom?, BackgroundResult?>() {
@@ -1629,6 +1633,33 @@ class CustomThemeActivity : AppCompatActivity() {
         finish()
     }
 
+    /** 丢弃用户改动，恢复成出厂/随包原始样式 */
+    private fun restoreDefault() {
+        val name = theme.name
+        lifecycleScope.withLoadingDialog(this) {
+            withContext(Dispatchers.IO) {
+                ThemeManager.restoreDefaultTheme(name)
+            }
+            ThemeManager.notifyThemeChanged()
+            setResult(
+                RESULT_OK,
+                Intent().apply { putExtra(RESULT, BackgroundResult.Restored(name)) }
+            )
+            finish()
+        }
+    }
+
+    private fun promptRestoreDefault() {
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("恢复默认主题")
+            .setMessage("将丢弃对「${theme.name}」的全部修改，恢复成出厂样式。")
+            .setPositiveButton(android.R.string.ok) { _, _ -> restoreDefault() }
+            .setNegativeButton(android.R.string.cancel, null)
+            .create()
+        com.yuyan.imemodule.utils.DialogStyleUtils.styleDialog(dialog, this)
+        dialog.show()
+    }
+
     private fun promptDelete() {
         val dialog = AlertDialog.Builder(this)
             .setTitle(R.string.delete_theme)
@@ -1941,6 +1972,18 @@ class CustomThemeActivity : AppCompatActivity() {
     }
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
+        val hasFactoryOriginal = !newCreated &&
+                (ThemeManager.isBuiltinTheme(theme.name) ||
+                        com.yuyan.imemodule.data.theme.BundledThemes.isEditableAsset(theme.name))
+        if (hasFactoryOriginal) {
+            menu.add("恢复默认").apply {
+                setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER)
+                setOnMenuItemClickListener {
+                    promptRestoreDefault()
+                    true
+                }
+            }
+        }
         menu.add(R.string.delete).apply {
             icon = drawable(R.drawable.ic_menu_delete)!!.apply {
                 setTint(styledColor(android.R.attr.colorControlNormal))

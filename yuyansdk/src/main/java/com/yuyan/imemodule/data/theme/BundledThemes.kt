@@ -47,6 +47,19 @@ object BundledThemes {
     @Volatile
     private var cached: List<Theme.Custom>? = null
 
+    /** 是否是随包发行的可编辑主题（assets 里还留着原始 .yus，可以「恢复默认」） */
+    fun isEditableAsset(name: String): Boolean =
+        EDITABLE_ASSETS.any { it.substringBeforeLast('.') == name }
+
+    /** 把随包主题还原成出厂样式：删掉用户目录后重新解压原始 .yus */
+    @Synchronized
+    fun restoreEditableTheme(name: String) {
+        val asset = EDITABLE_ASSETS.firstOrNull { it.substringBeforeLast('.') == name } ?: return
+        val ctx = runCatching { Launcher.instance.context }.getOrNull() ?: return
+        ThemeFilesManager.getThemeDir(name).takeIf { it.exists() }?.deleteRecursively()
+        releaseOne(ctx, asset)
+    }
+
     /** 提前加载：Launcher 里调用，必须早于 ThemeManager.init() 读取主题偏好 */
     fun prepare(context: Context) {
         themes(context)
