@@ -135,7 +135,9 @@ class ThemeFragment : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        val initialTab = arguments?.getInt("initial_tab", 1) ?: 1
+        // 从设置点进「主题」默认落在左侧「设置」栏，想看主题列表自己右滑或点右侧标签；
+        // 输入法菜单里的「主题」快捷入口仍显式传 1 直达主题列表
+        val initialTab = arguments?.getInt("initial_tab", 0) ?: 0
         if (initialTab in 0 until 2) {
             viewPager.post {
                 viewPager.setCurrentItem(initialTab, false)
