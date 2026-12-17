@@ -7,15 +7,19 @@ import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.view.Gravity
 import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.CompoundButton
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
 import com.yuyan.imemodule.R
@@ -23,6 +27,7 @@ import com.yuyan.imemodule.prefs.AppPrefs
 import com.yuyan.imemodule.prefs.InputFeedbacks
 import com.yuyan.imemodule.prefs.SoundQuietHours
 import com.yuyan.imemodule.utils.DevicesUtils
+import com.yuyan.imemodule.utils.DialogStyleUtils
 import com.yuyan.imemodule.view.widget.seekbar.SignSeekBar
 import splitties.dimensions.dp
 import splitties.views.dsl.appcompat.switch
@@ -633,7 +638,8 @@ class KeyboardFeedbacksFragment : Fragment() {
             }
         })
 
-        // ── 光斑颜色：不弹窗，点这一行就地展开（透明度滑杆 + 预选色） ──
+        // ── 光斑颜色：不弹窗，点这一行就地展开（透明度滑杆 + 预选色胶囊） ──
+        // 胶囊规格与「按键客制化」的色块一致：26dp 高、13dp 圆角、间距 6dp
         val glowColorCapsule = View(requireContext()).apply {
             layoutParams = LinearLayout.LayoutParams(dp(44), dp(22))
             background = capsuleDrawable(glowColorCenterPref.getValue())
@@ -642,19 +648,39 @@ class KeyboardFeedbacksFragment : Fragment() {
         fun currentGlowAlphaPercent(): Int =
             ((glowColorCenterPref.getValue() ushr 24) and 0xFF) * 100 / 255
 
-        fun applyGlowColor(color: Int) {
+        val glowPresetColors = intArrayOf(
+            Color.parseColor("#66D9FF"), Color.parseColor("#3EA6FF"), Color.parseColor("#7C5CFF"),
+            Color.parseColor("#FF5CA8"), Color.parseColor("#FF3B30"), Color.parseColor("#FFD60A"),
+            Color.parseColor("#34D399"), Color.parseColor("#C0C0C0"), Color.parseColor("#2C3238"),
+            Color.parseColor("#FFFFFF"), Color.parseColor("#000000"),
+        )
+        val glowSwatchHost = verticalLayout()
+
+        fun glowSwatchBackground(color: Int, selected: Boolean): GradientDrawable = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(13).toFloat()
+            setColor(color)
+            when {
+                selected -> setStroke(dp(2), Color.parseColor("#10B981"))
+                color == Color.WHITE || color == Color.parseColor("#F8FAFC") ||
+                    color == Color.parseColor("#F1F5F9") || color == Color.parseColor("#E2E8F0") ->
+                    setStroke(dp(1), Color.parseColor("#CBD5E1"))
+                else -> setStroke(0, 0)
+            }
+        }
+
+        val writeGlowColor: (Int) -> Unit = { color ->
             glowColorCenterPref.setValue(color)
             glowColorCapsule.background = capsuleDrawable(color)
         }
+        lateinit var rebuildGlowSwatches: () -> Unit
+        lateinit var commitGlowColor: (Int) -> Unit
 
         val glowAlphaValue = textView {
             textSize = 13.5f
             setTextColor(summaryTextColor)
         }
-        fun refreshAlphaLabel(percent: Int) {
-            glowAlphaValue.text = "$percent%"
-        }
-        refreshAlphaLabel(currentGlowAlphaPercent())
+        glowAlphaValue.text = "${currentGlowAlphaPercent()}%"
 
         val glowAlphaBar = SignSeekBar(requireContext())
         glowAlphaBar.getConfigBuilder()
@@ -673,56 +699,94 @@ class KeyboardFeedbacksFragment : Fragment() {
             .sectionTextColor(summaryTextColor)
             .sectionTextSize(12)
             .bottomSidesLabels(arrayOf("0", "25", "50", "75", "100"))
-            .autoAdjustSectionMark()
             .touchToSeek()
             .build()
+        // 不吸分区，0~100 任意值都能拖到（比如 80%）
         glowAlphaBar.setOnProgressChangedListener(object : SignSeekBar.OnProgressChangedListener {
             override fun onProgressChanged(signSeekBar: SignSeekBar?, progress: Int, progressFloat: Float, fromUser: Boolean) {
-                refreshAlphaLabel(progress)
-                if (fromUser) {
-                    applyGlowColor((progress * 255 / 100 shl 24) or (glowColorCenterPref.getValue() and 0x00FFFFFF))
-                }
+                if (!fromUser) return
+                glowAlphaValue.text = "$progress%"
+                writeGlowColor((progress * 255 / 100 shl 24) or (glowColorCenterPref.getValue() and 0x00FFFFFF))
             }
             override fun getProgressOnFinally(signSeekBar: SignSeekBar?, progress: Int, progressFloat: Float, fromUser: Boolean) {}
             override fun getProgressOnActionUp(signSeekBar: SignSeekBar?, progress: Int, progressFloat: Float) {
-                refreshAlphaLabel(progress)
-                applyGlowColor((progress * 255 / 100 shl 24) or (glowColorCenterPref.getValue() and 0x00FFFFFF))
+                glowAlphaValue.text = "$progress%"
+                writeGlowColor((progress * 255 / 100 shl 24) or (glowColorCenterPref.getValue() and 0x00FFFFFF))
+                rebuildGlowSwatches()
             }
         })
 
-        val glowPresetColors = intArrayOf(
-            Color.parseColor("#66D9FF"), Color.parseColor("#3EA6FF"), Color.parseColor("#7C5CFF"),
-            Color.parseColor("#FF5CA8"), Color.parseColor("#FF3B30"), Color.parseColor("#FFD60A"),
-            Color.parseColor("#34D399"), Color.parseColor("#C0C0C0"), Color.parseColor("#8E8E93"),
-            Color.parseColor("#2C3238"), Color.parseColor("#FFFFFF"), Color.parseColor("#000000"),
-        )
-        val glowPresetGrid = verticalLayout {
-            setPadding(0, dp(8), 0, dp(2))
-            glowPresetColors.toList().chunked(6).forEach { rowColors ->
-                add(horizontalLayout {
-                    setPadding(0, dp(3), 0, dp(3))
-                    rowColors.forEachIndexed { i, color ->
-                        val cell = View(requireContext()).apply {
-                            background = capsuleDrawable(color)
-                            setOnClickListener {
-                                val alpha = (glowColorCenterPref.getValue() ushr 24) and 0xFF
-                                applyGlowColor((alpha shl 24) or (color and 0x00FFFFFF))
-                            }
-                        }
+        rebuildGlowSwatches = {
+            glowSwatchHost.removeAllViews()
+            val current = glowColorCenterPref.getValue()
+            val currentRgb = current and 0x00FFFFFF
+            val isCustom = glowPresetColors.none { (it and 0x00FFFFFF) == currentRgb }
+            val cells = ArrayList<View>(glowPresetColors.size + 1)
+
+            // 第一位：加号胶囊，手输色值
+            cells.add(FrameLayout(requireContext()).apply {
+                background = if (isCustom) {
+                    glowSwatchBackground(currentRgb or 0xFF000000.toInt(), false)
+                } else {
+                    GradientDrawable().apply {
+                        shape = GradientDrawable.RECTANGLE
+                        cornerRadius = dp(13).toFloat()
+                        setColor(Color.parseColor("#E6F7F0"))
+                        setStroke(dp(1), Color.parseColor("#10B981"))
+                    }
+                }
+                addView(textView {
+                    text = "+"
+                    textSize = 15f
+                    typeface = android.graphics.Typeface.DEFAULT_BOLD
+                    gravity = Gravity.CENTER
+                    setTextColor(if (isCustom) Color.WHITE else Color.parseColor("#047857"))
+                }, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+                setOnClickListener {
+                    val alpha = (glowColorCenterPref.getValue() ushr 24) and 0xFF
+                    showGlowHexColorDialog(currentRgb) { rgb ->
+                        commitGlowColor((alpha shl 24) or (rgb and 0x00FFFFFF))
+                    }
+                }
+            })
+
+            glowPresetColors.forEach { color ->
+                cells.add(View(requireContext()).apply {
+                    background = glowSwatchBackground(color, selected = ((color and 0x00FFFFFF) == currentRgb))
+                    setOnClickListener {
+                        val alpha = (glowColorCenterPref.getValue() ushr 24) and 0xFF
+                        commitGlowColor((alpha shl 24) or (color and 0x00FFFFFF))
+                    }
+                })
+            }
+
+            cells.chunked(6).forEach { rowCells ->
+                glowSwatchHost.add(horizontalLayout {
+                    rowCells.forEachIndexed { i, cell ->
                         add(
                             cell,
-                            LinearLayout.LayoutParams(0, dp(32), 1f).apply {
-                                if (i < rowColors.lastIndex) marginEnd = dp(6)
+                            LinearLayout.LayoutParams(0, dp(26), 1f).apply {
+                                if (i < rowCells.lastIndex) marginEnd = dp(6)
                             }
                         )
                     }
-                }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+                }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                    bottomMargin = dp(8)
+                })
             }
+        }
+
+        commitGlowColor = { color ->
+            writeGlowColor(color)
+            val percent = ((color ushr 24) and 0xFF) * 100 / 255
+            glowAlphaValue.text = "$percent%"
+            glowAlphaBar.progress = percent
+            rebuildGlowSwatches()
         }
 
         val glowColorPanel = verticalLayout {
             visibility = View.GONE
-            setPadding(0, 0, 0, dp(4))
+            setPadding(0, dp(8), 0, dp(4))
             add(horizontalLayout {
                 gravity = gravityVerticalCenter
                 add(textView {
@@ -734,7 +798,7 @@ class KeyboardFeedbacksFragment : Fragment() {
                 add(glowAlphaValue, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
             }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
             add(glowAlphaBar, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-            add(glowPresetGrid, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            add(glowSwatchHost, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         }
 
         val glowColorRow = horizontalLayout {
@@ -752,6 +816,8 @@ class KeyboardFeedbacksFragment : Fragment() {
                 glowColorPanel.visibility = if (expand) View.VISIBLE else View.GONE
             }
         }
+
+        rebuildGlowSwatches()
 
         val glowContent = verticalLayout {
             setPadding(dp(16), dp(4), dp(16), dp(12))
@@ -794,6 +860,103 @@ class KeyboardFeedbacksFragment : Fragment() {
         }
 
         root
+    }
+
+    /** 光斑颜色：手输十六进制色值（点预选色第一位的加号胶囊触发），透明度仍由滑杆控制 */
+    private fun showGlowHexColorDialog(currentRgb: Int, onColorEntered: (Int) -> Unit) {
+        val ctx = requireContext()
+        val isDark = DialogStyleUtils.isDarkUiMode(ctx)
+        val textColor = if (isDark) Color.WHITE else Color.parseColor("#18181B")
+        val inputBgColor = if (isDark) Color.parseColor("#2D2D32") else Color.parseColor("#F3F4F6")
+        val hintColor = if (isDark) Color.parseColor("#A1A1AA") else Color.parseColor("#71717A")
+
+        val root = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(ctx.dp(20), ctx.dp(16), ctx.dp(20), ctx.dp(8))
+        }
+
+        val inputRow = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+
+        val preview = View(ctx).apply {
+            val size = ctx.dp(36)
+            layoutParams = LinearLayout.LayoutParams(size, size).apply { marginEnd = ctx.dp(12) }
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = ctx.dp(13).toFloat()
+                setColor(currentRgb or 0xFF000000.toInt())
+            }
+        }
+
+        val input = EditText(ctx).apply {
+            val hex = String.format("%06X", currentRgb and 0xFFFFFF)
+            setText(hex)
+            setSelection(0, hex.length)
+            filters = arrayOf(android.text.InputFilter.LengthFilter(8))
+            setOnFocusChangeListener { _, has -> if (has) setSelection(0, text.length) }
+            textSize = 16f
+            // 走 visible-password 变体：输入法会自动切到英文键盘，方便直接敲十六进制
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+            setTextColor(textColor)
+            typeface = android.graphics.Typeface.MONOSPACE
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = ctx.dp(8).toFloat()
+                setColor(inputBgColor)
+            }
+            setPadding(ctx.dp(12), ctx.dp(8), ctx.dp(12), ctx.dp(8))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+                override fun afterTextChanged(s: android.text.Editable?) {
+                    parseHexColor(s?.toString().orEmpty())?.let { parsed ->
+                        preview.background = GradientDrawable().apply {
+                            shape = GradientDrawable.RECTANGLE
+                            cornerRadius = ctx.dp(13).toFloat()
+                            setColor(parsed or 0xFF000000.toInt())
+                        }
+                    }
+                }
+            })
+        }
+
+        inputRow.addView(preview)
+        inputRow.addView(input)
+        root.addView(inputRow)
+
+        root.addView(TextView(ctx).apply {
+            text = "输入六位色值，如 66D9FF；透明度用上面的拖动条调"
+            textSize = 12.5f
+            setTextColor(hintColor)
+            setPadding(0, ctx.dp(10), 0, 0)
+        })
+
+        val dialog = AlertDialog.Builder(ctx)
+            .setTitle("自定义光斑颜色")
+            .setView(root)
+            .setPositiveButton("确定") { _, _ ->
+                val parsed = parseHexColor(input.text.toString())
+                if (parsed == null) {
+                    Toast.makeText(ctx, "请输入形如 66D9FF 的六位色值", Toast.LENGTH_SHORT).show()
+                } else {
+                    onColorEntered(parsed or 0xFF000000.toInt())
+                }
+            }
+            .create()
+
+        DialogStyleUtils.styleDialog(dialog, ctx)
+        dialog.show()
+    }
+
+    /** 宽松解析十六进制色值：允许带 #、允许 8 位（取末 6 位当 RGB）、不足 6 位前面补 0 */
+    private fun parseHexColor(text: String): Int? {
+        val digits = text.trim().removePrefix("#").filter { it.isDigit() || it.lowercaseChar() in 'a'..'f' }
+        if (digits.isEmpty()) return null
+        val rgb = if (digits.length >= 6) digits.takeLast(6) else digits.padStart(6, '0')
+        return runCatching { Color.parseColor("#$rgb") }.getOrNull()
     }
 
 }
