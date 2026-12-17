@@ -743,8 +743,10 @@ class KeyboardFeedbacksFragment : Fragment() {
                     setTextColor(if (isCustom) Color.WHITE else Color.parseColor("#047857"))
                 }, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
                 setOnClickListener {
-                    val alpha = (glowColorCenterPref.getValue() ushr 24) and 0xFF
-                    showGlowHexColorDialog(currentRgb) { rgb ->
+                    val current = glowColorCenterPref.getValue()
+                    showGlowHexColorDialog(currentRgb) { rgb, alphaFromInput ->
+                        // 8 位输入自带透明度就用它；只给了颜色则沿用当前滑杆透明度
+                        val alpha = alphaFromInput ?: ((current ushr 24) and 0xFF)
                         commitGlowColor((alpha shl 24) or (rgb and 0x00FFFFFF))
                     }
                 }
@@ -862,8 +864,11 @@ class KeyboardFeedbacksFragment : Fragment() {
         root
     }
 
-    /** 光斑颜色：手输十六进制色值（点预选色第一位的加号胶囊触发），透明度仍由滑杆控制 */
-    private fun showGlowHexColorDialog(currentRgb: Int, onColorEntered: (Int) -> Unit) {
+    /**
+     * 光斑颜色：手输十六进制色值（点预选色第一位的加号胶囊触发）。
+     * 支持 6 位 RRGGBB 与 8 位 AARRGGBB；只输 6 位时 alpha 由滑杆决定（回调 alpha 传 null）。
+     */
+    private fun showGlowHexColorDialog(currentRgb: Int, onColorEntered: (rgb: Int, alpha: Int?) -> Unit) {
         val ctx = requireContext()
         val isDark = DialogStyleUtils.isDarkUiMode(ctx)
         val textColor = if (isDark) Color.WHITE else Color.parseColor("#18181B")
@@ -912,11 +917,11 @@ class KeyboardFeedbacksFragment : Fragment() {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
                 override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
                 override fun afterTextChanged(s: android.text.Editable?) {
-                    parseHexColor(s?.toString().orEmpty())?.let { parsed ->
+                    parseHexColor(s?.toString().orEmpty())?.let { (rgb, alpha) ->
                         preview.background = GradientDrawable().apply {
                             shape = GradientDrawable.RECTANGLE
                             cornerRadius = ctx.dp(13).toFloat()
-                            setColor(parsed or 0xFF000000.toInt())
+                            setColor(((alpha ?: 0xFF) shl 24) or (rgb and 0x00FFFFFF))
                         }
                     }
                 }
@@ -928,7 +933,7 @@ class KeyboardFeedbacksFragment : Fragment() {
         root.addView(inputRow)
 
         root.addView(TextView(ctx).apply {
-            text = "输入六位色值，如 66D9FF；透明度用上面的拖动条调"
+            text = "可输入 6 位 RRGGBB 或 8 位 AARRGGBB，如 66D9FF、8066D9FF；只输 6 位时沿用上面拖动条的透明度"
             textSize = 12.5f
             setTextColor(hintColor)
             setPadding(0, ctx.dp(10), 0, 0)
@@ -940,23 +945,38 @@ class KeyboardFeedbacksFragment : Fragment() {
             .setPositiveButton("确定") { _, _ ->
                 val parsed = parseHexColor(input.text.toString())
                 if (parsed == null) {
-                    Toast.makeText(ctx, "请输入形如 66D9FF 的六位色值", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(ctx, "请输入 6 位或 8 位十六进制色值", Toast.LENGTH_SHORT).show()
                 } else {
-                    onColorEntered(parsed or 0xFF000000.toInt())
+                    onColorEntered(parsed.first, parsed.second)
                 }
             }
             .create()
 
         DialogStyleUtils.styleDialog(dialog, ctx)
+        // 打开即全选现有色值，直接敲新的就会整体替换，不用先手动删
+        dialog.setOnShowListener {
+            input.requestFocus()
+            input.setSelection(0, input.text.length)
+        }
         dialog.show()
     }
 
-    /** 宽松解析十六进制色值：允许带 #、允许 8 位（取末 6 位当 RGB）、不足 6 位前面补 0 */
-    private fun parseHexColor(text: String): Int? {
+    /**
+     * 宽松解析十六进制色值：允许带 #、允许 6 位 RRGGBB 与 8 位 AARRGGBB、不足 6 位前面补 0。
+     * 返回 (RGB, alpha?)；alpha 为 null 表示用户只给了颜色，透明度沿用当前设置。
+     */
+    private fun parseHexColor(text: String): Pair<Int, Int?>? {
         val digits = text.trim().removePrefix("#").filter { it.isDigit() || it.lowercaseChar() in 'a'..'f' }
         if (digits.isEmpty()) return null
-        val rgb = if (digits.length >= 6) digits.takeLast(6) else digits.padStart(6, '0')
-        return runCatching { Color.parseColor("#$rgb") }.getOrNull()
+        return if (digits.length >= 8) {
+            val argb = runCatching { Color.parseColor("#" + digits.takeLast(8)) }.getOrNull()
+                ?: return null
+            Pair(argb and 0x00FFFFFF, (argb ushr 24) and 0xFF)
+        } else {
+            val rgb = if (digits.length >= 6) digits.takeLast(6) else digits.padStart(6, '0')
+            val color = runCatching { Color.parseColor("#$rgb") }.getOrNull() ?: return null
+            Pair(color and 0x00FFFFFF, null)
+        }
     }
 
 }
