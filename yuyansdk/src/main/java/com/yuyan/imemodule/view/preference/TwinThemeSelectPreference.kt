@@ -529,7 +529,11 @@ class TwinThemeSelectPreference @JvmOverloads constructor(
         if (targetPref == null) return
         var dialog: Dialog? = null
         val currentTheme = targetPref.getValue()
-        val allThemes = ThemeManager.getAllThemes()
+        val wantDark = titleStr == darkTitle
+        // 选亮色模式主题时亮色主题排前面，选暗色模式主题时暗色主题排前面；
+        // 两组内部都保持主题页原本的顺序，弹窗不会因为排序把常用的挪得找不到
+        val (preferredThemes, otherThemes) = ThemeManager.getAllThemes().partition { it.isDark == wantDark }
+        val allThemes = preferredThemes + otherThemes
         val targetState = if (titleStr == lightTitle) com.yuyan.imemodule.ui.fragment.theme.ThemeThumbnailUi.State.LightMode else com.yuyan.imemodule.ui.fragment.theme.ThemeThumbnailUi.State.DarkMode
         val adapter = object : SimpleThemeListAdapter<Theme>(allThemes) {
             override fun onClick(theme: Theme) {
