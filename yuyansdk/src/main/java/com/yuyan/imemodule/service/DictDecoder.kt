@@ -183,11 +183,30 @@ object DictDecoder {
      * 用户自造词（用户词库 → 英文自造词）优先于内置词表，且排在最前面。
      */
     private fun buildEnglishCandidates(): List<CandidateListItem> {
+        val layout = InputModeSwitcher.skbLayout
+        // 英文键盘（26 键拼写模式）：引擎的英文候选只来自内置词表，用户自造词得自己补进去，
+        // 敲 kuan 就要先出 kuangru，和 9 键 / 乱序 17 键补全完全一致。
+        if (layout == InputModeSwitcher.MASK_SKB_LAYOUT_QWERTY_ABC) {
+            // 关掉「英文候选」时是纯直输：字母逐个直接上屏，没有组合串，也就没有候选栏可以插
+            if (!AppPrefs.getInstance().input.abcSearchEnglishCell.getValue()) {
+                currentUserEnglishItems = emptyList()
+                return emptyList()
+            }
+            val letters = RimeEngine.rawComposition.filter { it in 'a'..'z' || it in 'A'..'Z' }
+            if (letters.isBlank()) {
+                currentUserEnglishItems = emptyList()
+                return emptyList()
+            }
+            val items = EnglishWordStore.prefixMatches(letters)
+                .take(ENGLISH_MAX_CANDIDATES)
+                .map { CandidateListItem(ENGLISH_COMMENT, it) }
+            currentUserEnglishItems = items
+            return items
+        }
         if (!AppPrefs.getInstance().input.cnEnInput.getValue()) {
             currentUserEnglishItems = emptyList()
             return emptyList()
         }
-        val layout = InputModeSwitcher.skbLayout
         val isT9 = layout == InputModeSwitcher.MASK_SKB_LAYOUT_T9_PINYIN
         val isLx17 = layout == InputModeSwitcher.MASK_SKB_LAYOUT_LX17
         if (!isT9 && !isLx17) {

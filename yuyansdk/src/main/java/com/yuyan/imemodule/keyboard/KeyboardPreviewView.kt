@@ -445,16 +445,10 @@ class KeyboardPreviewView(context: Context) : RelativeLayout(context) {
                 val centerSymbol = isLx17 && prefixMode == Lx17PrefixMode.Center
 
                 val topBarHeight = dp(30)
-                // 顶筛 + 数字行：数字行在最上面，胶囊条压在数字行之后那条 30dp 空带上
+                // 顶筛 + 数字行：胶囊条压在最上面那条 30dp，数字行紧跟其下
                 val numberLineOn = AppPrefs.getInstance().keyboardSetting.abcNumberLine.getValue()
                 val topWithNumberRow = topSymbol && isLx17 && numberLineOn
-                val capsuleTop = if (topWithNumberRow) {
-                    val digitBottom = softKeyboard.mKeyRows.getOrNull(0)?.firstOrNull()?.mBottom ?: 0
-                    val nextRowTop = softKeyboard.mKeyRows.getOrNull(1)?.firstOrNull()?.mTop ?: digitBottom
-                    digitBottom + (nextRowTop - digitBottom - topBarHeight) / 2
-                } else {
-                    0
-                }
+                val capsuleTop = 0
 
                 val tkLp = if (topSymbol && !topWithNumberRow) {
                     LayoutParams(LayoutParams.MATCH_PARENT, instance.skbHeight - topBarHeight).apply {

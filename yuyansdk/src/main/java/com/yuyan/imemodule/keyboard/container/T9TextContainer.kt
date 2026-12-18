@@ -107,18 +107,10 @@ open class T9TextContainer(context: Context?, inputView: InputView, skbValue: In
         val softKeySymbolHolder = softKeyboard.getKeyByCode(InputModeSwitcher.USER_KEYCODE_LEFT_SYMBOL)
 
         val topBarHeight = DevicesUtils.dip2px(30f)
-        // 顶筛 + 数字行：数字行在最上面，胶囊条落在数字行之后预留的那条空带里，
-        // 并在这条空带里上下居中，让「数字行↔胶囊」和「胶囊↔字母区」的间距一样
+        // 顶筛 + 数字行：胶囊条压在最上面那条 30dp，数字行紧跟其下、再是字母区
         val numberLineOn = AppPrefs.getInstance().keyboardSetting.abcNumberLine.getValue()
         val topWithNumberRow = topSymbol && numberLineOn
-        val capsuleTop = if (topWithNumberRow) {
-            val digitBottom = softKeyboard.mKeyRows.getOrNull(0)?.firstOrNull()?.mBottom ?: 0
-            val nextRowTop = softKeyboard.mKeyRows.getOrNull(1)?.firstOrNull()?.mTop ?: digitBottom
-            // 把 30dp 的胶囊条居中到「数字行底部 → 字母行顶部」这段空隙里，上下留白才一样
-            digitBottom + (nextRowTop - digitBottom - topBarHeight) / 2
-        } else {
-            0
-        }
+        val capsuleTop = 0
 
         if (topSymbol) {
             mMajorView?.layoutParams = lParams(matchParent, 0).apply {

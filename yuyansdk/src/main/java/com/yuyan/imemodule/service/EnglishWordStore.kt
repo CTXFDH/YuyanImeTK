@@ -60,26 +60,39 @@ object EnglishWordStore {
         val normalized = word.trim().lowercase()
         if (!isValidWord(normalized)) return
         // 内置词表里有的常见词不用记：它们本来就会作为英文候选出现，记下来只会挤占词表
-        if (EnglishCandidatePredictor.isBuiltinWord(normalized)) return
-        add(normalized)
+        if (EnglishCandidatePredictor.isBuiltinWord(normalized)) {
+            android.util.Log.d("EnglishWordStore", "skip builtin word: $normalized")
+            return
+        }
+        val added = add(normalized)
+        android.util.Log.d("EnglishWordStore", "learn $normalized added=$added")
     }
 
     /**
      * 英文键盘上打完一个词、按下分隔符（空格 / 回车 / 标点）时调用：把光标前那段字母当成一个词收下。
      *
      * 直接读编辑框（或正在组合的那串英文）而不是自己缓存按键，左滑撤回、长按连删之后也不会记错词。
+     *
+     * @return 这段文本里是否成功取到一个够长的英文词（调用方据此决定还要不要试下一个来源）
      */
-    fun learnFromText(text: String) {
-        if (text.isEmpty()) return
-        if (!isEnglishLayout()) return
+    fun learnFromText(text: String): Boolean {
+        if (text.isEmpty()) return false
+        if (!isEnglishLayout()) {
+            android.util.Log.d(
+                "EnglishWordStore",
+                "skip: layout=${InputModeSwitcher.skbLayout} is not english"
+            )
+            return false
+        }
         val sb = StringBuilder(text.length)
         for (i in text.length - 1 downTo 0) {
             val ch = text[i]
             // 只认 ASCII 字母：中文也算 isLetter，不能混进来
             if (ch in 'a'..'z' || ch in 'A'..'Z') sb.append(ch) else break
         }
-        if (sb.length < MIN_LENGTH) return
+        if (sb.length < MIN_LENGTH) return false
         learn(sb.reverse().toString())
+        return true
     }
 
     fun list(): List<String> {
@@ -91,6 +104,20 @@ object EnglishWordStore {
     fun contains(word: String): Boolean {
         if (word.isEmpty()) return false
         return list().any { it.equals(word, ignoreCase = true) }
+    }
+
+    /**
+     * 英文键盘（26 键拼写模式）里按已经敲出的字母补全用户自造词：
+     * 敲 kuan 就该先出 kuangru，和 9 键 / 乱序 17 键的补全完全一致。
+     *
+     * 全等排最前，其后按词长升序——越短越接近用户正在打的词。
+     */
+    fun prefixMatches(prefix: String): List<String> {
+        val p = prefix.trim().lowercase()
+        if (p.length < 2) return emptyList()
+        return list()
+            .filter { it.startsWith(p) }
+            .sortedWith(compareBy({ it.length }, { it }))
     }
 
     fun reload() {

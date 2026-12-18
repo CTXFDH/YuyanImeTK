@@ -553,15 +553,16 @@ class KeyboardLoaderUtil private constructor() {
         val isStrokeFilterEnabled = AppPrefs.getInstance().keyboardSetting.filterMode.getValue() == com.yuyan.imemodule.prefs.behavior.FilterMode.STROKE
         val isQwertyPinyin = skbValue == InputModeSwitcher.MASK_SKB_LAYOUT_QWERTY_PINYIN
         val isTopMode = ((skbValue == InputModeSwitcher.MASK_SKB_LAYOUT_LX17) && (lx17PrefixMode == Lx17PrefixMode.Top)) || (isQwertyPinyin && isStrokeFilterEnabled)
-        // 顶筛 + 数字行同时开：数字行留在最上面，胶囊条挪到数字行下面。
-        // 行高总量仍是 skbHeight-30，数字行之后再留一条 30dp 空带给胶囊，加起来正好 skbHeight。
+        // 顶筛 + 数字行同时开：胶囊条在最上面，数字行落到它下面（与之前数字行在上、胶囊在中间正好对调）。
+        // 行高总量仍是 skbHeight-30，胶囊占顶部 30dp，数字行从胶囊下面开始，加起来正好 skbHeight。
         val isTopWithNumberRow = skbValue == InputModeSwitcher.MASK_SKB_LAYOUT_LX17 &&
                 lx17PrefixMode == Lx17PrefixMode.Top && isNumberRow
         val topBarHeight = if (isTopMode) DevicesUtils.dip2px(30f) else 0
         val targetSkbHeight = (EnvironmentSingleton.instance.skbHeight - topBarHeight).coerceAtLeast(1)
         val capsuleGapF = if (isTopWithNumberRow) DevicesUtils.dip2px(30f).toFloat() / targetSkbHeight else 0f
 
-        var lastKeyBottom = 0f
+        // 顶栏胶囊占住最上面那条 30dp，数字行与字母行依次排下去，中间不再留空带
+        var lastKeyBottom = capsuleGapF
         var lastKeyRight: Float
         var lastKeyTop: Float
         var rowIndex = 0
@@ -589,10 +590,6 @@ class KeyboardLoaderUtil private constructor() {
             }
             if (rowHeight == 0f) rowHeight = 0.25f
             lastKeyBottom = lastKeyTop + rowHeight
-            // 数字行（第 0 行）下面留出 30dp 空带，胶囊条画在这条空带里
-            if (isTopWithNumberRow && rowIndex == 0) {
-                lastKeyBottom += capsuleGapF
-            }
             rowIndex++
         }
         return SoftKeyboard(rows)

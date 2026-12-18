@@ -1316,17 +1316,21 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
      * 把这段字母当成一个词记下来，和中文自造词一样自动学习、无需用户维护。
      *
      * 英文 26 键开着「英文候选」时字母是先组合、按空格才上屏的，
-     * 所以优先读正在组合的那串；关掉候选时字母一个个直接上屏，就去编辑框里读光标前的词。
+     * 所以要把组合串、preedit 原始串、编辑框光标前的词都试一遍，
+     * 哪一条能取到纯字母的词就用哪一条（关掉候选时字母是逐个直接上屏的，只有编辑框里有）。
      */
     private fun learnEnglishWordBeforeSeparator() {
         runCatching {
-            val composing = DictDecoder.composingStrForCommit
-            if (composing.isNotBlank()) {
-                com.yuyan.imemodule.service.EnglishWordStore.learnFromText(composing)
-            } else {
-                com.yuyan.imemodule.service.EnglishWordStore.learnFromText(
-                    service.getTextBeforeCursor(64)
-                )
+            val store = com.yuyan.imemodule.service.EnglishWordStore
+            val sources = listOf(
+                DictDecoder.composingStrForCommit,
+                DictDecoder.composingStrForDisplay,
+                com.yuyan.inputmethod.RimeEngine.rawComposition,
+                service.getTextBeforeCursor(64)
+            )
+            for (source in sources) {
+                if (source.isBlank()) continue
+                if (store.learnFromText(source)) return@runCatching
             }
         }
     }
