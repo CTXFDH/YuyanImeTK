@@ -554,12 +554,13 @@ class KeyboardLoaderUtil private constructor() {
         val isQwertyPinyin = skbValue == InputModeSwitcher.MASK_SKB_LAYOUT_QWERTY_PINYIN
         val isTopMode = ((skbValue == InputModeSwitcher.MASK_SKB_LAYOUT_LX17) && (lx17PrefixMode == Lx17PrefixMode.Top)) || (isQwertyPinyin && isStrokeFilterEnabled)
         // 顶筛 + 数字行同时开：胶囊条在最上面，数字行落到它下面（与之前数字行在上、胶囊在中间正好对调）。
-        // 行高总量仍是 skbHeight-30，胶囊占顶部 30dp，数字行从胶囊下面开始，加起来正好 skbHeight。
+        // 胶囊带 37dp：数字行键框上下各让出 keyYMargin，“数字行→字母区”的缝固定是 2*keyYMargin≈26px，
+        // 而“胶囊→数字行”原本只有 8px，这里把数字行往下让 7dp（约 19px），两侧缝隙都是 26px 才均匀。
         val isTopWithNumberRow = skbValue == InputModeSwitcher.MASK_SKB_LAYOUT_LX17 &&
                 lx17PrefixMode == Lx17PrefixMode.Top && isNumberRow
         val topBarHeight = if (isTopMode) DevicesUtils.dip2px(30f) else 0
         val targetSkbHeight = (EnvironmentSingleton.instance.skbHeight - topBarHeight).coerceAtLeast(1)
-        val capsuleGapF = if (isTopWithNumberRow) DevicesUtils.dip2px(30f).toFloat() / targetSkbHeight else 0f
+        val capsuleGapF = if (isTopWithNumberRow) DevicesUtils.dip2px(37f).toFloat() / targetSkbHeight else 0f
 
         // 顶栏胶囊占住最上面那条 30dp，数字行与字母行依次排下去，中间不再留空带
         var lastKeyBottom = capsuleGapF
