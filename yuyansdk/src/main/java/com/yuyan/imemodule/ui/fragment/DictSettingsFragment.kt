@@ -31,10 +31,11 @@ import splitties.views.dsl.core.matchParent
 import splitties.views.dsl.core.wrapContent
 
 /**
- * "用户词库" 顶层 Tab 页面：【个性化短语】/【导入词库】两个分栏 (完全对齐主题页面设计)
+ * "用户词库" 顶层 Tab 页面：【个性化短语】/【英文自造词】/【导入词库】三个分栏 (完全对齐主题页面设计)
  *
- * 自造词不再单独占一个分栏：它就是"用户自己造的词"，直接在候选栏长按删除即可，
- * 单独列一个页面对用户没有实际价值（用户反馈）。
+ * 自造中文词不再单独占一个分栏：它就是"用户自己造的词"，直接在候选栏长按删除即可，
+ * 单独列一个页面对用户没有实际价值（用户反馈）。英文自造词不同——内置英文词表里
+ * 永远不会有用户自己的专业词/人名/缩写，必须给一个手动维护的入口。
  */
 class DictSettingsFragment : Fragment() {
 
@@ -56,9 +57,10 @@ class DictSettingsFragment : Fragment() {
         tabLayout = TabLayout(this)
         viewPager = ViewPager2(this).apply {
             adapter = object : FragmentStateAdapter(this@DictSettingsFragment) {
-                override fun getItemCount() = 2
+                override fun getItemCount() = 3
                 override fun createFragment(position: Int): Fragment = when (position) {
                     0 -> PhrasesListFragment()
+                    1 -> EnglishWordsFragment()
                     else -> ImportedDictsFragment()
                 }
             }
@@ -67,6 +69,7 @@ class DictSettingsFragment : Fragment() {
         TabLayoutMediator(tabLayout, viewPager) { tab, position ->
             tab.text = when (position) {
                 0 -> "个性化短语"
+                1 -> "英文自造词"
                 else -> "导入词库"
             }
         }.attach()
@@ -130,13 +133,18 @@ class DictSettingsFragment : Fragment() {
 
     private fun updateFabForPage(position: Int) {
         if (!::fab.isInitialized) return
-        fab.contentDescription = if (position == 0) "添加新个性化短语" else "从手机文件管理器选择词库文件导入"
+        fab.contentDescription = when (position) {
+            0 -> "添加新个性化短语"
+            1 -> "添加英文自造词"
+            else -> "从手机文件管理器选择词库文件导入"
+        }
     }
 
     private fun onFabClick() {
         when (viewPager.currentItem) {
             0 -> (childFragmentManager.findFragmentByTag("f0") as? PhrasesListFragment)?.showAddPhraseDialog()
-            else -> (childFragmentManager.findFragmentByTag("f1") as? ImportedDictsFragment)?.launchImport()
+            1 -> (childFragmentManager.findFragmentByTag("f1") as? EnglishWordsFragment)?.showAddWordDialog()
+            else -> (childFragmentManager.findFragmentByTag("f2") as? ImportedDictsFragment)?.launchImport()
         }
     }
 }

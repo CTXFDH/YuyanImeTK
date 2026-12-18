@@ -23,6 +23,9 @@ object EnglishCandidatePredictor {
     /** 编码太短时英文命中会非常杂（两三个键能对上成百个词），只在有一定长度时给英文候选 */
     private const val MIN_CODE_LENGTH = 3
 
+    /** 用户自造词的最低编码长度：两键即可出自己造的短词 */
+    private const val MIN_USER_CODE_LENGTH = 2
+
     /** 单个单词最多展开多少种键位写法（同一个词里多个「多键字母」时防止组合爆炸） */
     private const val MAX_LX17_VARIANTS = 32
 
@@ -51,6 +54,38 @@ object EnglishCandidatePredictor {
         val bucket = (if (isT9) t9Index[code] else lx17Index[code]) ?: return emptyList()
         return bucket
     }
+
+    /**
+     * 用户自造英文词：精确命中的排前面，其次是前缀命中（长词打到一半就能先出）。
+     *
+     * 用户词不受 [MIN_CODE_LENGTH] 限制——两三键就能敲完的词（如 ad、ai）本来就该出；
+     * 前缀命中仍要求编码够长，否则两个键会把用户词表里同前缀的词全炸出来。
+     */
+    fun predictUserWords(rawComposition: String, isT9: Boolean): List<String> {
+        val code = normalizeCode(rawComposition)
+        if (code.length < MIN_USER_CODE_LENGTH) return emptyList()
+        val words = EnglishWordStore.list()
+        if (words.isEmpty()) return emptyList()
+        val exact = ArrayList<String>(2)
+        val prefix = ArrayList<String>(2)
+        for (word in words) {
+            val codes = if (isT9) listOf(t9CodeOf(word)) else lx17CodesOf(word)
+            if (codes.any { it == code }) {
+                exact.add(word)
+            } else if (code.length >= MIN_CODE_LENGTH && codes.any { it.startsWith(code) }) {
+                prefix.add(word)
+            }
+        }
+        if (exact.isEmpty() && prefix.isEmpty()) return emptyList()
+        return (exact + prefix).distinct()
+    }
+
+    /** 设置页展示用：该词在 9 键上的键码 */
+    fun t9CodeOfWord(word: String): String = t9CodeOf(word.trim().lowercase())
+
+    /** 设置页展示用：该词在乱序 17 键上的首选键码 */
+    fun lx17CodeOfWord(word: String): String =
+        lx17CodesOf(word.trim().lowercase()).firstOrNull().orEmpty()
 
     /** 键盘切到 9 键/17 键时提前把索引建好，避免第一次按键时才解码卡顿 */
     fun preload() {

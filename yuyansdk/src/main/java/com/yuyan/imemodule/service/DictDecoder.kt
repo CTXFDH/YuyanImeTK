@@ -170,25 +170,47 @@ object DictDecoder {
     /** 中英混输：这一轮列出来的 9 键 / 乱序 17 键英文候选 */
     private var currentEnglishItems: List<CandidateListItem> = emptyList()
 
+    /** 其中属于用户自造英文词的那部分：它们要压在中文候选前面，永远排第一 */
+    private var currentUserEnglishItems: List<CandidateListItem> = emptyList()
+
     /**
      * 中英混输：当前键位编码能对上的英文单词。
      *
      * 9 键 / 乱序 17 键送给引擎的编码本身就是键位字母串，英文单词逐字母映射后落在同一串上，
      * 所以这里拿原始编码直接查英文词表即可（拼音全键不走这条路，引擎自己的 echo 就是单词）。
      * 开关沿用「输入设置 → 中英混输」，之前只对拼音全键生效，现在一并覆盖 9 键与乱序 17 键。
+     *
+     * 用户自造词（用户词库 → 英文自造词）优先于内置词表，且排在最前面。
      */
     private fun buildEnglishCandidates(): List<CandidateListItem> {
-        if (!AppPrefs.getInstance().input.cnEnInput.getValue()) return emptyList()
+        if (!AppPrefs.getInstance().input.cnEnInput.getValue()) {
+            currentUserEnglishItems = emptyList()
+            return emptyList()
+        }
         val layout = InputModeSwitcher.skbLayout
         val isT9 = layout == InputModeSwitcher.MASK_SKB_LAYOUT_T9_PINYIN
         val isLx17 = layout == InputModeSwitcher.MASK_SKB_LAYOUT_LX17
-        if (!isT9 && !isLx17) return emptyList()
+        if (!isT9 && !isLx17) {
+            currentUserEnglishItems = emptyList()
+            return emptyList()
+        }
         val code = RimeEngine.rawComposition
-        if (code.isBlank()) return emptyList()
-        EnglishCandidatePredictor.preload()
-        return EnglishCandidatePredictor.predict(code, isT9)
+        if (code.isBlank()) {
+            currentUserEnglishItems = emptyList()
+            return emptyList()
+        }
+        val userItems = EnglishCandidatePredictor.predictUserWords(code, isT9)
             .take(ENGLISH_MAX_CANDIDATES)
             .map { CandidateListItem(ENGLISH_COMMENT, it) }
+        currentUserEnglishItems = userItems
+        EnglishCandidatePredictor.preload()
+        val dictItems = EnglishCandidatePredictor.predict(code, isT9)
+            .asSequence()
+            .filter { word -> userItems.none { it.text.equals(word, ignoreCase = true) } }
+            .take(ENGLISH_MAX_CANDIDATES)
+            .map { CandidateListItem(ENGLISH_COMMENT, it) }
+            .toList()
+        return userItems + dictItems
     }
 
     /**
@@ -215,7 +237,9 @@ object DictDecoder {
         return if (hasRare) 0 else minOf(ENGLISH_SLOT_INDEX, base.size)
     }
 
-    /** 英文候选按 [englishInsertIndex] 定下的位置插入，并跳过与已有候选重复的词 */
+    /**
+     * 英文候选合并：用户自造词直接压在最前面，内置词表词仍按 [englishInsertIndex] 定的位置插。
+     */
     private fun mergeEnglishCandidates(
         base: List<CandidateListItem>,
         english: List<CandidateListItem>
@@ -223,14 +247,29 @@ object DictDecoder {
         if (english.isEmpty()) return base
         val existing = HashSet<String>(base.size)
         for (item in base) existing.add(item.text.lowercase())
-        val items = english.filter { it.text.lowercase() !in existing }
-        if (items.isEmpty()) return base
+        val userTexts = currentUserEnglishItems.mapTo(HashSet()) { it.text.lowercase() }
+        val userItems = english.filter {
+            val text = it.text.lowercase()
+            text in userTexts && text !in existing
+        }
+        val dictItems = english.filter {
+            val text = it.text.lowercase()
+            text !in userTexts && text !in existing
+        }
+        if (userItems.isEmpty() && dictItems.isEmpty()) return base
+        if (dictItems.isEmpty()) {
+            return ArrayList<CandidateListItem>(base.size + userItems.size).apply {
+                addAll(userItems)
+                addAll(base)
+            }
+        }
         val insertAt = englishInsertIndex(base)
-        val merged = ArrayList<CandidateListItem>(base.size + items.size)
-        merged.addAll(base.subList(0, insertAt))
-        merged.addAll(items)
-        merged.addAll(base.subList(insertAt, base.size))
-        return merged
+        return ArrayList<CandidateListItem>(base.size + userItems.size + dictItems.size).apply {
+            addAll(userItems)
+            addAll(base.subList(0, insertAt))
+            addAll(dictItems)
+            addAll(base.subList(insertAt, base.size))
+        }
     }
 
     /** 若该位置是中英混输的英文候选，取出单词并清空编码，随后由调用方上屏 */
@@ -252,6 +291,7 @@ object DictDecoder {
         isEmailSuggesting = false
         isAssociate = false
         currentEnglishItems = emptyList()
+        currentUserEnglishItems = emptyList()
         justCommittedAssociateWord = false
         sessionCommittedText = ""
         activeCandidate = 0
@@ -505,6 +545,7 @@ object DictDecoder {
         if (candidates.isEmpty()) {
             isAssociate = false
             currentEnglishItems = emptyList()
+            currentUserEnglishItems = emptyList()
             updateCandidatesValue(emailItems)
             return
         }
