@@ -60,6 +60,7 @@ import com.yuyan.imemodule.keyboard.container.CandidatesContainer
 import com.yuyan.imemodule.keyboard.container.ClipBoardContainer
 import com.yuyan.imemodule.keyboard.container.InputBaseContainer
 import com.yuyan.imemodule.manager.layout.CustomLinearLayoutManager
+import com.yuyan.imemodule.utils.KeyboardLoaderUtil
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.delay
@@ -297,6 +298,8 @@ class CandidatesBar(context: Context?, attrs: AttributeSet?) : RelativeLayout(co
                     true
                 }
             }
+            // 左上 Logo 往右下滑动：进入左手单手模式
+            setupOneHandSwipe(mIvMenuSetting, KeyboardOneHandedMod.LEFT, requireRightward = true)
             updateLogoView()
             mLlContainer = LinearLayout(context).apply {
                 gravity = Gravity.CENTER_VERTICAL
@@ -430,6 +433,8 @@ class CandidatesBar(context: Context?, attrs: AttributeSet?) : RelativeLayout(co
                 applyCircleBackground(this, activeTheme.keyTextColor)
                 layoutParams = LinearLayout.LayoutParams(menuHeight, menuHeight, 0f).apply { marginEnd = dp(10); gravity = Gravity.CENTER_VERTICAL }
             }
+            // 右上折叠键盘按钮往左下滑动：进入右手单手模式
+            setupOneHandSwipe(mMenuRightArrowBtnRight, KeyboardOneHandedMod.RIGHT, requireRightward = false)
             mCloseAssociateBtnRight = ImageView(context).apply {
                 isClickable = true
                 isEnabled = true
@@ -478,6 +483,71 @@ class CandidatesBar(context: Context?, attrs: AttributeSet?) : RelativeLayout(co
             )
         }
         mCandidatesMenuAdapter.notifyChanged()
+    }
+
+    /**
+     * 非输入状态下的单手模式手势：
+     * - 左上 Logo 从左上往右下滑动 → 左手单手模式
+     * - 右侧折叠键盘按钮从右上往左下滑动 → 右手单手模式
+     * 仅在未开启单手模式时生效；已处于单手模式时不再响应，退出走单手留白区的按钮。
+     * 手势与点击共存：未达到阈值的短按/轻点仍走原有点击逻辑。
+     */
+    private fun setupOneHandSwipe(view: View?, target: KeyboardOneHandedMod, requireRightward: Boolean) {
+        view ?: return
+        view.setOnTouchListener(object : View.OnTouchListener {
+            private var downX = 0f
+            private var downY = 0f
+            private var tracking = false
+
+            override fun onTouch(v: View, event: MotionEvent): Boolean {
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        downX = event.rawX
+                        downY = event.rawY
+                        // 只在非输入状态、且当前不在单手模式时接管手势
+                        tracking = !isEditMode && DictDecoder.isCandidatesEmpty &&
+                            !AppPrefs.getInstance().keyboardSetting.oneHandedModSwitch.getValue()
+                    }
+                    MotionEvent.ACTION_UP -> {
+                        val matched = tracking && isOneHandSwipe(downX, downY, event.rawX, event.rawY, requireRightward)
+                        tracking = false
+                        if (matched) {
+                            DevicesUtils.tryVibrate(v)
+                            applyOneHandMode(target)
+                            return true
+                        }
+                    }
+                    MotionEvent.ACTION_CANCEL -> tracking = false
+                }
+                return false
+            }
+        })
+    }
+
+    /** 判定是否为「斜向下方」的手势滑动 */
+    private fun isOneHandSwipe(downX: Float, downY: Float, upX: Float, upY: Float, requireRightward: Boolean): Boolean {
+        val dx = upX - downX
+        val dy = upY - downY
+        val minDy = dp(24f).toFloat()
+        if (dy < minDy) return false                     // 必须明显向下
+        if (kotlin.math.abs(dx) < dy * 0.5f) return false // 斜度要够，竖直下滑不算
+        return if (requireRightward) dx > 0 else true     // Logo 要求往右下；折叠键左右斜下都可
+    }
+
+    /** 直接切到指定单手模式（左手 / 右手），并按既有流程重建键盘 */
+    private fun applyOneHandMode(target: KeyboardOneHandedMod) {
+        val keyboardSetting = AppPrefs.getInstance().keyboardSetting
+        val enabled = keyboardSetting.oneHandedModSwitch.getValue()
+        if (enabled && keyboardSetting.oneHandedMod.getValue() == target) return
+        if (!enabled) {
+            instance.keyboardModeFloat = false
+        }
+        keyboardSetting.oneHandedModSwitch.setValue(true)
+        keyboardSetting.oneHandedMod.setValue(target)
+        instance.initData()
+        KeyboardLoaderUtil.instance.clearKeyboardMap()
+        KeyboardManager.instance.clearKeyboard()
+        KeyboardManager.instance.switchKeyboard()
     }
 
     fun setBarEditMode(enable: Boolean) {
