@@ -68,6 +68,13 @@ open class InputBaseContainer(context: Context?, inputView: InputView) : BaseCon
         com.yuyan.imemodule.utils.KeyboardLoaderUtil.instance.clearKeyboardMap()
         updateCandidatesOverlayState()
         updateSkbLayout()
+        if (mIsExpanded) {
+            // 中筛展开后会把键盘切成“左筛”排布（符号键跑到左下角），布局重建完要重算一次叠层边界，
+            // 否则叠层还按旧布局的中间符号键起算，左边一列按键会露在候选词外面。
+            updateCandidatesOverlayState()
+            mCandidatesGridOverlay?.bringToFront()
+            mDeleteButton?.bringToFront()
+        }
     }
 
     open fun isCandidatesExpanded(): Boolean = mIsExpanded
@@ -188,6 +195,7 @@ open class InputBaseContainer(context: Context?, inputView: InputView) : BaseCon
             val isT9 = InputModeSwitcher.isChineseT9
             val isLx17 = InputModeSwitcher.skbLayout == InputModeSwitcher.MASK_SKB_LAYOUT_LX17
             val isQwertyPinyin = InputModeSwitcher.skbLayout == InputModeSwitcher.MASK_SKB_LAYOUT_QWERTY_PINYIN
+            val isQwertyAbc = InputModeSwitcher.skbLayout == InputModeSwitcher.MASK_SKB_LAYOUT_QWERTY_ABC
             val isStrokeFilterEnabled = AppPrefs.getInstance().keyboardSetting.filterMode.getValue() == com.yuyan.imemodule.prefs.behavior.FilterMode.STROKE
             val lx17PrefixMode = AppPrefs.getInstance().keyboardSetting.lx17PrefixMode.getValue()
             val isTopMode = (isLx17 && lx17PrefixMode == Lx17PrefixMode.Top) || (isQwertyPinyin && isStrokeFilterEnabled)
@@ -197,13 +205,24 @@ open class InputBaseContainer(context: Context?, inputView: InputView) : BaseCon
 
             val topBarHeight = if (isTopMode) DevicesUtils.dip2px(30f) else 0
 
+            // 左筛/9键的左侧是一条竖列，最下面是符号键：叠层必须在整列右侧起算，
+            // 否则符号键会被“画到只剩一条边”而看起来像是被隐藏了。
+            // 乱序 17 左筛的符号键不是独立 holder，而是最后一行的第一个键（code = USER_KEYCODE_SYMBOL），
+            // 所以两种来源都取一下，取更靠右的那个作为叠层左边界。
+            val lastRowFirstIsSymbol = lastRowFirstKey?.code == InputModeSwitcher.USER_KEYCODE_SYMBOL
+            val symbolKeyRight = maxOf(
+                softKeySymbolHolder?.mRight ?: 0,
+                if (lastRowFirstIsSymbol) (lastRowFirstKey?.mRight ?: 0) else 0
+            )
+            val symbolColumnRight = symbolKeyRight + (softKeyboard?.keyXMargin ?: 0)
+
             val leftOffset = if (isStroke) {
                 0
             } else if (isLx17 && (lx17PrefixMode == Lx17PrefixMode.None || lx17PrefixMode == Lx17PrefixMode.Top)) {
                 0
             } else if (isT9 || isLx17) {
-                if (softKeySymbolHolder != null && softKeySymbolHolder.mLeft == 0 && softKeySymbolHolder.mTop == 0) {
-                    softKeySymbolHolder.mRight + softKeyboard.keyXMargin
+                if (symbolKeyRight > 0) {
+                    symbolColumnRight
                 } else if (isT9) {
                     (EnvironmentSingleton.instance.skbWidth * 0.185f).toInt()
                 } else {
@@ -213,8 +232,11 @@ open class InputBaseContainer(context: Context?, inputView: InputView) : BaseCon
                 0
             }
 
-            val bottomMargin = if (isTopMode && lastRowFirstKey != null && lastRowFirstKey.mTop > 0) {
-                (EnvironmentSingleton.instance.skbHeight - (topBarHeight + lastRowFirstKey.mTop)).coerceAtLeast(0)
+            // 顶筛 / 9 键 / 乱序 17 键：候选展开后把最下面那一行（123/空格/中英/回车…）也一起让给候选词，
+            // 叠层直接铺到底；左侧那一列（符号键 + 笔画筛选）不在叠层范围里，仍然保留。
+            val coverLastRow = isTopMode || isT9 || isLx17 || isQwertyAbc
+            val bottomMargin = if (coverLastRow) {
+                0
             } else if (lastRowFirstKey != null && lastRowFirstKey.mTop > 0) {
                 (EnvironmentSingleton.instance.skbHeight - lastRowFirstKey.mTop).coerceAtLeast(0)
             } else {
@@ -237,9 +259,44 @@ open class InputBaseContainer(context: Context?, inputView: InputView) : BaseCon
                 mCandidatesGridOverlay?.layoutParams = params
             }
 
-            val delParams = LayoutParams(wrapContent, wrapContent).apply {
-                bottomOfParent(bottomMargin + DevicesUtils.dip2px(10f))
-                rightOfParent(DevicesUtils.dip2px(10f))
+            // 悬浮删除键跟着当前布局自己的删除键走（尺寸退回偏小的那版，约键面 0.8）。
+            // 9 键布局的删除键在右上角，展开候选后会把右上角那个候选字挡住，所以要把它挪到右下角：
+            // 这种“删除键在上半屏”的布局，改成贴回车键那一格的右下角落位。
+            val layoutDeleteKey = softKeyboard?.getKeyByCode(KeyEvent.KEYCODE_DEL)
+            val kbView = mMajorView
+            val delParams = if (layoutDeleteKey != null && layoutDeleteKey.mBottom > 0 && kbView != null) {
+                val xm = softKeyboard?.keyXMargin ?: 0
+                val ym = softKeyboard?.keyYMargin ?: 0
+                val keyVisibleW = ((layoutDeleteKey.mRight - layoutDeleteKey.mLeft) - 2 * xm)
+                    .coerceAtLeast(DevicesUtils.dip2px(28f))
+                val keyVisibleH = ((layoutDeleteKey.mBottom - layoutDeleteKey.mTop) - 2 * ym)
+                    .coerceAtLeast(DevicesUtils.dip2px(28f))
+                // 悬浮删除键在所有布局用同一个固定尺寸（44dp 方键），不随各布局的键宽高变化，
+                // 这样 9 键、26 键、乱序 17 展开后看起来是同样大小。
+                val delSide = DevicesUtils.dip2px(44f)
+                val delW = delSide
+                val delH = delSide
+
+                val deleteKeyIsLow = layoutDeleteKey.mTop > kbView.height / 2
+                val enterKey = softKeyboard?.getKeyByCode(KeyEvent.KEYCODE_ENTER)
+                if (deleteKeyIsLow || enterKey == null) {
+                    LayoutParams(delW, delH).apply {
+                        leftOfParent(kbView.left + layoutDeleteKey.mLeft + xm + (keyVisibleW - delW) / 2)
+                        topOfParent(kbView.top + layoutDeleteKey.mTop + ym + (keyVisibleH - delH) / 2)
+                    }
+                } else {
+                    // 回车键那一格的右下角，再往上抬半格多一点，别贴着屏幕底边
+                    val lift = (keyVisibleH * 0.62f).toInt()
+                    LayoutParams(delW, delH).apply {
+                        leftOfParent(kbView.left + enterKey.mRight - xm - delW)
+                        topOfParent(kbView.top + enterKey.mBottom - ym - delH - lift)
+                    }
+                }
+            } else {
+                LayoutParams(wrapContent, wrapContent).apply {
+                    bottomOfParent(bottomMargin + DevicesUtils.dip2px(10f))
+                    rightOfParent(DevicesUtils.dip2px(10f))
+                }
             }
 
             if (mDeleteButton?.parent == null) {
@@ -255,7 +312,7 @@ open class InputBaseContainer(context: Context?, inputView: InputView) : BaseCon
             mCandidatesGridOverlay?.setBackgroundColor(candidatesBackdropColor())
             mCandidatesGridOverlay?.visibility = VISIBLE
             mDeleteButton?.visibility = VISIBLE
-            mMajorView?.setCandidateOverlayBounds(leftOffset.toFloat(), overlayBottom.toFloat())
+            mMajorView?.setCandidateOverlayBounds(leftOffset.toFloat(), overlayBottom.toFloat(), coverLastRow)
             mCandidatesAdapter?.notifyDataSetChanged()
         } else {
             mCandidatesGridOverlay?.visibility = GONE

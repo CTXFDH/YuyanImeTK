@@ -75,6 +75,8 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
     protected var mDirtyRect = Rect()
     private var candidateOverlayLeft = -1f
     private var candidateOverlayBottom = -1f
+    // 顶筛模式展开候选时，连最后一行（空格/回车那一行）也一起让给候选词
+    private var candidateOverlayCoverLastRow = false
 
     /** 主题预览专用：>0 时覆盖全局环境里的尺寸与字号，保证预览始终是竖屏观感 */
     var previewWidthOverride = 0
@@ -82,10 +84,11 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
     var previewKeyTextSizeOverride = 0
     var previewKeyTextSmallSizeOverride = 0
 
-    fun setCandidateOverlayBounds(left: Float, bottom: Float) {
-        if (candidateOverlayLeft != left || candidateOverlayBottom != bottom) {
+    fun setCandidateOverlayBounds(left: Float, bottom: Float, coverLastRow: Boolean = false) {
+        if (candidateOverlayLeft != left || candidateOverlayBottom != bottom || candidateOverlayCoverLastRow != coverLastRow) {
             candidateOverlayLeft = left
             candidateOverlayBottom = bottom
+            candidateOverlayCoverLastRow = coverLastRow
             mBuffer = null
             mKeyboardChanged = true
             invalidateView()
@@ -341,9 +344,17 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
             val isTouchBottom = isCornerAdaptEnabled && DevicesUtils.isKeyboardTouchingScreenBottom(this@TextKeyboard)
             val detectedScreenRadiusPx = if (isTouchBottom) DevicesUtils.getScreenBottomCornerRadiusPx(this@TextKeyboard) else 0f
 
+            // 覆盖最后一行时，左下角的符号键要留着：它不占候选区（叠层从符号列右侧起算）
+            val keptSymbolKey = mSoftKeyboard!!.getKeyByCode(InputModeSwitcher.USER_KEYCODE_LEFT_SYMBOL)
+
             for (softKeys in mSoftKeyboard!!.mKeyRows) {
                 for (softKey in softKeys) {
-                    val isLastRow = softKey.mTop >= lastRowTop - 2
+                    val isLeftSymbolKey = (softKey === keptSymbolKey ||
+                            softKey.code == InputModeSwitcher.USER_KEYCODE_SYMBOL ||
+                            softKey.code == InputModeSwitcher.USER_KEYCODE_LEFT_SYMBOL) &&
+                            candidateOverlayLeft >= 0f &&
+                            softKey.mRight <= candidateOverlayLeft + 4
+                    val isLastRow = (!candidateOverlayCoverLastRow || isLeftSymbolKey) && softKey.mTop >= lastRowTop - 2
                     val isCovered = !isLastRow && candidateOverlayLeft >= 0f &&
                             candidateOverlayBottom >= 0f &&
                             softKey.mRight > candidateOverlayLeft &&
