@@ -207,6 +207,13 @@ class CandidateView(context: Context, private val service: ImeService) : IKeyboa
     }
 
     fun chooseAndUpdate(candId: Int = mSkbCandidatesBarView.getActiveCandNo()) {
+        // 中英混输：9 键 / 乱序 17 键点英文候选，整串编码都给这个单词，直接上屏
+        DictDecoder.takeEnglishCandidate(candId)?.let { word ->
+            service.commitText(StringUtils.converted2FlowerTypeface(word))
+            service.finishComposingText()
+            resetToIdleState()
+            return
+        }
         // 邮箱联想：点选即补齐域名，不参与英文模式的追加空格逻辑
         DictDecoder.takeEmailCandidate(candId)?.let { domain ->
             service.commitText(domain)

@@ -162,7 +162,9 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
             R.string.chinese_association_date, "chinese_association_date_enable", true
         )
 
-        val cnEnInput = switch(R.string.cn_en_input, "cn_en_input_enable", true)
+        val cnEnInput = switch(
+            R.string.cn_en_input, "cn_en_input_enable", true, R.string.cn_en_input_summary
+        )
 
         val chineseCharFilterMode = list(
             R.string.chinese_char_filter_mode_title,

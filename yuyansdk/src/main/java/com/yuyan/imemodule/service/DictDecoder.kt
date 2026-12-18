@@ -108,6 +108,15 @@ object DictDecoder {
 
     private const val EMAIL_MAX_CANDIDATES = 6
 
+    /** 中英混输英文候选的候选栏位置：第 3 个（下标 2） */
+    private const val ENGLISH_SLOT_INDEX = 2
+
+    /** 中英混输每轮最多补几条英文词，避免占满候选栏 */
+    private const val ENGLISH_MAX_CANDIDATES = 2
+
+    /** 中英混输英文候选的标记（复用引擎候选的 comment 字段，只做标记不显示） */
+    private const val ENGLISH_COMMENT = "🔤"
+
     /** 当前这一轮列出来的域名候选（用于判断点中的是不是域名） */
     private var currentEmailItems: List<CandidateListItem> = emptyList()
 
@@ -158,12 +167,67 @@ object DictDecoder {
         return item.text
     }
 
+    /** 中英混输：这一轮列出来的 9 键 / 乱序 17 键英文候选 */
+    private var currentEnglishItems: List<CandidateListItem> = emptyList()
+
+    /**
+     * 中英混输：当前键位编码能对上的英文单词。
+     *
+     * 9 键 / 乱序 17 键送给引擎的编码本身就是键位字母串，英文单词逐字母映射后落在同一串上，
+     * 所以这里拿原始编码直接查英文词表即可（拼音全键不走这条路，引擎自己的 echo 就是单词）。
+     * 开关沿用「输入设置 → 中英混输」，之前只对拼音全键生效，现在一并覆盖 9 键与乱序 17 键。
+     */
+    private fun buildEnglishCandidates(): List<CandidateListItem> {
+        if (!AppPrefs.getInstance().input.cnEnInput.getValue()) return emptyList()
+        val layout = InputModeSwitcher.skbLayout
+        val isT9 = layout == InputModeSwitcher.MASK_SKB_LAYOUT_T9_PINYIN
+        val isLx17 = layout == InputModeSwitcher.MASK_SKB_LAYOUT_LX17
+        if (!isT9 && !isLx17) return emptyList()
+        val code = RimeEngine.rawComposition
+        if (code.isBlank()) return emptyList()
+        EnglishCandidatePredictor.preload()
+        return EnglishCandidatePredictor.predict(code, isT9)
+            .take(ENGLISH_MAX_CANDIDATES)
+            .map { CandidateListItem(ENGLISH_COMMENT, it) }
+    }
+
+    /** 英文候选固定插在第 3 个位置（前面不足 2 个候选时排在末尾），并跳过与已有候选重复的词 */
+    private fun mergeEnglishCandidates(
+        base: List<CandidateListItem>,
+        english: List<CandidateListItem>
+    ): List<CandidateListItem> {
+        if (english.isEmpty()) return base
+        val existing = HashSet<String>(base.size)
+        for (item in base) existing.add(item.text.lowercase())
+        val items = english.filter { it.text.lowercase() !in existing }
+        if (items.isEmpty()) return base
+        val insertAt = minOf(ENGLISH_SLOT_INDEX, base.size)
+        val merged = ArrayList<CandidateListItem>(base.size + items.size)
+        merged.addAll(base.subList(0, insertAt))
+        merged.addAll(items)
+        merged.addAll(base.subList(insertAt, base.size))
+        return merged
+    }
+
+    /** 若该位置是中英混输的英文候选，取出单词并清空编码，随后由调用方上屏 */
+    fun takeEnglishCandidate(candId: Int): String? {
+        if (currentEnglishItems.isEmpty()) return null
+        val item = candidatesLiveData.value?.getOrNull(candId) ?: return null
+        if (currentEnglishItems.none { it.text == item.text }) return null
+        currentEnglishItems = emptyList()
+        // 整串编码都归这个英文词，清掉不再让引擎残留拼音
+        RimeEngine.reset()
+        updateCandidatesValue(emptyList())
+        return item.text
+    }
+
     /**
      * 重置候选词
      */
     fun reset() {
         isEmailSuggesting = false
         isAssociate = false
+        currentEnglishItems = emptyList()
         justCommittedAssociateWord = false
         sessionCommittedText = ""
         activeCandidate = 0
@@ -400,18 +464,23 @@ object DictDecoder {
         }
         val emailItems = currentEmailItems
 
+        // 中英混输：9 键 / 乱序 17 键的英文候选插在第 3 位
+        val englishItems = buildEnglishCandidates()
+        currentEnglishItems = englishItems
+
         val candidates = RimeEngine.showCandidates
         val showComposition = RimeEngine.showComposition
 
         if (showComposition.isNotBlank() && candidates.isEmpty()) {
             isAssociate = false
             val filtered = filterRareCandidates(listOf(CandidateListItem("", showComposition)))
-            updateCandidatesValue(filtered + emailItems)
+            updateCandidatesValue(mergeEnglishCandidates(filtered, englishItems) + emailItems)
             return
         }
 
         if (candidates.isEmpty()) {
             isAssociate = false
+            currentEnglishItems = emptyList()
             updateCandidatesValue(emailItems)
             return
         }
@@ -419,7 +488,7 @@ object DictDecoder {
         isAssociate = showComposition.isBlank()
         var filtered = filterCandidatesByStrokeSequence(candidates, activeStrokeFilterSequence)
         filtered = filterRareCandidates(filtered)
-        updateCandidatesValue(filtered + emailItems)
+        updateCandidatesValue(mergeEnglishCandidates(filtered, englishItems) + emailItems)
     }
 
     /**

@@ -18,6 +18,9 @@ object RimeEngine {
     private val keyRecordStack = KeyRecordStack()
     var showCandidates: List<CandidateListItem> = emptyList() // 所有待展示的候选词
     var showComposition: String = "" // 候选词上方展示的拼音
+    /** 引擎原始编码（9 键 / 乱序 17 键是键位字母串，拼音全键是拼音字母），用于中英混输的英文解码 */
+    val rawComposition: String
+        get() = Rime.compositionText
     var preCommitText: String = "" // 待提交的文字
     /** 导入词库候选在候选栏中的起始下标；-1 表示当前候选没有导入词。导入词统一排在引擎候选之后，避免抢位。 */
     var importedStart: Int = -1
