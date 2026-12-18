@@ -22,7 +22,13 @@ object BdsThemeImporter {
     fun import(context: Context, uri: Uri): Theme.Custom? {
         val tempFile = File(context.cacheDir, "bds_${System.currentTimeMillis()}.bds")
         val tempDir = File(context.cacheDir, "bds_unpack_${System.currentTimeMillis()}")
-        return try {
+        // 本次导入已经落盘的主题名；失败回滚时要把它们连同共享资源一起清掉，
+        // 不能在 .bds_shared / theme 目录下留下没用的半成品。
+        val importedNames = mutableListOf<String>()
+        // 正在写盘、还没算成功的那个主题名：中途抛异常时也要一起清掉
+        var pendingName: String? = null
+        var sharedRoot: File? = null
+        try {
             context.contentResolver.openInputStream(uri)?.use { input ->
                 tempFile.outputStream().use { output -> input.copyTo(output) }
             } ?: return null
@@ -51,11 +57,12 @@ object BdsThemeImporter {
             if (!hasLight && !hasDark) return null
 
             // 浅色和深色共用一份解包资源，避免同一套皮肤占两倍存储。
-            val sharedRoot = File(
+            val createdSharedRoot = File(
                 ThemeFilesManager.dir,
                 ".bds_shared/${System.currentTimeMillis()}_${safeName.hashCode()}"
             ).apply { mkdirs() }
-            tempDir.copyRecursively(sharedRoot, overwrite = true)
+            sharedRoot = createdSharedRoot
+            tempDir.copyRecursively(createdSharedRoot, overwrite = true)
 
             var primary: Theme.Custom? = null
 
@@ -64,12 +71,20 @@ object BdsThemeImporter {
                     if (hasDark) "$safeName 浅色" else safeName
                 )
                 val skin = BdsSkinLoader.load(tempDir, lightName, preferDark = false)
-                val variant = skin.port ?: skin.land ?: return null
-                val theme = deriveTheme(lightName, skin, variant)
-                ThemeFilesManager.saveThemeFiles(theme)
-                linkSkin(lightName, sharedRoot, dark = false)
-                BdsSkinRepository.invalidate(lightName)
-                primary = theme
+                val variant = skin.port ?: skin.land
+                if (variant != null) {
+                    val theme = deriveTheme(lightName, skin, variant)
+                    pendingName = lightName
+                    ThemeFilesManager.saveThemeFiles(theme)
+                    linkSkin(lightName, createdSharedRoot, dark = false)
+                    BdsSkinRepository.invalidate(lightName)
+                    importedNames += lightName
+                    pendingName = null
+                    primary = theme
+                } else {
+                    // 这套浅色资源解析不出任何可用布局：别把空主题目录留在主题列表里
+                    ThemeFilesManager.deleteThemeFileByName(lightName)
+                }
             }
 
             if (hasDark) {
@@ -77,21 +92,39 @@ object BdsThemeImporter {
                     if (hasLight) "$safeName 深色" else safeName
                 )
                 val skin = BdsSkinLoader.load(tempDir, darkName, preferDark = true)
-                val variant = skin.port ?: skin.land ?: return primary
-                val theme = deriveTheme(darkName, skin, variant)
-                ThemeFilesManager.saveThemeFiles(theme)
-                linkSkin(darkName, sharedRoot, dark = true)
-                BdsSkinRepository.invalidate(darkName)
-                if (primary == null) primary = theme
+                val variant = skin.port ?: skin.land
+                if (variant != null) {
+                    val theme = deriveTheme(darkName, skin, variant)
+                    pendingName = darkName
+                    ThemeFilesManager.saveThemeFiles(theme)
+                    linkSkin(darkName, createdSharedRoot, dark = true)
+                    BdsSkinRepository.invalidate(darkName)
+                    importedNames += darkName
+                    pendingName = null
+                    if (primary == null) primary = theme
+                } else {
+                    ThemeFilesManager.deleteThemeFileByName(darkName)
+                }
             }
 
-            return primary
+            return if (importedNames.isEmpty()) null else primary
         } catch (e: Exception) {
             android.util.Log.e("BdsThemeImporter", "导入 .bds 失败: ${e.message}", e)
-            null
+            // 异常中断时整体回滚：浅色已经生成、深色中途抛异常也算导入失败，
+            // 不能留下一个"失败但看起来成功"的主题。
+            importedNames.forEach { runCatching { ThemeFilesManager.deleteThemeFileByName(it) } }
+            importedNames.clear()
+            pendingName?.let { runCatching { ThemeFilesManager.deleteThemeFileByName(it) } }
+            pendingName = null
+            return null
         } finally {
             tempFile.delete()
             tempDir.deleteRecursively()
+            // 一个主题都没生成出来（解析失败 / 抛异常）：本次解包出来的资源、已经写了一半的
+            // 主题目录都回收掉，用户重试导入不会看到一堆失败残留。
+            if (importedNames.isEmpty()) {
+                sharedRoot?.deleteRecursively()
+            }
         }
     }
 

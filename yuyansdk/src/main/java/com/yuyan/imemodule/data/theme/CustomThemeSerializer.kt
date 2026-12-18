@@ -55,6 +55,10 @@ object CustomThemeSerializer : JsonTransformingSerializer<Theme.Custom>(Theme.Cu
                 }
             }
         }
+        // 只留当前主题结构认识的字段：旧版本写进 theme.json 的已废弃字段
+        // （例如 arrowButtonBackgroundColor、keyboardAlpha）会让严格模式的解析直接失败，
+        // 法规化后统一丢弃，再回写就是干净的新格式。
+        mutableMap.keys.retainAll(knownFieldNames)
         return JsonObject(mutableMap)
     }
 
@@ -349,4 +353,11 @@ object CustomThemeSerializer : JsonTransformingSerializer<Theme.Custom>(Theme.Cu
 
     private const val VERSION = "version"
     private const val CURRENT_VERSION = "2.0"
+
+    /** 当前 [Theme.Custom] 序列化结构里真实存在的字段名 */
+    private val knownFieldNames: Set<String> by lazy {
+        val descriptor = Theme.Custom.serializer().descriptor
+        (0 until descriptor.elementsCount)
+            .mapTo(HashSet()) { descriptor.getElementName(it) }
+    }
 }

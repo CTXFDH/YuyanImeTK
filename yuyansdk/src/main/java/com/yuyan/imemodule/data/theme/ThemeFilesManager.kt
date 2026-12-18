@@ -7,6 +7,9 @@ object ThemeFilesManager {
 
     val dir = File(Launcher.instance.context.getExternalFilesDir(null), "theme").also { it.mkdirs() }
 
+    private const val BDS_SHARED_DIR = ".bds_shared"
+    private val BDS_POINTER_FILES = listOf("bds_skin_path.txt", "bds_skin_mode.txt")
+
     fun getThemeDir(themeName: String): File {
         return File(dir, themeName).apply { mkdirs() }
     }
@@ -45,19 +48,65 @@ object ThemeFilesManager {
 
     fun saveThemeFiles(theme: Theme.Custom, oldName: String? = null) {
         if (!oldName.isNullOrEmpty() && oldName != theme.name) {
+            // 改名时先把百度皮肤的资源指针搬到新目录：皮肤资源在 .bds_shared 里，
+            // 只搬 theme.json 会让新名字的主题丢掉皮肤。
+            migrateBdsSkinPointer(oldName, theme.name)
+            themeFile(theme).writeText(CustomThemeSerializer.encodeToChineseAnnotatedHexJson(theme))
+            // 新目录此时已指向同一份共享资源，删旧目录不会把资源带走。
             deleteThemeFileByName(oldName)
+            return
         }
         themeFile(theme).writeText(CustomThemeSerializer.encodeToChineseAnnotatedHexJson(theme))
     }
 
-    fun deleteThemeFiles(theme: Theme.Custom) {
-        getThemeDir(theme.name).deleteRecursively()
-        File(dir, "${theme.name}.json").delete()
-    }
+    fun deleteThemeFiles(theme: Theme.Custom) = deleteThemeFileByName(theme.name)
 
     fun deleteThemeFileByName(name: String) {
-        getThemeDir(name).deleteRecursively()
+        // 用 peekThemeDir：删一个不存在的主题时不该顺手建出空目录
+        val themeDir = peekThemeDir(name)
+        val sharedSkinRoot = bdsSkinRootOf(themeDir)
+        themeDir.deleteRecursively()
         File(dir, "$name.json").delete()
+        // 百度皮肤的浅色 / 深色是两个主题共用一份 .bds_shared 资源：
+        // 只剩一个时保留资源，两个都删掉才回收。
+        releaseBdsSharedIfUnused(sharedSkinRoot)
+    }
+
+    private fun bdsSkinRootOf(themeDir: File): File? {
+        val pointer = File(themeDir, "bds_skin_path.txt")
+        if (!pointer.isFile) return null
+        return runCatching { File(pointer.readText().trim()) }.getOrNull()
+    }
+
+    private fun migrateBdsSkinPointer(oldName: String, newName: String) {
+        val oldDir = peekThemeDir(oldName)
+        if (!oldDir.isDirectory) return
+        val newDir = getThemeDir(newName)
+        BDS_POINTER_FILES.forEach { fileName ->
+            val src = File(oldDir, fileName)
+            if (!src.isFile) return@forEach
+            runCatching { File(newDir, fileName).writeText(src.readText()) }
+        }
+    }
+
+    private fun releaseBdsSharedIfUnused(root: File?) {
+        if (root == null) return
+        val sharedRootDir = File(dir, BDS_SHARED_DIR)
+        val canonicalRoot = runCatching { root.canonicalFile }.getOrNull() ?: return
+        // 只管 .bds_shared 下的共享目录，其它位置的资源一律不动
+        if (canonicalRoot.parentFile?.canonicalFile != sharedRootDir.canonicalFile) return
+
+        val stillUsed = dir.listFiles()?.any { sub ->
+            sub.isDirectory && sub.name != BDS_SHARED_DIR &&
+                runCatching {
+                    bdsSkinRootOf(sub)?.canonicalFile == canonicalRoot
+                }.getOrDefault(false)
+        } == true
+        if (stillUsed) return
+
+        root.deleteRecursively()
+        // 共享目录空了就一起收掉，不留一个空壳文件夹
+        if (sharedRootDir.listFiles()?.isEmpty() == true) sharedRootDir.delete()
     }
 
     fun listThemes(): MutableList<Theme.Custom> {

@@ -172,8 +172,9 @@ object BundledThemes {
 
     /**
      * 把 [EDITABLE_ASSETS] 里的主题包释放到常规主题目录，当普通自定义主题用。
-     * 标记 = APK lastUpdateTime + 可编辑主题清单哈希：安装版本变化、或随包主题增减时会重新走一遍；
-     * 已存在的主题目录不会被覆盖，所以用户改过的主题不会丢，手动删掉的也不会在同版本内复活。
+     * 标记 = APK lastUpdateTime + 可编辑主题清单哈希：安装版本变化、或随包主题增减时会重新走一遍。
+     * 覆盖安装（有旧标记）时，随包主题一律用新包内容替换掉用户目录里的旧版本，
+     * 避免老格式 theme.json 残留导致主题不显示；同版本内不再覆盖，手动删掉的也不会复活。
      */
     private fun releaseEditableThemes(context: Context, assets: List<String>) {
         val editable = assets.filter { EDITABLE_ASSETS.contains(it) }
@@ -181,12 +182,24 @@ object BundledThemes {
         val sp = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val marker = currentMarker(context) + "#" + editable.sorted().joinToString("|").hashCode()
         if (sp.getString(KEY_MARKER, null) == marker) return
+        // 已经跑过一轮说明是升级安装：这次要清掉用户目录里的旧版本主题
+        val replacingOldThemes = sp.contains(KEY_MARKER)
 
+        var failed = 0
         editable.forEach { asset ->
-            runCatching { releaseOne(context, asset) }
-                .onFailure { Log.w(TAG, "释放主题 $asset 失败: ${it.message}") }
+            runCatching { releaseOne(context, asset, replaceExisting = replacingOldThemes) }
+                .onFailure {
+                    failed++
+                    Log.w(TAG, "释放主题 $asset 失败: ${it.message}")
+                }
         }
-        sp.edit().putString(KEY_MARKER, marker).apply()
+        // 有任何一个没放出来就不写标记：下次启动会整批重试，
+        // 避免一次偶发失败（外部存储没挂载、目录被占用）导致某个随包主题永久缺失。
+        if (failed == 0) {
+            sp.edit().putString(KEY_MARKER, marker).apply()
+        } else {
+            Log.w(TAG, "有 $failed 个随包主题释放失败，下次启动重试")
+        }
     }
 
     /** 安装版本变化（lastUpdateTime 不同）就当作一次新的释放时机 */
@@ -195,7 +208,7 @@ object BundledThemes {
         context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime.toString()
     }.getOrDefault("0")
 
-    private fun releaseOne(context: Context, assetName: String) {
+    private fun releaseOne(context: Context, assetName: String, replaceExisting: Boolean = false) {
         val tempDir = File(context.cacheDir, "bundled_theme_tmp").apply {
             deleteRecursively()
             mkdirs()
@@ -238,8 +251,11 @@ object BundledThemes {
 
         val base = theme ?: return
         val name = base.name.ifEmpty { assetName.substringBeforeLast('.') }
+        // 升级安装：先删掉用户目录里的旧版本副本，再用新包重新铺一遍，
+        // 否则老格式的 theme.json 会一直占着同名目录、新主题反而加载不出来。
+        if (replaceExisting) ThemeFilesManager.deleteThemeFileByName(name)
         val themeDir = ThemeFilesManager.getThemeDir(name)
-        // 已经存在（用户改过或之前装过）就不覆盖
+        // 同版本内已经存在就不覆盖（用户改过的不动，删掉的也不复活）
         if (File(themeDir, "theme.json").exists()) return
 
         val finalLogoPath = logoFile?.let { logo ->
