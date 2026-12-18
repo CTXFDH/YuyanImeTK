@@ -1298,11 +1298,37 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
                 textBeforeCursors.clear()
                 commitText(label)
             }
-            keyCode != 0 -> sendKeyEvent(keyCode)
-            label.isNotEmpty() -> if (SymbolPreset.containsKey(label)) commitPairSymbol(label) else commitText(label)
+            keyCode != 0 -> {
+                learnEnglishWordBeforeSeparator()
+                sendKeyEvent(keyCode)
+            }
+            label.isNotEmpty() -> {
+                learnEnglishWordBeforeSeparator()
+                if (SymbolPreset.containsKey(label)) commitPairSymbol(label) else commitText(label)
+            }
             else -> result = false
         }
         return result
+    }
+
+    /**
+     * 英文自造词：在英文键盘上打完一个词、按下分隔符（空格/回车/标点）之前，
+     * 把这段字母当成一个词记下来，和中文自造词一样自动学习、无需用户维护。
+     *
+     * 英文 26 键开着「英文候选」时字母是先组合、按空格才上屏的，
+     * 所以优先读正在组合的那串；关掉候选时字母一个个直接上屏，就去编辑框里读光标前的词。
+     */
+    private fun learnEnglishWordBeforeSeparator() {
+        runCatching {
+            val composing = DictDecoder.composingStrForCommit
+            if (composing.isNotBlank()) {
+                com.yuyan.imemodule.service.EnglishWordStore.learnFromText(composing)
+            } else {
+                com.yuyan.imemodule.service.EnglishWordStore.learnFromText(
+                    service.getTextBeforeCursor(64)
+                )
+            }
+        }
     }
 
     // 系统按键只处理返回键，当点击返回键且软键盘显示时，隐藏键盘并消费事件
@@ -1325,6 +1351,7 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
     private fun processFunctionKey(event: KeyEvent) {
         when (val keyCode = event.keyCode) {
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_SPACE -> {
+                learnEnglishWordBeforeSeparator()
                 if (DictDecoder.isCandidatesEmpty) {
                     sendKeyEvent(keyCode)
                     resetToIdleState()
@@ -1334,6 +1361,7 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
             }
             KeyEvent.KEYCODE_CLEAR -> resetToIdleState()
             KeyEvent.KEYCODE_ENTER -> {
+                learnEnglishWordBeforeSeparator()
                 if (!DictDecoder.isAssociate && DictDecoder.composingStrForDisplay.isNotBlank()) {
                     commitDecInfoText(DictDecoder.composingStrForCommit)
                 } else {

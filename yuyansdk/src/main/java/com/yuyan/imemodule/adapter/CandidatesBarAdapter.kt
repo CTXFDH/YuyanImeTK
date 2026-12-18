@@ -15,6 +15,7 @@ import com.yuyan.imemodule.callback.OnRecyclerItemClickListener
 import com.yuyan.imemodule.data.theme.Theme
 import com.yuyan.imemodule.data.theme.ThemeManager
 import com.yuyan.imemodule.service.DictDecoder
+import com.yuyan.imemodule.service.EnglishWordStore
 import com.yuyan.imemodule.service.UserDictCandidateDeleter
 import com.yuyan.imemodule.singleton.EnvironmentSingleton.Companion.instance
 import com.yuyan.inputmethod.CustomEngine
@@ -134,18 +135,25 @@ class CandidatesBarAdapter(context: Context?) :
     /** 可删除词的来源 */
     private enum class DeletableSource {
         /** Rime 用户词典里的词（自造词 / 自动学习词），走引擎精确删除 */
-        RIME_USER_DICT
+        RIME_USER_DICT,
+
+        /** 英文自造词（英文键盘上打过的词，自动学进来的），删掉本地词表里那条 */
+        ENGLISH_USER_DICT
     }
 
     /**
      * 判定这条候选能不能删。
      *
      * 与原版一致：只有引擎自己认定"来自用户词典"的候选才允许删，系统词库/导入词库一律提示不可删。
+     * 英文自造词同理：只有本机学过的那几个词能删，内置英文词表里的常见词不给删。
      */
     private fun resolveDeletableSource(position: Int, word: String): DeletableSource? {
         val rimeIndex = DictDecoder.indexInRimeCandidates(position)
         if (rimeIndex >= 0 && RimeEngine.isRimeUserDictCandidate(rimeIndex)) {
             return DeletableSource.RIME_USER_DICT
+        }
+        if (word.all { it in 'a'..'z' || it in 'A'..'Z' } && EnglishWordStore.contains(word)) {
+            return DeletableSource.ENGLISH_USER_DICT
         }
         return null
     }
@@ -182,6 +190,9 @@ class CandidatesBarAdapter(context: Context?) :
                 if (rimeIndex >= 0) {
                     RimeEngine.deleteRimeUserDictCandidate(rimeIndex)
                 }
+            } else {
+                // 英文自造词：从本地词表里抹掉，下次再打这个前缀就不出了（再打一遍这个词还会重新学到）
+                EnglishWordStore.remove(cleanWord)
             }
 
             // 清缓存并原地刷新候选栏（不新建窗口、不重载 Schema，键盘保持展开）

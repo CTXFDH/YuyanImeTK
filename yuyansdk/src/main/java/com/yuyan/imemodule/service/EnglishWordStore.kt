@@ -1,23 +1,30 @@
 package com.yuyan.imemodule.service
 
 import com.yuyan.imemodule.application.Launcher
+import com.yuyan.imemodule.manager.InputModeSwitcher
 import java.io.File
 
 /**
- * 用户自造英文词。
+ * 用户的英文自造词（自动学习的）。
  *
- * 内置词表（assets/pinyindb/english_words.txt）收的是通用英文单词，用户自己常用的
- * 专业词、人名、缩写、项目代号永远不会有，打出来只能是一个个字硬拼。
- * 这里给用户自己维护一份英文词表：一行一个词，配合 [EnglishCandidatePredictor]
- * 让这些词在 9 键 / 乱序 17 键的中英混输里直接出候选，且排在英文候选最前面。
+ * 逻辑和中文自造词完全一致，用户不需要任何"管理词表"的操作：
+ * 1. 在英文键盘上打出一个词并上屏（空格、回车、标点、换行都算结束），这个词就被记住；
+ * 2. 下次在 9 键 / 乱序 17 键里打到这个词的前几个键位，候选栏直接出整词；
+ * 3. 长按这条候选 → 弹「删除自造词」确认框，确认后彻底忘掉（和中文自造词长按删除同一套交互）。
+ *
+ * 词表就是 filesDir 下一行一个词，内置英文词表里已有的常见词不收（引擎词表本来就能出来）。
  */
 object EnglishWordStore {
 
     private const val FILE_NAME = "user_english_words.txt"
 
-    private const val MIN_LENGTH = 2
+    /** 自动学习的最短长度：一两个字母多半是手滑，不记 */
+    private const val MIN_LENGTH = 3
 
     private const val MAX_LENGTH = 32
+
+    /** 词表上限，超了丢最早的，避免长期使用后文件无限膨胀 */
+    private const val MAX_WORDS = 500
 
     private val lock = Any()
 
@@ -40,9 +47,50 @@ object EnglishWordStore {
         return word.all { it in 'a'..'z' || it in 'A'..'Z' }
     }
 
+    /** 当前是英文全键（26 键）时才会学习：其它布局里敲下去的是拼音编码，不是英文词 */
+    private fun isEnglishLayout(): Boolean =
+        InputModeSwitcher.skbLayout == InputModeSwitcher.MASK_SKB_LAYOUT_QWERTY_ABC
+
+    /**
+     * 学一个刚上屏的英文词。
+     *
+     * @param word 编辑框里光标前的整词（调用方已经截好，只含字母）
+     */
+    fun learn(word: String) {
+        val normalized = word.trim().lowercase()
+        if (!isValidWord(normalized)) return
+        // 内置词表里有的常见词不用记：它们本来就会作为英文候选出现，记下来只会挤占词表
+        if (EnglishCandidatePredictor.isBuiltinWord(normalized)) return
+        add(normalized)
+    }
+
+    /**
+     * 英文键盘上打完一个词、按下分隔符（空格 / 回车 / 标点）时调用：把光标前那段字母当成一个词收下。
+     *
+     * 直接读编辑框（或正在组合的那串英文）而不是自己缓存按键，左滑撤回、长按连删之后也不会记错词。
+     */
+    fun learnFromText(text: String) {
+        if (text.isEmpty()) return
+        if (!isEnglishLayout()) return
+        val sb = StringBuilder(text.length)
+        for (i in text.length - 1 downTo 0) {
+            val ch = text[i]
+            // 只认 ASCII 字母：中文也算 isLetter，不能混进来
+            if (ch in 'a'..'z' || ch in 'A'..'Z') sb.append(ch) else break
+        }
+        if (sb.length < MIN_LENGTH) return
+        learn(sb.reverse().toString())
+    }
+
     fun list(): List<String> {
         if (!loaded) reload()
         return cache
+    }
+
+    /** 这条候选项是不是本机用户自造词（长按能否删除全靠它判定） */
+    fun contains(word: String): Boolean {
+        if (word.isEmpty()) return false
+        return list().any { it.equals(word, ignoreCase = true) }
     }
 
     fun reload() {
@@ -67,7 +115,11 @@ object EnglishWordStore {
             if (!loaded) reload()
             val current = cache
             if (current.contains(normalized)) return true
-            val next = current + normalized
+            val next = if (current.size >= MAX_WORDS) {
+                current.subList(current.size - MAX_WORDS + 1, current.size) + normalized
+            } else {
+                current + normalized
+            }
             return writeAll(next)
         }
     }

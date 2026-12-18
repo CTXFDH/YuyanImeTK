@@ -40,6 +40,9 @@ object EnglishCandidatePredictor {
     /** 乱序 17 键键位串 → 单词 */
     private val lx17Index = HashMap<String, ArrayList<String>>(12000)
 
+    /** 内置词表里的全部单词：自动学习时用来跳过"本来就有"的常见词 */
+    private val builtinWords = HashSet<String>(65536)
+
     /**
      * 根据引擎原始编码查英文单词，按词频从高到低返回。
      *
@@ -87,6 +90,12 @@ object EnglishCandidatePredictor {
     fun lx17CodeOfWord(word: String): String =
         lx17CodesOf(word.trim().lowercase()).firstOrNull().orEmpty()
 
+    /** 内置词表里是否已经有这个词：有就不用记成自造词 */
+    fun isBuiltinWord(word: String): Boolean {
+        if (!ready) return false
+        return builtinWords.contains(word.trim().lowercase())
+    }
+
     /** 键盘切到 9 键/17 键时提前把索引建好，避免第一次按键时才解码卡顿 */
     fun preload() {
         ensureLoading()
@@ -115,6 +124,7 @@ object EnglishCandidatePredictor {
                 while (true) {
                     val word = reader.readLine()?.trim()?.lowercase() ?: break
                     if (word.isEmpty() || !word.all { it in 'a'..'z' }) continue
+                    builtinWords.add(word)
                     t9Index.getOrPut(t9CodeOf(word)) { ArrayList(2) }.add(word)
                     for (code in lx17CodesOf(word)) {
                         lx17Index.getOrPut(code) { ArrayList(2) }.add(word)
