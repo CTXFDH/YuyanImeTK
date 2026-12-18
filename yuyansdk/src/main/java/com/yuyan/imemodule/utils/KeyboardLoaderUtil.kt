@@ -56,7 +56,9 @@ class KeyboardLoaderUtil private constructor() {
         shiftToggleStates.add(ToggleState(5))
 
         val softKeyboard: SoftKeyboard?
-        numberLine = AppPrefs.getInstance().keyboardSetting.abcNumberLine.getValue()
+        // 文本编辑键盘自带大圆盘 + 全选/复制/粘贴/剪切，纵向空间已被占满，不再插入数字行（否则必与编辑键、圆盘重叠）
+        numberLine = AppPrefs.getInstance().keyboardSetting.abcNumberLine.getValue() &&
+                skbValue != InputModeSwitcher.MASK_SKB_LAYOUT_TEXTEDIT
         val rows: MutableList<List<SoftKey>> = LinkedList()
         if (numberLine) {
             val qwertyKeys = createNumberLineKeys(arrayOf(1, 2, 3, 4, 5, 6, 7, 8, 9, 0))
