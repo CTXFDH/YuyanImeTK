@@ -108,7 +108,7 @@ object DictDecoder {
 
     private const val EMAIL_MAX_CANDIDATES = 6
 
-    /** 中英混输英文候选的候选栏位置：第 3 个（下标 2） */
+    /** 中英混输英文候选的默认候选栏位置：第 3 个（下标 2），中文候选可信时才用它 */
     private const val ENGLISH_SLOT_INDEX = 2
 
     /** 中英混输每轮最多补几条英文词，避免占满候选栏 */
@@ -191,7 +191,31 @@ object DictDecoder {
             .map { CandidateListItem(ENGLISH_COMMENT, it) }
     }
 
-    /** 英文候选固定插在第 3 个位置（前面不足 2 个候选时排在末尾），并跳过与已有候选重复的词 */
+    /**
+     * 中英混输：英文候选该插在第几位。
+     *
+     * 固定第三位会让「和来信 / 何来」「啥下批内」这类逐音节硬拼出来的生造词压在 hello、shopping 前面，
+     * 所以改成看首个中文候选的成色：
+     * - 三字及以上的多字组合，绝大多数是引擎按音节拼接的，不像是真词 → 英文排第一；
+     * - 单字、双字更像词典里真实存在的词（词频通常不低）→ 中文留在前面，英文仍插第三位；
+     * - 首个候选里混了生僻字 → 同样不可信，英文排第一；
+     * - 一个中文候选都没有（只有拼写串）→ 英文直接排第一。
+     */
+    private fun englishInsertIndex(base: List<CandidateListItem>): Int {
+        val first = base.firstOrNull { it.comment != ENGLISH_COMMENT } ?: return 0
+        val text = first.text
+        if (text.isEmpty()) return 0
+        // 用户扩展词库/自造词：用户自己的词优先，英文照旧往后放
+        if (first.comment == "📋") return minOf(ENGLISH_SLOT_INDEX, base.size)
+        val chineseChars = text.filter { isChineseChar(it.code) }
+        // 没有汉字（纯拼写串、数字、符号），中文这一侧没有可比较的候选
+        if (chineseChars.isEmpty()) return 0
+        if (chineseChars.length >= 3) return 0
+        val hasRare = chineseChars.any { !CharFirstStrokeMap.isLevel1And2Char(it) }
+        return if (hasRare) 0 else minOf(ENGLISH_SLOT_INDEX, base.size)
+    }
+
+    /** 英文候选按 [englishInsertIndex] 定下的位置插入，并跳过与已有候选重复的词 */
     private fun mergeEnglishCandidates(
         base: List<CandidateListItem>,
         english: List<CandidateListItem>
@@ -201,7 +225,7 @@ object DictDecoder {
         for (item in base) existing.add(item.text.lowercase())
         val items = english.filter { it.text.lowercase() !in existing }
         if (items.isEmpty()) return base
-        val insertAt = minOf(ENGLISH_SLOT_INDEX, base.size)
+        val insertAt = englishInsertIndex(base)
         val merged = ArrayList<CandidateListItem>(base.size + items.size)
         merged.addAll(base.subList(0, insertAt))
         merged.addAll(items)
