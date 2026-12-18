@@ -2,7 +2,6 @@ package com.yuyan.imemodule.service
 
 import android.content.Context
 import com.yuyan.imemodule.application.Launcher
-import com.yuyan.inputmethod.util.LX17PinYinUtils
 import com.yuyan.inputmethod.util.T9PinYinUtils
 import java.io.BufferedReader
 import java.io.InputStreamReader
@@ -23,6 +22,9 @@ object EnglishCandidatePredictor {
 
     /** 编码太短时英文命中会非常杂（两三个键能对上成百个词），只在有一定长度时给英文候选 */
     private const val MIN_CODE_LENGTH = 3
+
+    /** 单个单词最多展开多少种键位写法（同一个词里多个「多键字母」时防止组合爆炸） */
+    private const val MAX_LX17_VARIANTS = 32
 
     @Volatile
     private var ready = false
@@ -79,7 +81,9 @@ object EnglishCandidatePredictor {
                     val word = reader.readLine()?.trim()?.lowercase() ?: break
                     if (word.isEmpty() || !word.all { it in 'a'..'z' }) continue
                     t9Index.getOrPut(t9CodeOf(word)) { ArrayList(2) }.add(word)
-                    lx17Index.getOrPut(lx17CodeOf(word)) { ArrayList(2) }.add(word)
+                    for (code in lx17CodesOf(word)) {
+                        lx17Index.getOrPut(code) { ArrayList(2) }.add(word)
+                    }
                 }
             }
         }
@@ -102,10 +106,64 @@ object EnglishCandidatePredictor {
         return sb.toString()
     }
 
-    /** hello → HWLLX（17 键键位字母，和乱序 17 按键完全一致） */
-    private fun lx17CodeOf(word: String): String {
-        val sb = StringBuilder(word.length)
-        for (ch in word) sb.append(LX17PinYinUtils.pinyin2Lx17Key(ch))
-        return sb.toString()
+    /**
+     * 乱序 17 键的「键面字母」表：一个键能打出的字母，键面上都印着
+     * （HP = h/p、SH = s/h、ZH = z/h、CH = c/h、WZ = w/z、JK = j/k、NR = n/r、CF = c/f、oXv = o/x/v、MS = m/s），
+     * 所以同一个字母可能落在好几个键上。英文编码必须把这些键位都算进去，
+     * 用户按 HP 还是 SH 打的 h，都要能出同一个单词。
+     */
+    private val lx17LetterKeys: Map<Char, String> = buildMap {
+        fun add(letter: Char, vararg keys: Char) {
+            val merged = StringBuilder(get(letter).orEmpty())
+            for (k in keys) if (merged.indexOf(k.toString()) < 0) merged.append(k)
+            put(letter, merged.toString())
+        }
+        add('h', 'H', 'S', 'Z', 'C')   // HP / SH / ZH / CH
+        add('p', 'H')                  // HP
+        add('s', 'S', 'M')             // SH / MS
+        add('z', 'Z', 'W')             // ZH / WZ
+        add('c', 'C', 'F')             // CH / CF
+        add('f', 'F')
+        add('b', 'B')
+        add('o', 'X')                  // oXv
+        add('x', 'X')
+        add('v', 'X')
+        add('m', 'M')
+        add('l', 'L')
+        add('d', 'D')
+        add('y', 'Y')
+        add('w', 'W')
+        add('j', 'J')
+        add('k', 'J')
+        add('n', 'N')
+        add('r', 'N')
+        add('q', 'Q')
+        add('g', 'G')
+        add('t', 'T')
+        // 键面上没印、但拼音韵母会落到的字母，沿用引擎的固定映射
+        add('a', 'H')
+        add('e', 'W')
+        add('i', 'J')
+        add('u', 'D')
+    }
+
+    /**
+     * 17 键：一个单词可能有好几种按法，全部入索引。
+     * hello → HWLLX（HP）/ SWLLX（SH）/ ZWLLX（ZH）/ CWLLX（CH）
+     */
+    private fun lx17CodesOf(word: String): List<String> {
+        var codes = mutableListOf("")
+        for (ch in word) {
+            val keys = lx17LetterKeys[ch] ?: ch.uppercaseChar().toString()
+            if (codes.size * keys.length > MAX_LX17_VARIANTS) {
+                // 变体过多（同一个词里堆了好几个 h/s 这类多键字母）时只保留首选键，避免索引膨胀
+                codes = codes.mapTo(ArrayList(codes.size)) { it + keys[0] }
+            } else {
+                val next = ArrayList<String>(codes.size * keys.length)
+                for (prefix in codes) for (k in keys) next.add(prefix + k)
+                codes = next
+            }
+        }
+        return codes
     }
 }
