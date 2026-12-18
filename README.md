@@ -56,10 +56,10 @@
 ## 键盘布局：9 键 / 17 键 / 26 键 / 笔画
 
 <p align="center">
-  <img src="docs/readme/keyboard-26.png" width="245" alt="拼音全键" />
-  <img src="docs/readme/keyboard-9.png" width="245" alt="中文 9 键" />
-  <img src="docs/readme/keyboard-17.png" width="245" alt="乱序 17 键" />
-  <img src="docs/readme/keyboard-stroke.png" width="245" alt="笔画键盘" />
+  <img src="docs/readme/keyboard-26.png" width="210" alt="拼音全键" />
+  <img src="docs/readme/keyboard-9.png" width="210" alt="中文 9 键" />
+  <img src="docs/readme/keyboard-17.png" width="210" alt="乱序 17 键" />
+  <img src="docs/readme/keyboard-stroke.png" width="210" alt="笔画键盘" />
 </p>
 
 工具栏左侧的键盘图标即可切换布局，也可以在设置里指定默认布局：
