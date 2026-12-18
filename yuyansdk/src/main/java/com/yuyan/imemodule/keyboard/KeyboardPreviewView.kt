@@ -897,17 +897,16 @@ class KeyboardPreviewView(context: Context) : RelativeLayout(context) {
         }
     }
 
-    /** SwipeRecyclerView 会把我们的 adapter 包一层 AdapterWrapper（包内可见），用反射取回真正的 PrefixAdapter */
+    /**
+     * SwipeRecyclerView 会把我们的 adapter 包一层 AdapterWrapper（包内可见），取回真正的 PrefixAdapter。
+     * 必须走 [SwipeRecyclerView.getOriginAdapter] 这个公开方法：以前用反射按方法名找，
+     * release 包 R8 会把方法名改成 a/b，反射取不到就返回 null，顶部胶囊就点不动了。
+     */
     private fun prefixAdapterOf(rv: androidx.recyclerview.widget.RecyclerView?): PrefixAdapter? {
         val adapter = rv?.adapter ?: return null
         if (adapter is PrefixAdapter) return adapter
-        return try {
-            val method = adapter.javaClass.getMethod("getOriginAdapter")
-            method.isAccessible = true
-            method.invoke(adapter) as? PrefixAdapter
-        } catch (_: Throwable) {
-            null
-        }
+        val origin = (rv as? SwipeRecyclerView)?.originAdapter ?: return null
+        return origin as? PrefixAdapter
     }
 
     /**
