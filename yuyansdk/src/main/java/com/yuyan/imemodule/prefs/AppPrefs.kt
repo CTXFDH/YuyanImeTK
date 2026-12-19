@@ -96,9 +96,9 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
         val keyboardBlurHighlightAlpha = int("keyboard_blur_highlight_alpha", 30)
 
         // ===== 触摸特效：键缝光效 =====
-        val touchGlowEnable = bool("touch_glow_enable", false)          // 是否启用键缝光效
-        val touchGlowSpread = int("touch_glow_spread", 500)            // 扩散范围 0-1000（1000 = 200dp 半径）
-        val touchGlowDuration = int("touch_glow_duration", 700)        // 持续时间 ms
+        val touchGlowEnable = bool("touch_glow_enable", false)          // 是否启用键缝光效（默认关，用户手动开）
+        val touchGlowSpread = int("touch_glow_spread", 750)            // 扩散范围 0-1000（1000 = 200dp 半径）
+        val touchGlowDuration = int("touch_glow_duration", 450)        // 持续时间 ms
         // 只需要一个光斑中心色，内圈/外圈/边缘由它按透明度递减推出来（由深到浅）
         val touchGlowColorCenter = int("touch_glow_color_center", 0xCC66D9FF.toInt())
     }
@@ -604,3 +604,4 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
         fun getInstance() = instance!!
     }
 }
+

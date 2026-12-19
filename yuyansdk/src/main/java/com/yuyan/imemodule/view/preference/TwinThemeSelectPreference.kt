@@ -16,6 +16,7 @@ import android.view.ViewOutlineProvider
 import android.view.Window
 import android.widget.BaseAdapter
 import android.widget.CheckBox
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.TextView
@@ -54,6 +55,13 @@ class TwinThemeSelectPreference @JvmOverloads constructor(
         private const val CARD_HEADER_DP = 80
         /** 应用列表行高，用于把弹窗高度取整到整行 */
         private const val ROW_HEIGHT_DP = 54
+
+        /** 应用选择弹窗的列表缓存：第二次打开直接出内容，后台再刷新 */
+        @Volatile
+        private var cachedAppEntries: List<AppEntry>? = null
+
+        /** 每个卡片弹窗标题区的实测高度，内容变化时用它重算窗口高度 */
+        private val dialogHeaderPx = java.util.WeakHashMap<Dialog, Int>()
     }
 
     var lightPref: ManagedPreference<Theme>? = null
@@ -275,97 +283,114 @@ class TwinThemeSelectPreference @JvmOverloads constructor(
     /** 列出手机上可启动的应用，供用户勾选归到亮色或暗色 */
     private fun showAppPickerDialog(titleStr: String, isDark: Boolean) {
         val ctx = context
+        val assigned = if (isDark) AppThemeModeManager.darkApps(ctx) else AppThemeModeManager.lightApps(ctx)
+        val checkedPkgs: MutableSet<String> = HashSet(assigned)
+
+        // 先用上次读到的列表把弹窗弹出来，列表在后台刷新后替换，点一下就有反应
+        val entries = ArrayList<AppEntry>(cachedAppEntries.orEmpty())
+        val adapter = AppPickerAdapter(entries, checkedPkgs)
+
+        fun listHeightDp(size: Int): Int {
+            val maxRows = dialogContentMaxDp(ctx) / ROW_HEIGHT_DP
+            return minOf(maxOf(size, 1), maxRows) * ROW_HEIGHT_DP
+        }
+
+        val listView = ListView(ctx).apply {
+            this.adapter = adapter
+            dividerHeight = 0
+            isVerticalScrollBarEnabled = false
+        }
+        val loadingView = TextView(ctx).apply {
+            text = "正在读取应用列表…"
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setTextColor(ContextCompat.getColor(ctx, R.color.settings_summary_text))
+            visibility = if (entries.isEmpty()) View.VISIBLE else View.GONE
+        }
+        val body = FrameLayout(ctx).apply {
+            addView(listView, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+            addView(loadingView, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        }
+
+        listView.setOnItemClickListener { _, _, position, _ ->
+            if (position !in entries.indices) return@setOnItemClickListener
+            val entry = entries[position]
+            val newChecked = !checkedPkgs.contains(entry.pkg)
+            if (newChecked) checkedPkgs.add(entry.pkg) else checkedPkgs.remove(entry.pkg)
+            // 勾上就归到这一类，取消勾选就回到跟随系统；同一 App 不会同时出现在两边
+            AppThemeModeManager.setAppMode(ctx, entry.pkg, if (newChecked) isDark else null)
+            // 勾选时列表不重排，避免条目在手指底下跳动；重新打开弹窗时才把已选置顶
+            adapter.notifyDataSetChanged()
+            notifyChanged()
+        }
+
+        // 不再放底部按钮：勾选即时生效，返回键或点击弹窗外即可关闭
+        val dialog = buildCardDialog(
+            title = titleStr,
+            caption = if (isDark) "勾选的应用使用暗色键盘主题" else "勾选的应用使用亮色键盘主题",
+            contentView = body,
+            contentHeightDp = listHeightDp(maxOf(entries.size, 8)),
+            topActionText = "全部清除",
+            onTopAction = {
+                AppThemeModeManager.clearAll(ctx)
+                checkedPkgs.clear()
+                // 同样不重排，勾选状态就地清空
+                adapter.notifyDataSetChanged()
+                notifyChanged()
+            }
+        )
+        dialog.show()
+
         val handler = android.os.Handler(android.os.Looper.getMainLooper())
         Thread {
-            val entries = ArrayList<AppEntry>()
-            try {
-                val pm = ctx.packageManager
-                val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-                // 同一个包可能出现多个 MAIN/LAUNCHER 入口（各种快捷方式、活动别名），
-                // 优先取真正的主入口，取不到才用第一个，保证一个 App 只出现一行
-                val picked = LinkedHashMap<String, android.content.pm.ResolveInfo>()
-                pm.queryIntentActivities(intent, 0).forEach { resolved ->
-                    val appInfo = resolved.activityInfo?.applicationInfo ?: return@forEach
-                    val pkg = appInfo.packageName ?: return@forEach
-                    if (pkg == ctx.packageName) return@forEach
-                    val launchClass = runCatching {
-                        pm.getLaunchIntentForPackage(pkg)?.component?.className
-                    }.getOrNull()
-                    val isMainEntry = launchClass != null && launchClass == resolved.activityInfo?.name
-                    val existing = picked[pkg]
-                    if (existing == null || isMainEntry) {
-                        val existingIsMain = existing != null &&
-                            runCatching { pm.getLaunchIntentForPackage(pkg)?.component?.className }
-                                .getOrNull() == existing.activityInfo?.name
-                        if (!existingIsMain) picked[pkg] = resolved
-                    }
-                }
-                picked.forEach { (pkg, resolved) ->
-                    val appInfo = resolved.activityInfo?.applicationInfo ?: return@forEach
-                    val label = runCatching { pm.getApplicationLabel(appInfo).toString() }.getOrDefault(pkg)
-                    val icon = runCatching { pm.getApplicationIcon(appInfo) }.getOrNull()
-                    // 名字、图标、包名必须绑在同一个对象上排序，三份平行列表一排序就会错位
-                    entries.add(AppEntry(pkg, label, icon))
-                }
-            } catch (_: Throwable) {
-                // 拿不到应用列表就弹个提示，不要把设置页拖崩
-            }
-
+            val loaded = loadLaunchableApps(ctx)
             handler.post {
-                if (entries.isEmpty()) {
-                    android.widget.Toast.makeText(ctx, "没读到可选的应用程序", android.widget.Toast.LENGTH_SHORT).show()
+                if (loaded.isEmpty()) {
+                    if (entries.isEmpty()) loadingView.text = "没读到可选的应用程序"
                     return@post
                 }
-                val assigned = if (isDark) AppThemeModeManager.darkApps(ctx) else AppThemeModeManager.lightApps(ctx)
-                val checkedPkgs: MutableSet<String> = HashSet(assigned)
+                cachedAppEntries = loaded
                 val collator = java.text.Collator.getInstance(java.util.Locale.CHINA)
                 // 已勾选的排在最上面，同一类里按拼音排序
-                fun resort() {
-                    entries.sortWith(
-                        compareByDescending<AppEntry> { checkedPkgs.contains(it.pkg) }
-                            .thenComparator { a, b -> collator.compare(a.label, b.label) }
-                    )
-                }
-                resort()
-                val adapter = AppPickerAdapter(entries, checkedPkgs)
-                // 内容区高度按屏幕比例放大，取整行数，避免最后一行被卡片边缘截半个
-                val maxRows = dialogContentMaxDp(ctx) / ROW_HEIGHT_DP
-                val listHeight = minOf(entries.size, maxRows) * ROW_HEIGHT_DP
-                val listView = ListView(ctx).apply {
-                    this.adapter = adapter
-                    dividerHeight = 0
-                    isVerticalScrollBarEnabled = false
-                }
-                listView.setOnItemClickListener { _, _, position, _ ->
-                    val entry = entries[position]
-                    val newChecked = !checkedPkgs.contains(entry.pkg)
-                    if (newChecked) checkedPkgs.add(entry.pkg) else checkedPkgs.remove(entry.pkg)
-                    // 勾上就归到这一类，取消勾选就回到跟随系统；同一 App 不会同时出现在两边
-                    AppThemeModeManager.setAppMode(ctx, entry.pkg, if (newChecked) isDark else null)
-                    // 勾选时列表不重排，避免条目在手指底下跳动；重新打开弹窗时才把已选置顶
-                    adapter.notifyDataSetChanged()
-                    notifyChanged()
-                }
-                // 不再放底部按钮：勾选即时生效，返回键或点击弹窗外即可关闭
-                buildCardDialog(
-                    title = titleStr,
-                    caption = if (isDark) "勾选的应用使用暗色键盘主题" else "勾选的应用使用亮色键盘主题",
-                    contentView = listView,
-                    contentHeightDp = listHeight,
-                    topActionText = "全部清除",
-                    onTopAction = {
-                        AppThemeModeManager.clearAll(ctx)
-                        checkedPkgs.clear()
-                        // 同样不重排，勾选状态就地清空
-                        adapter.notifyDataSetChanged()
-                        notifyChanged()
-                    }
-                ).show()
+                val sorted = loaded.sortedWith(
+                    compareByDescending<AppEntry> { checkedPkgs.contains(it.pkg) }
+                        .thenComparator { a, b -> collator.compare(a.label, b.label) }
+                )
+                entries.clear()
+                entries.addAll(sorted)
+                adapter.notifyDataSetChanged()
+                loadingView.visibility = View.GONE
+                // 列表条数变了就把卡片高度收到整行，避免底部留一大块空白
+                resizeCardDialog(dialog, listHeightDp(sorted.size))
             }
         }.start()
     }
 
-    private data class AppEntry(val pkg: String, val label: String, val icon: Drawable?)
+    /**
+     * 读取可启动的应用。queryIntentActivities 已按优先级排序，
+     * 同一个包直接取第一个入口，不再逐个 getLaunchIntentForPackage（那是成百上千次跨进程查询，
+     * 正是弹窗卡顿的主因）；图标也不在这里加载，留给列表可见行按需取。
+     */
+    private fun loadLaunchableApps(ctx: Context): List<AppEntry> {
+        val result = ArrayList<AppEntry>()
+        try {
+            val pm = ctx.packageManager
+            val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            val seen = HashSet<String>()
+            pm.queryIntentActivities(intent, 0).forEach { resolved ->
+                val appInfo = resolved.activityInfo?.applicationInfo ?: return@forEach
+                val pkg = appInfo.packageName ?: return@forEach
+                if (pkg == ctx.packageName || !seen.add(pkg)) return@forEach
+                val label = runCatching { pm.getApplicationLabel(appInfo).toString() }.getOrDefault(pkg)
+                result.add(AppEntry(pkg, label))
+            }
+        } catch (_: Throwable) {
+            // 拿不到应用列表就交给调用方提示，不要把设置页拖崩
+        }
+        return result
+    }
+
+    private data class AppEntry(val pkg: String, val label: String)
 
     /** 弹窗整体可占用的最大高度：屏幕高度的 88%，留出状态栏与边距 */
     private fun dialogMaxTotalDp(ctx: Context): Int {
@@ -468,27 +493,52 @@ class TwinThemeSelectPreference @JvmOverloads constructor(
             cardView,
             ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         )
-        dialog.window?.setBackgroundDrawable(ColorDrawable(android.graphics.Color.TRANSPARENT))
-        dialog.setOnShowListener {
-            dialog.window?.let { win ->
-                val metrics = ctx.resources.displayMetrics
-                val lp = win.attributes
-                lp.width = (metrics.widthPixels * 0.88f).toInt()
-                lp.height = minOf(
-                    headerPx + ctx.dp(contentHeightDp),
-                    ctx.dp(dialogMaxTotalDp(ctx))
-                )
-                lp.gravity = Gravity.CENTER
-                win.attributes = lp
-            }
+        // 尺寸和位置必须在 show() 之前就落到 window 上。
+        // 以前放在 setOnShowListener 里改，而 onShow 是 show() 之后异步派发的：
+        // 第一帧先按主题默认的宽高和位置画出来，等回调到了才挪到屏幕中央并收成卡片大小，
+        // 肉眼看到的就是「先在右下角顿一下，再跳回正常位置」。
+        dialog.window?.let { win ->
+            win.setBackgroundDrawable(ColorDrawable(android.graphics.Color.TRANSPARENT))
+            // 只保留纯透明度淡入，避免主题自带的位移/缩放窗口动画造成同样的错位感
+            win.setWindowAnimations(android.R.style.Animation_Dialog)
+            val metrics = ctx.resources.displayMetrics
+            val lp = win.attributes
+            lp.width = (metrics.widthPixels * 0.88f).toInt()
+            lp.height = minOf(
+                headerPx + ctx.dp(contentHeightDp),
+                ctx.dp(dialogMaxTotalDp(ctx))
+            )
+            lp.gravity = Gravity.CENTER
+            lp.horizontalMargin = 0f
+            lp.verticalMargin = 0f
+            lp.dimAmount = 0.55f
+            win.attributes = lp
         }
+        dialogHeaderPx[dialog] = headerPx
         return dialog
     }
 
+    /** 内容高度变化后同步窗口高度；差值太小时不动，避免每次刷新都让卡片抖一下 */
+    private fun resizeCardDialog(dialog: Dialog, newContentHeightDp: Int) {
+        val win = dialog.window ?: return
+        val headerPx = dialogHeaderPx[dialog] ?: return
+        val targetPx = minOf(
+            headerPx + context.dp(newContentHeightDp),
+            context.dp(dialogMaxTotalDp(context))
+        )
+        if (kotlin.math.abs(targetPx - win.attributes.height) < context.dp(40)) return
+        val lp = win.attributes
+        lp.height = targetPx
+        win.attributes = lp
+    }
+
     private inner class AppPickerAdapter(
-        private val entries: List<AppEntry>,
+        private val entries: MutableList<AppEntry>,
         private val checkedPkgs: Set<String>
     ) : BaseAdapter() {
+
+        /** 图标按需加载并缓存：只为真正显示出来的行取图标 */
+        private val iconCache = HashMap<String, Drawable?>()
 
         override fun getCount(): Int = entries.size
 
@@ -514,7 +564,9 @@ class TwinThemeSelectPreference @JvmOverloads constructor(
             val entry = entries[position]
             row.text = entry.label
             row.isChecked = checkedPkgs.contains(entry.pkg)
-            val icon = entry.icon?.mutate()
+            val icon = iconCache.getOrPut(entry.pkg) {
+                runCatching { context.packageManager.getApplicationIcon(entry.pkg) }.getOrNull()
+            }?.mutate()
             if (icon != null) {
                 icon.setBounds(0, 0, context.dp(26), context.dp(26))
                 row.setCompoundDrawables(icon, null, null, null)
@@ -549,11 +601,13 @@ class TwinThemeSelectPreference @JvmOverloads constructor(
             clipToPadding = false
             this.adapter = adapter
         }
-        // 缩略图 128x92dp、两列排布：每行实际占 124dp（含行间距），首尾各留 32dp，
-        // 按可用高度取整到整行，避免最后一行被卡片圆角切掉一半
-        val totalRows = (allThemes.size + 1) / 2
-        val fitRows = maxOf(1, (dialogContentMaxDp(context) - 32) / 124)
-        val gridHeight = minOf(totalRows, fitRows) * 124 + 32
+        // 与主题页同一套列数和卡片尺寸（默认 3 列，窄屏等比收窄），
+        // 行高按 卡片高 + 上下间距 估算，再按可用高度取整到整行，避免最后一行被卡片圆角切掉一半
+        val span = ResponsiveThemeListView.TARGET_COLUMNS
+        val totalRows = (allThemes.size + span - 1) / span
+        val rowPitchDp = 92
+        val fitRows = maxOf(1, (dialogContentMaxDp(context) - 32) / rowPitchDp)
+        val gridHeight = minOf(totalRows, fitRows) * rowPitchDp + 32
         // 与「主题应用」选择框同一套卡片规范，选中即应用并关闭
         dialog = buildCardDialog(
             title = titleStr,

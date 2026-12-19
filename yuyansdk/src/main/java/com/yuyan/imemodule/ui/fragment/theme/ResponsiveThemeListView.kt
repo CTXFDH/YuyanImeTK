@@ -24,6 +24,9 @@ class ResponsiveThemeListView(context: Context) : RecyclerView(context) {
         private set
     var minMargin = dp(10)
 
+    /** 期望的列数：主题页固定 3 列；主题选择弹窗沿用原来的 2 列 */
+    var targetColumns = TARGET_COLUMNS
+
     /** Adapter 创建 ViewHolder 时用它给卡片定尺寸，保证与这里算出的列宽一致 */
     val cardWidthPx: Int get() = itemWidth
     val cardHeightPx: Int get() = itemHeight
@@ -36,8 +39,9 @@ class ResponsiveThemeListView(context: Context) : RecyclerView(context) {
         if (w <= 0) return
 
         val preferredWidth = dp(ThemeListAdapter.ITEM_WIDTH_DP)
-        // 先按 3 列反算每列可用宽度，取不超过设计值的那一个
-        val fitWidth = (w - minMargin) / TARGET_COLUMNS - minMargin
+        // 先按目标列数反算每列可用宽度，取不超过设计值的那一个
+        val columns = max(1, targetColumns)
+        val fitWidth = (w - minMargin) / columns - minMargin
         val newWidth = min(preferredWidth, max(fitWidth, dp(MIN_ITEM_WIDTH_DP)))
         // 高度随宽度等比缩放，保持卡片原来的观感
         val newHeight = (newWidth.toFloat() * ThemeListAdapter.ITEM_HEIGHT_DP /

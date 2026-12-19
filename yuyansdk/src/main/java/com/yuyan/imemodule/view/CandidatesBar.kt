@@ -20,6 +20,7 @@ import androidx.core.view.isVisible
 import androidx.core.graphics.createBitmap
 import androidx.recyclerview.widget.ItemTouchHelper
 import com.yuyan.imemodule.data.theme.Theme
+import com.yuyan.imemodule.keyboard.KeyGapGlow
 import com.yuyan.imemodule.utils.DevicesUtils
 import kotlin.time.Duration.Companion.milliseconds
 import java.io.File
@@ -498,26 +499,51 @@ class CandidatesBar(context: Context?, attrs: AttributeSet?) : RelativeLayout(co
             private var downX = 0f
             private var downY = 0f
             private var tracking = false
+            /** 已经真正滑动起来了（越过起手死区），此时才切到滑动光效 */
+            private var swiping = false
 
             override fun onTouch(v: View, event: MotionEvent): Boolean {
                 when (event.actionMasked) {
                     MotionEvent.ACTION_DOWN -> {
                         downX = event.rawX
                         downY = event.rawY
+                        swiping = false
                         // 只在非输入状态、且当前不在单手模式时接管手势
                         tracking = !isEditMode && DictDecoder.isCandidatesEmpty &&
                             !AppPrefs.getInstance().keyboardSetting.oneHandedModSwitch.getValue()
                     }
+                    MotionEvent.ACTION_MOVE -> {
+                        if (!tracking) return false
+                        val moved = kotlin.math.hypot(event.rawX - downX, event.rawY - downY)
+                        if (!swiping) {
+                            // 越过起手死区才算滑动：这时熄掉原位落指的水波，只留跟手的流光
+                            if (moved < dp(6f)) return false
+                            swiping = true
+                            KeyGapGlow.attached?.cancelPresses()
+                        }
+                        // 滑动过程中沿途点亮：一条跟着手指走的流光
+                        KeyGapGlow.attached?.onSwipeAtScreen(event.rawX, event.rawY)
+                    }
                     MotionEvent.ACTION_UP -> {
                         val matched = tracking && isOneHandSwipe(downX, downY, event.rawX, event.rawY, requireRightward)
                         tracking = false
+                        if (swiping) {
+                            swiping = false
+                            KeyGapGlow.attached?.endSwipe()
+                        }
                         if (matched) {
                             DevicesUtils.tryVibrate(v)
                             applyOneHandMode(target)
                             return true
                         }
                     }
-                    MotionEvent.ACTION_CANCEL -> tracking = false
+                    MotionEvent.ACTION_CANCEL -> {
+                        tracking = false
+                        if (swiping) {
+                            swiping = false
+                            KeyGapGlow.attached?.endSwipe()
+                        }
+                    }
                 }
                 return false
             }

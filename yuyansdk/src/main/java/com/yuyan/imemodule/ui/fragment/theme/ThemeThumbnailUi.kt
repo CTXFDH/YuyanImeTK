@@ -3,6 +3,7 @@ package com.yuyan.imemodule.ui.fragment.theme
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Color
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.ShapeDrawable
 import android.graphics.drawable.shapes.OvalShape
@@ -38,6 +39,14 @@ import splitties.views.imageResource
 import splitties.views.setPaddingDp
 
 class ThemeThumbnailUi(override val ctx: Context) : Ui {
+
+    companion object {
+        /** 缩略图尺寸：卡片本身约 120×74dp，240×160 足够清晰 */
+        private const val THUMB_W = 240
+        private const val THUMB_H = 160
+        /** 带背景图的主题每次都要现场做模糊，缓存起来，弹窗重复打开不再卡 */
+        private val thumbCache = android.util.LruCache<String, Drawable>(12)
+    }
 
     enum class State { Normal, Selected, LightMode, DarkMode }
 
@@ -153,15 +162,23 @@ class ThemeThumbnailUi(override val ctx: Context) : Ui {
                 true
             }
         }
-        val thumbDrawable = if (theme.backgroundImage != null) {
-            try {
-                val customBg = theme.backgroundImage as? Theme.Custom.CustomBackground
-                customBg?.toDrawable(theme.backgroundBlurRadius, reqWidth = 360, reqHeight = 240) ?: theme.backgroundDrawable()
-            } catch (_: Exception) {
+        val thumbKey = if (theme.backgroundImage != null) {
+            theme.name + "@" + theme.backgroundBlurRadius + "@" + THUMB_W + "x" + THUMB_H
+        } else null
+        val thumbDrawable = (thumbKey?.let { thumbCache.get(it) }) ?: run {
+            val made = if (theme.backgroundImage != null) {
+                try {
+                    val customBg = theme.backgroundImage as? Theme.Custom.CustomBackground
+                    customBg?.toDrawable(theme.backgroundBlurRadius, reqWidth = THUMB_W, reqHeight = THUMB_H)
+                        ?: theme.backgroundDrawable()
+                } catch (_: Exception) {
+                    theme.backgroundDrawable()
+                }
+            } else {
                 theme.backgroundDrawable()
             }
-        } else {
-            theme.backgroundDrawable()
+            if (thumbKey != null && made != null) thumbCache.put(thumbKey, made)
+            made
         }
         thumbDrawable?.colorFilter = null
         bkg.imageDrawable = thumbDrawable

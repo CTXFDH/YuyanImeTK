@@ -218,6 +218,10 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
         refreshBdsSkin()
         mPaint.color = mActiveTheme.keyTextColor
         mKeyboardChanged = true
+        // 键盘刚绑定时就同步一次上档键/回车键状态：
+        // 容器是缓存复用的，switchKeyboard() 里的 updateStates() 可能早于键盘绑定执行，
+        // 结果上档键一直停在第 0 档，英文拼写模式的“A 下划线”图标永远不出现。
+        updateStates()
         invalidateView()
     }
 
@@ -229,12 +233,8 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
         softKey?.enableToggleState( if(mService?.isAddPhrases == true)4 else InputModeSwitcher.mToggleStates.imeAction)
         softKey = mSoftKeyboard?.getKeyByCode(KeyEvent.KEYCODE_SHIFT_LEFT) as? SoftKeyToggle
         val charCase = InputModeSwitcher.mToggleStates.modifiers
-        // 只有英文键盘（ABC）才有 3~5 档的“字母A”图标，其他键盘仍用普通上档图标
-        val currentLayout = if (skbLayoutMode > 0) skbLayoutMode else InputModeSwitcher.skbLayout
-        val englishKeyboard = currentLayout == InputModeSwitcher.MASK_SKB_LAYOUT_QWERTY_ABC
-        val isEnglishCell = AppPrefs.getInstance().input.abcSearchEnglishCell.getValue()
-        val useLetterIcon = englishKeyboard && isEnglishCell
-        softKey?.enableToggleState(charCase + if(useLetterIcon) 3 else 0)
+        // 上档键固定用普通箭头 0/1/2 档；拼写模式的 A 标志由 drawSoftKey 按“上滑符号”的字号直接绘制。
+        softKey?.enableToggleState(charCase)
         invalidateView()
     }
 
@@ -795,6 +795,28 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
             val y = cellTop + quarterHeight * 1.1f
             canvas.drawText(keyLabelSmall, x, y, mPaint)
         }
+        // 英文拼写模式：上档键右上角画“Ab + 下划线”，整体宽度压到一个上滑符号的大小
+        if (!hasSkinCap && softKey.code == KeyEvent.KEYCODE_SHIFT_LEFT && isEnglishSpellMode) {
+            val spellMark = "Ab"
+            mPaint.color = smallSymbolColor
+            applyFontWeightToPaint(mPaint, keyboardFontWeight)
+            val smallSize = mNormalKeyTextSizeSmall.toFloat()
+            mPaint.textSize = smallSize
+            // 以上滑符号里最宽的“@”为参照，把两个字母缩到同一个占位宽度，避免整体比别的小符号大一圈
+            val refWidth = mPaint.measureText("@")
+            val rawWidth = mPaint.measureText(spellMark)
+            val scale = if (rawWidth > 0f) (refWidth / rawWidth).coerceIn(0.45f, 1f) else 0.6f
+            mPaint.textSize = smallSize * scale
+            val markWidth = mPaint.measureText(spellMark)
+            val markX = right - markWidth - dp(5)
+            val markBaseline = cellTop + quarterHeight * 1.1f - (smallSize - smallSize * scale) * 0.55f
+            canvas.drawText(spellMark, markX, markBaseline, mPaint)
+            val prevStroke = mPaint.strokeWidth
+            mPaint.strokeWidth = maxOf(1f, dp(1).toFloat())
+            val underlineY = markBaseline + dp(1.5f)
+            canvas.drawLine(markX, underlineY, markX + markWidth, underlineY, mPaint)
+            mPaint.strokeWidth = prevStroke
+        }
         if (null != keyIcon) {
             val rawW = if (keyIcon.intrinsicWidth > 0) keyIcon.intrinsicWidth else dp(24f).toInt()
             val rawH = if (keyIcon.intrinsicHeight > 0) keyIcon.intrinsicHeight else dp(24f).toInt()
@@ -838,6 +860,12 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
         }
         }
     }
+
+    /** 英文 26 键 + 拼写模式（英文候选开启）：上档键需要显示带下划线的 A 标志 */
+    private val isEnglishSpellMode: Boolean
+        get() = (if (skbLayoutMode > 0) skbLayoutMode else InputModeSwitcher.skbLayout) ==
+                InputModeSwitcher.MASK_SKB_LAYOUT_QWERTY_ABC &&
+                AppPrefs.getInstance().input.abcSearchEnglishCell.getValue()
 
     private fun applyFontWeightToPaint(paint: Paint, weightLevel: Int) {
         val customTypeface = com.yuyan.imemodule.data.theme.CustomFontManager.getTypeface(context)
