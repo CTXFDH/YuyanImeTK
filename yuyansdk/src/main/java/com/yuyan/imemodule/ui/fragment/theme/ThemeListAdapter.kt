@@ -125,9 +125,11 @@ abstract class ThemeListAdapter : RecyclerView.Adapter<ThemeListAdapter.ViewHold
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
         } else {
+            // 卡片尺寸跟着列表算出的列宽走，窄屏时会等比收窄，保证每行仍是 3 个
+            val listView = parent as? ResponsiveThemeListView
             GridLayoutManager.LayoutParams(
-                parent.context.dp(ITEM_WIDTH_DP),
-                parent.context.dp(ITEM_HEIGHT_DP)
+                listView?.cardWidthPx ?: parent.context.dp(ITEM_WIDTH_DP),
+                listView?.cardHeightPx ?: parent.context.dp(ITEM_HEIGHT_DP)
             )
         }
         return holder

@@ -332,14 +332,6 @@ class KeyboardFeedbacksFragment : Fragment() {
             }
         })
 
-        val soundTitle = textView {
-            setText(R.string.button_sound_volume)
-            textSize = 15.5f
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
-            setTextColor(titleTextColor)
-            gravity = gravityVerticalCenter
-        }
-
         val soundQuietTitle = textView {
             setText(R.string.sound_quiet_hours_title)
             textSize = 15.5f
@@ -434,92 +426,12 @@ class KeyboardFeedbacksFragment : Fragment() {
             }, curMinutes / 60, curMinutes % 60, true).show()
         }
 
-        val vibrationTitle = textView {
-            setText(R.string.button_vibration_amplitude)
-            textSize = 15.5f
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
-            setTextColor(titleTextColor)
-            gravity = gravityVerticalCenter
-        }
-
         val soundEffectsCategoryTitle = textView {
             setText(R.string.sound_effect_category)
             textSize = 13.5f
             typeface = android.graphics.Typeface.DEFAULT_BOLD
             setTextColor(accentColor)
             setPadding(dp(22), dp(18), dp(22), dp(8))
-        }
-
-        val mainContentCard = constraintLayout {
-            val lineHeight = dp(48)
-            val itemMargin = dp(16)
-
-            // 1. 触感强度 (最上边)
-            add(vibrationTitle, lParams(matchConstraints, lineHeight) {
-                topOfParent()
-                startOfParent(itemMargin)
-                before(vibrationSwitch)
-                above(vibrateSeekBar)
-            })
-            add(vibrationSwitch, lParams(matchConstraints, lineHeight) {
-                topToTopOf(vibrationTitle)
-                endOfParent(itemMargin)
-            })
-            add(vibrateSeekBar, lParams(width = LinearLayout.LayoutParams.MATCH_PARENT, height = LinearLayout.LayoutParams.WRAP_CONTENT) {
-                below(vibrationTitle)
-                startOfParent(itemMargin)
-                endOfParent(itemMargin)
-                above(soundTitle)
-            })
-
-            // 2. 按键音量
-            add(soundTitle, lParams(matchConstraints, lineHeight) {
-                below(vibrateSeekBar)
-                startOfParent(itemMargin)
-                before(soundSwitch)
-                above(soundSeekBar)
-            })
-            add(soundSwitch, lParams(matchConstraints, lineHeight) {
-                topToTopOf(soundTitle)
-                endOfParent(itemMargin)
-            })
-            add(soundSeekBar, lParams(width = LinearLayout.LayoutParams.MATCH_PARENT, height = LinearLayout.LayoutParams.WRAP_CONTENT) {
-                below(soundTitle)
-                startOfParent(itemMargin)
-                endOfParent(itemMargin)
-                above(soundQuietTitle)
-            })
-
-            // 3. 按键音静音时段（默认 22:00 至次日 07:00）
-            add(soundQuietTitle, lParams(matchConstraints, lineHeight) {
-                below(soundSeekBar)
-                startOfParent(itemMargin)
-                before(soundQuietSwitch)
-                above(timePickerLayout)
-            })
-            add(soundQuietSwitch, lParams(matchConstraints, lineHeight) {
-                topToTopOf(soundQuietTitle)
-                endOfParent(itemMargin)
-            })
-            add(timePickerLayout, lParams(width = LinearLayout.LayoutParams.MATCH_PARENT, height = LinearLayout.LayoutParams.WRAP_CONTENT) {
-                below(soundQuietTitle)
-                startOfParent(itemMargin)
-                endOfParent(itemMargin)
-            })
-            add(quietHint, lParams(matchConstraints, LinearLayout.LayoutParams.WRAP_CONTENT) {
-                below(timePickerLayout)
-                startOfParent(itemMargin)
-                endOfParent(itemMargin)
-            })
-        }
-
-        val mainCardContainer = LinearLayout(requireContext()).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(0, dp(8), 0, dp(16))
-            background = ContextCompat.getDrawable(context, R.drawable.sdk_bg_settings_card_single)
-            clipToOutline = true
-            outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
-            addView(mainContentCard, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         }
 
         // ===================== 触摸特效（键缝光效） =====================
@@ -573,6 +485,80 @@ class KeyboardFeedbacksFragment : Fragment() {
             }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
             add(bar, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         }
+
+        fun settingsCard(content: View): LinearLayout = LinearLayout(requireContext()).apply {
+            orientation = LinearLayout.VERTICAL
+            background = ContextCompat.getDrawable(context, R.drawable.sdk_bg_settings_card_single)
+            clipToOutline = true
+            outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
+            addView(
+                content,
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            )
+        }
+
+        // ===================== 触感强度（独立大类） =====================
+        val vibrationCategoryTitle = textView {
+            setText(R.string.button_vibration_amplitude)
+            textSize = 13.5f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(accentColor)
+            setPadding(dp(22), dp(18), dp(22), dp(8))
+        }
+
+        val vibrationCard = settingsCard(verticalLayout {
+            setPadding(dp(16), dp(4), dp(16), dp(12))
+            add(
+                switchRow("启用按键振动", "按下按键时给出振动反馈", vibrationSwitch),
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            )
+            add(
+                vibrateSeekBar,
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            )
+        })
+
+        // ===================== 按键音量（独立大类） =====================
+        val soundVolumeCategoryTitle = textView {
+            setText(R.string.button_sound_volume)
+            textSize = 13.5f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(accentColor)
+            setPadding(dp(22), dp(18), dp(22), dp(8))
+        }
+
+        val soundVolumeCard = settingsCard(verticalLayout {
+            setPadding(dp(16), dp(4), dp(16), dp(12))
+            add(
+                switchRow("启用按键音", "按键时播放按键音效", soundSwitch),
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            )
+            add(
+                soundSeekBar,
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            )
+            // 按键音静音时段（默认 22:00 至次日 07:00）
+            add(horizontalLayout {
+                setPadding(0, dp(8), 0, dp(8))
+                gravity = gravityVerticalCenter
+                add(
+                    soundQuietTitle,
+                    LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                )
+                add(
+                    soundQuietSwitch,
+                    LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                )
+            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            add(
+                timePickerLayout,
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            )
+            add(
+                quietHint,
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            )
+        })
 
         val glowSwitch = switch {
             isChecked = glowEnablePref.getValue()
@@ -842,7 +828,10 @@ class KeyboardFeedbacksFragment : Fragment() {
             setBackgroundColor(pageBgColor)
             addView(verticalLayout {
                 setPadding(dp(16), dp(12), dp(16), dp(24))
-                add(mainCardContainer, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+                add(vibrationCategoryTitle, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+                add(vibrationCard, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+                add(soundVolumeCategoryTitle, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+                add(soundVolumeCard, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
                 add(glowCategoryTitle, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
                 add(glowCardContainer, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
                 add(soundEffectsCategoryTitle, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))

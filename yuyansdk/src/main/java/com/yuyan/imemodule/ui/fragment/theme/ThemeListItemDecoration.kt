@@ -9,7 +9,7 @@ import androidx.recyclerview.widget.RecyclerView
 /**
  * 主题网格的统一间距：每张卡片在自己的列里居中，横向、纵向留白完全一致。
  */
-class ThemeListItemDecoration(val itemWidth: Int, val spanCount: Int) :
+class ThemeListItemDecoration(var itemWidth: Int, var spanCount: Int) :
     RecyclerView.ItemDecoration() {
     override fun getItemOffsets(
         outRect: Rect,
