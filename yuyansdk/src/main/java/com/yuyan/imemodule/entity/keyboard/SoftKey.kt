@@ -72,6 +72,12 @@ open class SoftKey(var code: Int = 0, var label: String = "", var labelSmall: St
     var isSideSymbolItem: Boolean = false
 
     /**
+     * 被选中的是顶筛那一排的第几格（0 起）；-1 表示不是按格选中的。
+     * 颜色/选框都按格子走，这样用户把这一格的符号改成别的字符后，颜色不会跟着丢。
+     */
+    var sideSymbolSlot: Int = -1
+
+    /**
      * 只开放「按键背景颜色」定制的功能键：分词 / 符号 / 123 / 删除 / 回车 / 空格。
      * 这些键的上滑符号、下滑功能都有固定语义（上屏标点、退格、换行…），
      * 让用户改会和输入行为打架，所以客制化里只给颜色。

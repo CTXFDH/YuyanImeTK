@@ -36,11 +36,11 @@ class PrefixAdapter(
     var layoutModeProvider: (() -> Int)? = null
 
     /**
-     * 预览页专用：点某一格胶囊回调它自己的符号。
+     * 预览页专用：点某一格胶囊回调它的格子位置和符号。
      * 只在预览页（KeyboardPreviewView 自己的 adapter 实例）赋值；
      * 真实键盘这一项永远是 null，所以绝不会顶掉 SwipeRecyclerView 的 item 点击。
      */
-    var onPreviewItemClick: ((String) -> Unit)? = null
+    var onPreviewItemClick: ((Int, String) -> Unit)? = null
 
     // 编辑器改色时主题对象会被替换；这里必须每次绑定实时取值，
     // 不能把创建时的 Theme 快照存下来。
@@ -252,13 +252,14 @@ class PrefixAdapter(
                     layoutModeProvider?.invoke()
                         ?: com.yuyan.imemodule.manager.InputModeSwitcher.skbLayout
                 )
+                // 颜色一律按「第几格」取，不按符号文字取：
+                // ① 用户把这一格的符号改成别的字符后，仍是同一格、同一个颜色（不会再掉回主题默认色）；
+                // ② 这一格换成笔画（一丨丿丶乙）时也用本格的颜色，不会跟着字形变。
                 val customColor = com.yuyan.imemodule.manager.SingleKeyColorManager
-                    .getSideSymbolColor(ctx, layoutKey, label)
+                    .getSideSymbolColorBySlot(ctx, layoutKey, position)
                     // 主题里也可以逐个指定 5 个胶囊的颜色（第 1 个到第 5 个），这里做兜底
                     ?: com.yuyan.imemodule.data.theme.parseThemeColorHex(
-                        theme.sideSymbolColors.getOrNull(
-                            com.yuyan.imemodule.manager.SingleKeyColorManager.sideSymbolIndex(label)
-                        )
+                        theme.sideSymbolColors.getOrNull(position)
                     )
                 val itemWidth = getItemWidth(rv)
                 val itemMargin = (2 * density).toInt()
@@ -352,7 +353,7 @@ class PrefixAdapter(
 
             val previewHandler = onPreviewItemClick
             if (previewHandler != null) {
-                holder.itemView.setOnClickListener { previewHandler.invoke(label) }
+                holder.itemView.setOnClickListener { previewHandler.invoke(position, label) }
             }
         }
     }

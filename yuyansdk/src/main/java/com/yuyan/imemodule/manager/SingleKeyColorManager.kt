@@ -22,30 +22,20 @@ object SingleKeyColorManager {
     /** 顶筛胶囊的个数（主题里 sideSymbolColors 的长度） */
     const val SIDE_SYMBOL_SLOTS = 5
 
-    /** 符号胶囊的固定顺序，决定各自的客制化 id，改动会导致已存颜色错位 */
+    /**
+     * 顶筛胶囊的固定顺序。它只用来定义「有几格、第几格」，
+     * 真正的颜色绑定的是格子位置，不是这里的文字——
+     * 用户改掉某一格的符号、或者这一格换成笔画显示，颜色都跟着格子走。
+     */
     val SIDE_SYMBOL_ORDER = arrayOf("，", "。", "？", "！", "～", "：", "；", ".", "、", ",")
 
     /**
-     * 顶筛那一排同一格会换脸：空闲是标点（，。？！～），有候选字时切成笔画（一丨丿丶乙）。
-     * 用户眼里这就是同一个键，所以笔画直接沿用同一格标点的颜色 id。
+     * 按胶囊在顶筛那一排里的「格子位置」取客制化 id。
+     * 颜色必须跟着格子走，不能跟着符号文字走：用户把第 1 格的「，」改成「/」之后，
+     * 按文字查不到对应 id，颜色就会掉回主题默认色（表现为「改符号后胶囊颜色也变了」）。
      */
-    private val SIDE_STROKE_ALIAS = mapOf(
-        "一" to "，",
-        "丨" to "。",
-        "丿" to "？",
-        "丶" to "！",
-        "乙" to "～",
-        "乛" to "～",
-        // 顶筛实际用的折笔字形是注音「ㄥ」(U+3025)，不是汉字「乙」；漏掉它会让第 5 个胶囊
-        // 在有候选时取不到主题色，回落到侧栏符号底色（表现为输入状态颜色突变）
-        "ㄥ" to "～",
-        "ㄣ" to "～",
-    )
-
-    /** 符号胶囊的客制化 id；不在固定表里（不会出现在顶筛那 5 格）返回 -1 */
-    fun sideSymbolCustomId(label: String): Int {
-        val index = sideSymbolIndex(label)
-        return if (index >= 0) SIDE_SYMBOL_CUSTOM_ID_BASE + index else -1
+    fun sideSymbolCustomIdBySlot(slot: Int): Int {
+        return if (slot in SIDE_SYMBOL_ORDER.indices) SIDE_SYMBOL_CUSTOM_ID_BASE + slot else -1
     }
 
     private fun getPrefKey(layoutKey: String, code: Int): String = "${layoutKey}_$code"
@@ -91,20 +81,10 @@ object SingleKeyColorManager {
         return getCustomColor(context, layoutKey, code)
     }
 
-    /** 取某个符号胶囊（顶筛/侧筛那一排）的自定义颜色，没设过返回 null */
-    fun getSideSymbolColor(context: Context, layoutKey: String, label: String): Int? {
-        val id = sideSymbolCustomId(label)
+    /** 按格子位置取符号胶囊的自定义颜色，没设过返回 null */
+    fun getSideSymbolColorBySlot(context: Context, layoutKey: String, slot: Int): Int? {
+        val id = sideSymbolCustomIdBySlot(slot)
         return if (id < 0) null else getCustomColor(context, layoutKey, id)
-    }
-
-    /** 符号胶囊在顶筛那一排里的位置（0 起），笔画按别名对齐到对应符号；不在表内返回 -1 */
-    fun sideSymbolIndex(label: String): Int {
-        val idx = SIDE_SYMBOL_ORDER.indexOf(SIDE_STROKE_ALIAS[label] ?: label)
-        if (idx >= 0) return idx
-        // 兜底：任何首笔字形（横竖撇点折）按笔画顺序落到同一格的标点上，
-        // 将来再换折笔写法也不会掉色
-        val strokeIdx = com.yuyan.imemodule.service.CharFirstStrokeMap.STROKE_LABELS.indexOf(label)
-        return if (strokeIdx in 0 until SIDE_SYMBOL_SLOTS) strokeIdx else -1
     }
 
     /**

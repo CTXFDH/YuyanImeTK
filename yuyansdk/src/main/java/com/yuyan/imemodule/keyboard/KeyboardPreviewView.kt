@@ -646,12 +646,13 @@ class KeyboardPreviewView(context: Context) : RelativeLayout(context) {
     private fun drawPrefixMarqueeBox(canvas: android.graphics.Canvas, rv: androidx.recyclerview.widget.RecyclerView) {
         val strokeHalfWidth = dp(1.5f)
         // 主题编辑模式下 5 个胶囊共用一个颜色，一律圈整栏；只有按键客制化（单键模式）才圈具体那一格
-        val label = if (selectSingleMode) {
-            textKeyboard?.selectedKey?.takeIf { it.isSideSymbolItem }?.label
+        val selectedSide = textKeyboard?.selectedKey?.takeIf { selectSingleMode && it.isSideSymbolItem }
+        val slot = selectedSide?.sideSymbolSlot ?: -1
+        val child = if (slot >= 0) {
+            findPrefixChildBySlot(rv, slot)
         } else {
-            null
+            selectedSide?.label?.takeIf { it.isNotEmpty() }?.let { findPrefixChild(rv, it) }
         }
-        val child = if (label.isNullOrEmpty()) null else findPrefixChild(rv, label)
         val rect = if (child != null) {
             android.graphics.Rect(0, 0, child.width, child.height).also {
                 offsetDescendantRectToMyCoords(child, it)
@@ -699,6 +700,15 @@ class KeyboardPreviewView(context: Context) : RelativeLayout(context) {
 
         canvas.drawPath(marqueePath, blackPaint)
         canvas.drawPath(marqueePath, whitePaint)
+    }
+
+    /** 找到第 slot 格胶囊 View（同一个符号可能出现在多个格子里，必须按格子找） */
+    private fun findPrefixChildBySlot(rv: androidx.recyclerview.widget.RecyclerView, slot: Int): View? {
+        for (i in 0 until rv.childCount) {
+            val child = rv.getChildAt(i) ?: continue
+            if (rv.getChildAdapterPosition(child) == slot) return child
+        }
+        return null
     }
 
     /** 找到显示某个符号的那个胶囊 View */
@@ -886,8 +896,8 @@ class KeyboardPreviewView(context: Context) : RelativeLayout(context) {
         val adapter = prefixAdapterOf(recycler) ?: return
         // 每一格自己的点击（兜底）；主路径在 dispatchTouchEvent 里按坐标命中，
         // 因为真实键盘那套 SwipeRecyclerView 的点击不属于这里，不能去顶。
-        adapter.onPreviewItemClick = { label ->
-            if (!isInteractiveMode) selectSideSymbol(label)
+        adapter.onPreviewItemClick = { position, label ->
+            if (!isInteractiveMode) selectSideSymbol(position, label)
         }
     }
 
@@ -937,13 +947,12 @@ class KeyboardPreviewView(context: Context) : RelativeLayout(context) {
             }
         }
         val label = adapter.labelAt(bestPosition) ?: return false
-        return selectSideSymbol(label)
+        return selectSideSymbol(bestPosition, label)
     }
 
     /** 选中某一格胶囊；只有顶筛那 5 格能单独上色，底筛/竖排返回 false 交给原来的整栏逻辑 */
-    private fun selectSideSymbol(label: String): Boolean {
+    private fun selectSideSymbol(slot: Int, label: String): Boolean {
         if (isInteractiveMode) return false
-        val slot = SingleKeyColorManager.sideSymbolIndex(label)
         if (slot < 0 || slot >= SingleKeyColorManager.SIDE_SYMBOL_SLOTS) return false
         candidatesBarView?.selectedArea = CandidatesBar.SelectionArea.None
         candidatesBarView?.invalidate()
@@ -953,8 +962,9 @@ class KeyboardPreviewView(context: Context) : RelativeLayout(context) {
             label = label
         ).apply {
             isSideSymbolItem = true
+            sideSymbolSlot = slot
             customIdOverride = com.yuyan.imemodule.manager.SingleKeyColorManager
-                .sideSymbolCustomId(label)
+                .sideSymbolCustomIdBySlot(slot)
         }
         textKeyboard?.selectedKey = sideSymbolKey
         textKeyboard?.invalidate()
