@@ -277,16 +277,31 @@ class ClipBoardContainer(context: Context, inputView: InputView) : BaseContainer
         }
         currentAdapter = adapter
         mRVSymbolsView.setSwipeMenuCreator { _, rightMenu, position ->
+            // 置顶 / 编辑 / 删除统一成同一套圆角按钮：同尺寸、同位置、同一套图形语言
+            val menuButtonSize = dp(34)
+            fun menuButtonBackground(color: Int) = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(10).toFloat()
+                setColor(color)
+            }
+
             val topItem = SwipeMenuItem(context).apply {
                 setImage(if (itemMode == SkbMenuMode.ClipBoard) {
                     if (copyContents[position].isKeep == 1) R.drawable.ic_baseline_untop_circle_32 else R.drawable.ic_baseline_top_circle_32
-                } else R.drawable.ic_menu_edit)
+                } else R.drawable.ic_clip_edit)
                 image.setTint(activeTheme.keyTextColor)
+                setBackground(menuButtonBackground(0x14000000))
+                setWidth(menuButtonSize)
+                setHeight(menuButtonSize)
             }
             rightMenu.addMenuItem(topItem)
+            // 删除是红底白桶，白桶不跟主题色走
             val deleteItem = SwipeMenuItem(context).apply {
-                setImage(R.drawable.ic_menu_delete)
-                image.setTint(activeTheme.keyTextColor)
+                setImage(R.drawable.ic_clip_delete)
+                image.setTint(0xFFFFFFFF.toInt())
+                setBackground(menuButtonBackground(0xFFF04438.toInt()))
+                setWidth(menuButtonSize)
+                setHeight(menuButtonSize)
             }
             rightMenu.addMenuItem(deleteItem)
         }

@@ -1,0 +1,24 @@
+<!-- 剪切板删除键图形：白色垃圾桶（底色由红色圆角按钮提供），24 网格 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="20dp"
+    android:height="20dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M6.6,8.9 L17.4,8.9"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.7"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M10.2,8.9 L10.2,7.9 A1,1 0 0 1 11.2,6.9 L12.8,6.9 A1,1 0 0 1 13.8,7.9 L13.8,8.9"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.7"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M8.1,10.1 L8.1,16 A1.5,1.5 0 0 0 9.6,17.5 L14.4,17.5 A1.5,1.5 0 0 0 15.9,16 L15.9,10.1"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.7"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>
