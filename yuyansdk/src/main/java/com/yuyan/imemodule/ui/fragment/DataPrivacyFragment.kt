@@ -2,16 +2,9 @@ package com.yuyan.imemodule.ui.fragment
 
 import android.content.Context
 import android.os.Bundle
-import android.view.View
-import android.view.ViewGroup
-import android.widget.CheckBox
-import android.widget.LinearLayout
-import android.widget.ScrollView
-import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.yuyan.imemodule.R
@@ -24,12 +17,12 @@ import com.yuyan.imemodule.prefs.behavior.PrivacyMode
 import com.yuyan.imemodule.ui.fragment.base.CsPreferenceFragment
 import com.yuyan.imemodule.utils.CardPrivacyModePreference
 import com.yuyan.imemodule.utils.CardPreferenceStyler
-import com.yuyan.imemodule.utils.DialogStyleUtils
 import com.yuyan.imemodule.utils.TimeUtils
 import com.yuyan.imemodule.utils.addCategory
 import com.yuyan.imemodule.utils.addPreference
 import com.yuyan.imemodule.utils.importErrorDialog
 import com.yuyan.imemodule.utils.queryFileName
+import com.yuyan.imemodule.view.widget.BackupDialog
 import com.yuyan.imemodule.view.widget.withLoadingDialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -128,7 +121,7 @@ class DataPrivacyFragment : CsPreferenceFragment() {
                     getString(R.string.import_user_data_summary),
                     R.drawable.ic_menu_arrow_down,
                 ) {
-                    confirmImport()
+                    importLauncher.launch("application/zip")
                 }
             }
 
@@ -150,19 +143,6 @@ class DataPrivacyFragment : CsPreferenceFragment() {
         }
     }
 
-    private fun confirmImport() {
-        val dialog = AlertDialog.Builder(requireContext())
-            .setIconAttribute(android.R.attr.alertDialogIcon)
-            .setTitle(R.string.import_user_data)
-            .setMessage(R.string.confirm_import_user_data)
-            .setPositiveButton(android.R.string.ok) { _, _ ->
-                importLauncher.launch("application/zip")
-            }
-            .create()
-        DialogStyleUtils.styleDialog(dialog, requireContext())
-        dialog.show()
-    }
-
     // ---------------- 备份模块选择 ----------------
 
     private fun moduleLabel(ctx: Context, module: BackupModule, count: Int?): String {
@@ -170,57 +150,18 @@ class DataPrivacyFragment : CsPreferenceFragment() {
         return if (count == null) name else ctx.getString(R.string.backup_module_with_count, name, count)
     }
 
-    private fun showModuleSelectionDialog(
-        ctx: Context,
-        titleRes: Int,
-        message: String,
-        labels: List<String>,
-        checked: BooleanArray,
-        onCancel: (() -> Unit)? = null,
-        onConfirm: (BooleanArray) -> Unit,
-    ) {
-        val density = ctx.resources.displayMetrics.density
-        val container = LinearLayout(ctx).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding((24 * density).toInt(), (8 * density).toInt(), (24 * density).toInt(), (8 * density).toInt())
-        }
-        container.addView(TextView(ctx).apply {
-            text = message
-            textSize = 14f
-            setPadding(0, 0, 0, (8 * density).toInt())
-        })
-        labels.forEachIndexed { index, label ->
-            container.addView(CheckBox(ctx).apply {
-                text = label
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                )
-                isChecked = checked[index]
-                setOnCheckedChangeListener { _, isChecked -> checked[index] = isChecked }
-            })
-        }
-        val dialog = AlertDialog.Builder(ctx)
-            .setTitle(titleRes)
-            .setView(ScrollView(ctx).apply { addView(container) })
-            .setPositiveButton(android.R.string.ok) { _, _ -> onConfirm(checked) }
-            .setNegativeButton(android.R.string.cancel) { _, _ -> onCancel?.invoke() }
-            .setOnCancelListener { onCancel?.invoke() }
-            .create()
-        DialogStyleUtils.styleDialog(dialog, ctx)
-        dialog.show()
-    }
-
     private fun showExportModuleDialog(ctx: Context, onConfirm: (Set<BackupModule>) -> Unit) {
         val modules = BackupModule.entries
         val checked = BooleanArray(modules.size) { modules[it] in BackupModule.defaultExport }
-        showModuleSelectionDialog(
+        BackupDialog.show(
             ctx = ctx,
-            titleRes = R.string.export_user_data,
-            message = ctx.getString(R.string.export_user_data_tips),
-            labels = modules.map { moduleLabel(ctx, it, null) },
+            title = ctx.getString(R.string.export_user_data),
+            subtitle = ctx.getString(R.string.export_user_data_tips),
+            sectionTitle = ctx.getString(R.string.backup_section_export),
+            moduleLabels = modules.map { moduleLabel(ctx, it, null) },
             checked = checked,
-        ) { result ->
+            confirmLabel = ctx.getString(R.string.backup_export_confirm),
+        ) { result, _ ->
             val selected = modules.filterIndexed { index, _ -> result[index] }.toSet()
             if (selected.isEmpty()) {
                 Toast.makeText(ctx, R.string.backup_module_none_selected, Toast.LENGTH_SHORT).show()
@@ -242,45 +183,35 @@ class DataPrivacyFragment : CsPreferenceFragment() {
             return
         }
         val checked = BooleanArray(available.size) { available[it] in BackupModule.defaultImport }
-        val labels = available.map { moduleLabel(ctx, it, info.modules[it]) }
         val tips = ctx.getString(R.string.import_choose_modules_tips) +
                 if (info.legacy) "\n" + ctx.getString(R.string.import_legacy_tips) else ""
-        showModuleSelectionDialog(
+        BackupDialog.show(
             ctx = ctx,
-            titleRes = R.string.import_choose_modules,
-            message = tips,
-            labels = labels,
+            title = ctx.getString(R.string.import_choose_modules),
+            subtitle = tips,
+            sectionTitle = ctx.getString(R.string.backup_section_import),
+            moduleLabels = available.map { moduleLabel(ctx, it, info.modules[it]) },
             checked = checked,
+            modeLabels = listOf(
+                ctx.getString(R.string.backup_mode_merge),
+                ctx.getString(R.string.backup_mode_overwrite)
+            ),
+            modeHints = listOf(
+                ctx.getString(R.string.backup_mode_merge_tips),
+                ctx.getString(R.string.backup_mode_overwrite_tips)
+            ),
+            initialMode = 0,
+            confirmLabel = ctx.getString(R.string.import_confirm),
             onCancel = { cacheFile.delete() },
-        ) { result ->
+        ) { result, modeIndex ->
             val selected = available.filterIndexed { index, _ -> result[index] }.toSet()
             if (selected.isEmpty()) {
                 Toast.makeText(ctx, R.string.backup_module_none_selected, Toast.LENGTH_SHORT).show()
                 cacheFile.delete()
             } else {
-                showImportModeDialog(ctx, cacheFile, selected)
+                performImport(ctx, cacheFile, selected, if (modeIndex == 0) ImportMode.MERGE else ImportMode.OVERWRITE)
             }
         }
-    }
-
-    private fun showImportModeDialog(ctx: Context, cacheFile: File, modules: Set<BackupModule>) {
-        val modeLabels = arrayOf(
-            ctx.getString(R.string.import_mode_merge),
-            ctx.getString(R.string.import_mode_overwrite)
-        )
-        var choice = 0
-        val dialog = AlertDialog.Builder(ctx)
-            .setTitle(R.string.import_mode_title)
-            .setSingleChoiceItems(modeLabels, choice) { _, which -> choice = which }
-            .setPositiveButton(R.string.import_confirm) { _, _ ->
-                val mode = if (choice == 0) ImportMode.MERGE else ImportMode.OVERWRITE
-                performImport(ctx, cacheFile, modules, mode)
-            }
-            .setNegativeButton(android.R.string.cancel) { _, _ -> cacheFile.delete() }
-            .setOnCancelListener { cacheFile.delete() }
-            .create()
-        DialogStyleUtils.styleDialog(dialog, ctx)
-        dialog.show()
     }
 
     private fun performImport(

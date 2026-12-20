@@ -268,6 +268,15 @@
     <string name="backup_module_with_count">%1$s（%2$d 项）</string>
     <string name="backup_module_none_selected">至少选择一个模块</string>
     <string name="export_user_data_tips">选择要写入备份的模块，取消勾选的模块不会导出。</string>
+    <string name="backup_section_export">备份内容</string>
+    <string name="backup_section_import">导入内容</string>
+    <string name="backup_dialog_cancel">取消</string>
+    <string name="backup_export_confirm">开始导出</string>
+    <string name="backup_mode_title">导入方式</string>
+    <string name="backup_mode_merge">合并</string>
+    <string name="backup_mode_overwrite">覆盖</string>
+    <string name="backup_mode_merge_tips">保留本机已有内容，只补备份里缺的部分</string>
+    <string name="backup_mode_overwrite_tips">先清空所选模块，再写入备份内容</string>
     <string name="import_choose_modules">选择要导入的内容</string>
     <string name="import_choose_modules_tips">括号内是备份文件里的条目数，取消勾选的模块保持本机现状。</string>
     <string name="import_legacy_tips">这是旧版整包备份，会按模块拆分后导入。</string>

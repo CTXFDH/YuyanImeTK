@@ -524,6 +524,17 @@ object UserDataBackupManager {
                 imported++
             }
         }
+        if (mode == ImportMode.OVERWRITE) {
+            // 引擎在清空后会自己种回内置常用语，覆盖模式要收尾一次：
+            // 把备份里没有的条目删掉，让结果严格等于备份内容。
+            val backupContents = entries.mapTo(mutableSetOf()) { it.content }
+            runCatching {
+                PhraseStore.list()
+                    .map { it.content }
+                    .filter { it.isNotEmpty() && it !in backupContents }
+                    .forEach { extra -> runCatching { Rime.removePhrase(extra) } }
+            }
+        }
         return imported
     }
 
