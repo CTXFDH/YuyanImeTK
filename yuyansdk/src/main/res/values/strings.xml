@@ -197,6 +197,7 @@
 
     <string name="emoticons">颜文字</string>
 
+    <string name="skb_prefix_index_tips">序号</string>
     <string name="skb_prefix_show_tips">显示内容</string>
     <string name="skb_prefix_commit_tips">上屏内容</string>
     <string name="skb_prefix_sort_tips">长按排序\n(左滑删除)</string>

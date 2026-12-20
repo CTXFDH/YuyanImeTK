@@ -31,6 +31,7 @@ import com.yuyan.imemodule.manager.InputModeSwitcher
 import com.yuyan.imemodule.manager.SingleKeyColorManager
 import com.yuyan.imemodule.prefs.AppPrefs
 import com.yuyan.imemodule.adapter.PrefixAdapter
+import com.yuyan.imemodule.database.DataBaseKT
 import com.yuyan.imemodule.libs.recyclerview.SwipeRecyclerView
 import com.yuyan.imemodule.prefs.behavior.Lx17PrefixMode
 import com.yuyan.imemodule.prefs.behavior.SkbMenuMode
@@ -288,8 +289,21 @@ class KeyboardPreviewView(context: Context) : RelativeLayout(context) {
         return bitmap.toDrawable(resources)
     }
 
-    fun setSkbLayout(layoutMode: Int) {
-        customSkbLayoutMode = layoutMode
+    /**
+     * 预览里的侧边栏符号，直接取用户在「侧边栏」页配的那一份（拼音/数字各一套），
+     * 取不到再退回出厂默认，保证预览和真实键盘显示一致。
+     */
+    private fun sideSymbolLabels(number: Boolean): Array<String> {
+        val fromDb = runCatching {
+            val list = if (number) DataBaseKT.getSideSymbolsNumber() else DataBaseKT.getSideSymbolsPinyin()
+            list.map { it.symbolKey }.filter { it.isNotBlank() }
+        }.getOrNull().orEmpty()
+        if (fromDb.isNotEmpty()) return fromDb.toTypedArray()
+        return if (number) arrayOf("%", "/", "-", "+", "*", "#", "@")
+        else arrayOf("，", "。", "？", "！", "～", "：", "；", ".")
+    }
+
+    fun setSkbLayout(layoutMode: Int) {        customSkbLayoutMode = layoutMode
         if (currentMode != PreviewMode.SYMBOL && currentMode != PreviewMode.NUMBER) {
             currentMode = PreviewMode.MAIN_ZH
         }
@@ -492,9 +506,9 @@ class KeyboardPreviewView(context: Context) : RelativeLayout(context) {
                     mRVLeftPrefix.clipChildren = true
 
                     mRVLeftPrefix.layoutManager = androidx.recyclerview.widget.LinearLayoutManager(context, androidx.recyclerview.widget.LinearLayoutManager.HORIZONTAL, false)
-                    // 客制化里按真实键盘的“空闲态”展示：这一排就是 5 个标点。
+                    // 客制化里按真实键盘的“空闲态”展示：这一排就是侧边栏配的 5 个标点。
                     // 打字后同一格会变成笔画（一丨丿丶乙），两者共用一份颜色，所以这里不必区分。
-                    val symbolKeys = arrayOf("，", "。", "？", "！", "～")
+                    val symbolKeys = sideSymbolLabels(false).take(5).toTypedArray()
                     val prefixAdapter = PrefixAdapter(context, symbolKeys, isPrefixs = true, themeProvider = { currentTheme ?: ThemeManager.activeTheme }, ).apply { layoutModeProvider = { layoutMode } }
                     mRVLeftPrefix.adapter = prefixAdapter
 
@@ -544,7 +558,7 @@ class KeyboardPreviewView(context: Context) : RelativeLayout(context) {
                     val prefixLayoutManager = androidx.recyclerview.widget.LinearLayoutManager(context, androidx.recyclerview.widget.LinearLayoutManager.VERTICAL, false)
                     mRVLeftPrefix.layoutManager = prefixLayoutManager
 
-                    val symbolKeys = arrayOf("，", "。", "？", "！", "～", "：", "；", ".")
+                    val symbolKeys = sideSymbolLabels(false)
                     val prefixAdapter = PrefixAdapter(context, symbolKeys, isPrefixs = false, themeProvider = { currentTheme ?: ThemeManager.activeTheme }, ).apply { layoutModeProvider = { layoutMode } }
                     mRVLeftPrefix.adapter = prefixAdapter
 
@@ -579,16 +593,47 @@ class KeyboardPreviewView(context: Context) : RelativeLayout(context) {
             }
 
             PreviewMode.NUMBER -> {
+                val softKeyboard = KeyboardLoaderUtil.instance.getPreviewSoftKeyboard(InputModeSwitcher.MASK_SKB_LAYOUT_NUMBER, theme.name)
                 val tk = TextKeyboard(context).apply {
                     setTheme(theme)
                     selectSingleMode = this@KeyboardPreviewView.selectSingleMode
-                    val softKeyboard = KeyboardLoaderUtil.instance.getPreviewSoftKeyboard(InputModeSwitcher.MASK_SKB_LAYOUT_NUMBER, theme.name)
                     setSoftKeyboard(softKeyboard)
                     setupTouchInteraction(this, softKeyboard)
                     selectedKey = prevSelectedKey
                 }
                 textKeyboard = tk
                 container.addView(tk, skbContainerLayoutParams)
+
+                // 数字键盘左侧那一列符号（侧边栏里配的 % / - + ...）也要画出来，
+                // 否则预览里只剩一条空白底色，看着像「右边什么也没显示」
+                val softKeySymbolHolder = softKeyboard.getKeyByCode(InputModeSwitcher.USER_KEYCODE_LEFT_SYMBOL)
+                if (softKeySymbolHolder != null) {
+                    val mRVLeftPrefix = (LayoutInflater.from(context).inflate(R.layout.sdk_view_rv_prefix, container, false) as SwipeRecyclerView).apply {
+                        id = View.generateViewId()
+                        isHorizontalScrollBarEnabled = false
+                        isVerticalScrollBarEnabled = false
+                        overScrollMode = View.OVER_SCROLL_NEVER
+                    }
+                    prefixRecyclerView = mRVLeftPrefix
+
+                    val colWidth = softKeySymbolHolder.mRight
+                    val bottomMargin = instance.skbHeight - softKeySymbolHolder.mBottom + softKeyboard.keyYMargin
+                    val prefixLp = LayoutParams(colWidth, instance.skbHeight - softKeySymbolHolder.mTop - softKeyboard.keyYMargin - bottomMargin).apply {
+                        addRule(BELOW, candidatesBarView!!.id)
+                        leftMargin = 0
+                        topMargin = softKeySymbolHolder.mTop + softKeyboard.keyYMargin
+                    }
+                    mRVLeftPrefix.layoutManager = androidx.recyclerview.widget.LinearLayoutManager(context, androidx.recyclerview.widget.LinearLayoutManager.VERTICAL, false)
+                    mRVLeftPrefix.adapter = PrefixAdapter(
+                        context,
+                        sideSymbolLabels(true),
+                        isPrefixs = false,
+                        themeProvider = { currentTheme ?: ThemeManager.activeTheme },
+                    ).apply { layoutModeProvider = { InputModeSwitcher.MASK_SKB_LAYOUT_NUMBER } }
+                    setupPrefixTouchInteraction(mRVLeftPrefix)
+                    container.addView(mRVLeftPrefix, prefixLp)
+                    mRVLeftPrefix.bringToFront()
+                }
             }
         }
 

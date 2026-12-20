@@ -21,33 +21,46 @@ import splitties.views.dsl.core.matchParent
 class PrefixSettingsAdapter(private val mDatas: MutableList<SideSymbol>, @Suppress("UNUSED_PARAMETER") type: String = "pinyin") : RecyclerView.Adapter<PrefixSettingsAdapter.PrefixSettingsHolder>() {
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): PrefixSettingsHolder {
+        val indexView = android.widget.TextView(Launcher.instance.context).apply {
+            gravity = Gravity.CENTER
+            setTextColor(activeTheme.keyTextColor)
+        }
         val content = LinearLayout(Launcher.instance.context).apply {
             setPadding(0, dp(5), 0, dp(5))
+            // 序号列：跟表头「序号」对齐，宽度固定，不参与等分
+            add(indexView, lParams(width = dp(36), height = matchParent))
             add(editText {
                 gravity = Gravity.CENTER
                 setTextColor(activeTheme.keyTextColor)
                 id = R.id.et_prefix_setting_key
-            }, lParams(width = 0, weight = 1f, height = matchParent) {
-                setMargins(dp(20), 0, dp(20), 0)
+                // 高度跟着文字走：问号、井号、@ 这类字形带得上伸部，给固定高度就会被削掉顶部
+                includeFontPadding = true
+            }, lParams(width = 0, weight = 1f) {
+                setMargins(dp(10), 0, dp(10), 0)
             })
+            // 「显示内容」「上屏内容」等宽：两边都是 weight=1，表格看起来才是一条直列
             add(editText {
                 gravity = Gravity.CENTER
                 setTextColor(activeTheme.keyTextColor)
                 id = R.id.et_prefix_setting_value
-            }, lParams(width = 0, weight = 2f))
+                includeFontPadding = true
+            }, lParams(width = 0, weight = 1f) {
+                setMargins(dp(10), 0, dp(10), 0)
+            })
 
             add(ImageView(context).apply {
                 setImageResource(R.drawable.ic_menu_menu)
                 drawable.setTint(activeTheme.keyTextColor)
             }, lParams(width = 0, weight = 1f, gravity = Gravity.CENTER))
         }
-        return PrefixSettingsHolder(content)
+        return PrefixSettingsHolder(content, indexView)
     }
 
     override fun onBindViewHolder(holder: PrefixSettingsHolder, position: Int) {
         holder.keyWatcher?.let { holder.etPrefixKey.removeTextChangedListener(it) }
         holder.valueWatcher?.let { holder.etPrefixValue.removeTextChangedListener(it) }
 
+        holder.tvIndex.text = (position + 1).toString()
         if (position in mDatas.indices) {
             holder.etPrefixKey.setText(mDatas[position].symbolKey)
             holder.etPrefixValue.setText(mDatas[position].symbolValue)
@@ -75,7 +88,8 @@ class PrefixSettingsAdapter(private val mDatas: MutableList<SideSymbol>, @Suppre
         return mDatas.size
     }
 
-    class PrefixSettingsHolder(view: View) : RecyclerView.ViewHolder(view) {
+    class PrefixSettingsHolder(view: View, indexView: android.widget.TextView) : RecyclerView.ViewHolder(view) {
+        var tvIndex: android.widget.TextView = indexView
         var etPrefixKey: EditText
         var etPrefixValue: EditText
         var keyWatcher: android.text.TextWatcher? = null
