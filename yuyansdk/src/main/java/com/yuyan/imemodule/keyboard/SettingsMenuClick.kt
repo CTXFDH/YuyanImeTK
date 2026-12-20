@@ -25,16 +25,15 @@ fun onSettingsMenuClick(inputView: InputView, skbMenuMode: SkbMenuMode) {
         inputView.imeService.stopSpaceVoiceRecognition(abandon = true)
     }
     when (skbMenuMode) {
-        SkbMenuMode.Emojicon, SkbMenuMode.Emoticon -> {
-            val symbolType = if(skbMenuMode == SkbMenuMode.Emoticon) SymbolMode.Emoticon else SymbolMode.Emojicon
+        SkbMenuMode.Emojicon -> {
             val currentSymbolContainer = KeyboardManager.instance.currentContainer as? SymbolContainer
-            if (currentSymbolContainer != null && currentSymbolContainer.getMenuMode() == symbolType) {
+            if (currentSymbolContainer != null && currentSymbolContainer.getMenuMode() == SymbolMode.Emojicon) {
                 KeyboardManager.instance.switchKeyboardToMain()
             } else {
                 KeyboardManager.instance.clearNonMainKeyboards(KeyboardManager.KeyboardType.SYMBOL)
                 KeyboardManager.instance.switchKeyboard(KeyboardManager.KeyboardType.SYMBOL)
                 inputView.mSkbCandidatesBarView.showEmoji()
-                (KeyboardManager.instance.currentContainer as? SymbolContainer)?.setEmojisView(symbolType)
+                (KeyboardManager.instance.currentContainer as? SymbolContainer)?.setEmojisView(SymbolMode.Emojicon)
             }
         }
         SkbMenuMode.SwitchKeyboard -> {
