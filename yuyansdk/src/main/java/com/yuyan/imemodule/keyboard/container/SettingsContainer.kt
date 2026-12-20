@@ -28,6 +28,7 @@ import com.yuyan.imemodule.keyboard.InputView
 import com.yuyan.imemodule.keyboard.KeyboardManager
 import com.yuyan.imemodule.manager.layout.CustomGridLayoutManager
 import splitties.dimensions.dp
+import kotlin.math.max
 import java.util.Collections
 import java.util.LinkedList
 
@@ -46,12 +47,25 @@ class SettingsContainer(context: Context, inputView: InputView) : BaseContainer(
         initView(context)
     }
 
+    /**
+     * 菜单面板每行图标数。
+     *
+     * 旧算法是「键盘宽度 / 100dp」取整：同样 1080p 的机器，density 稍大（dp 宽度更小）就会从 4 列掉成 3 列，
+     * 甚至同尺寸同分辨率的机器也会因为「显示大小/字体缩放」不同而算出不同列数。
+     * 现在手机上固定 4 列，只有平板这类超宽屏（≥600dp）才按 100dp 一列向上递增。
+     */
+    private fun menuColumnCount(): Int {
+        val width = EnvironmentSingleton.instance.skbWidth
+        if (width < dp(600)) return 4
+        return max(4, width / dp(100))
+    }
+
     private fun initView(context: Context) {
         mTheme = activeTheme
         mRVMenuLayout = RecyclerView(context)
         mRVMenuLayout!!.setHasFixedSize(true)
         mRVMenuLayout!!.setItemAnimator(null)
-        val count = EnvironmentSingleton.instance.skbWidth/dp(100)
+        val count = menuColumnCount()
         val layoutManager = CustomGridLayoutManager(context, count)
         mRVMenuLayout!!.setLayoutManager(layoutManager)
         val layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT).apply {
@@ -275,7 +289,7 @@ class SettingsContainer(context: Context, inputView: InputView) : BaseContainer(
                 SkbMenuMode.SwitchIME
             )
         )
-        val count = EnvironmentSingleton.instance.skbWidth / dp(100)
+        val count = menuColumnCount()
         val layoutManager = CustomGridLayoutManager(context, count).apply {
             spanSizeLookup = object : androidx.recyclerview.widget.GridLayoutManager.SpanSizeLookup() {
                 override fun getSpanSize(position: Int): Int {
