@@ -2,6 +2,7 @@ package com.yuyan.imemodule.adapter
 
 import android.content.Context
 import android.view.LayoutInflater
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import androidx.recyclerview.widget.RecyclerView
@@ -17,7 +18,7 @@ import com.yuyan.imemodule.manager.layout.CustomFlexboxLayoutManager
 /**
  * 表情或符号界面适配器
  */
-class SymbolPagerAdapter(context: Context, private val mDatas: Map<out Any, List<String>>, val viewType: SymbolMode, private val onClickSymbol: (String, Int) -> Unit) :
+class SymbolPagerAdapter(context: Context, private val mDatas: Map<out Any, List<String>>, val viewType: SymbolMode, private val onClickSymbol: (String, Int) -> Unit, private val onBlankTap: (() -> Unit)? = null) :
     RecyclerView.Adapter<SymbolPagerAdapter.ViewHolder>() {
     private val mContext: Context = context
 
@@ -26,7 +27,30 @@ class SymbolPagerAdapter(context: Context, private val mDatas: Map<out Any, List
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
-        return ViewHolder(LayoutInflater.from(mContext).inflate(R.layout.sdk_item_pager_symbols_emoji, parent, false))
+        val holder = ViewHolder(LayoutInflater.from(mContext).inflate(R.layout.sdk_item_pager_symbols_emoji, parent, false))
+        // 点在没有符号的空白处（格子之外）直接回主键盘
+        val rv = holder.emojiGroupRv
+        var downOnBlank = false
+        rv.addOnItemTouchListener(object : RecyclerView.OnItemTouchListener {
+            override fun onInterceptTouchEvent(rv: RecyclerView, e: MotionEvent): Boolean {
+                when (e.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> downOnBlank = rv.findChildViewUnder(e.x, e.y) == null
+                    MotionEvent.ACTION_UP -> {
+                        if (downOnBlank && rv.findChildViewUnder(e.x, e.y) == null) {
+                            downOnBlank = false
+                            onBlankTap?.invoke()
+                        }
+                    }
+                    MotionEvent.ACTION_CANCEL -> downOnBlank = false
+                }
+                return false
+            }
+
+            override fun onTouchEvent(rv: RecyclerView, e: MotionEvent) {}
+
+            override fun onRequestDisallowInterceptTouchEvent(disallowIntercept: Boolean) {}
+        })
+        return holder
     }
 
     override fun getItemCount(): Int {

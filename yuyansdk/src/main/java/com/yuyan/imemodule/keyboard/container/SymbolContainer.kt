@@ -443,9 +443,14 @@ class SymbolContainer(context: Context, inputView: InputView) : BaseContainer(co
         (ivSymbolLock.layoutParams as? LinearLayout.LayoutParams)?.setMargins(0, 0, if (isLockSymbol) dp(10) else dp(0), 0)
 
         // 「最近」和中文、英文等分类一起并排在顶部横排里
-        mVPSymbolsView.adapter = SymbolPagerAdapter(context, EmojiconData.symbolData, mShowType) { symbol, _ ->
+        mVPSymbolsView.adapter = SymbolPagerAdapter(context, EmojiconData.symbolData, mShowType, { symbol, _ ->
             onItemClickOperate(symbol)
-        }
+        }, {
+            // 空白处点一下（没有符号的地方）直接回主键盘
+            if (mShowType == SymbolMode.Symbol) {
+                KeyboardManager.instance.switchKeyboardToMain()
+            }
+        })
         mSymbolTabAdapter = BottomTabAdapter(symbolCategoryNames) { pos ->
             mVPSymbolsView.currentItem = pos
         }
@@ -489,9 +494,9 @@ class SymbolContainer(context: Context, inputView: InputView) : BaseContainer(co
             else -> Pair(EmojiconData.emojiconData, emojiCategories)
         }
 
-        mVPSymbolsView.adapter = SymbolPagerAdapter(context, mSymbolsEmoji, mShowType) { symbol, _ ->
+        mVPSymbolsView.adapter = SymbolPagerAdapter(context, mSymbolsEmoji, mShowType, { symbol, _ ->
             onItemClickOperate(symbol)
-        }
+        }, null)
 
         mBottomTabAdapter = BottomTabAdapter(categories) { pos ->
             mVPSymbolsView.currentItem = pos
