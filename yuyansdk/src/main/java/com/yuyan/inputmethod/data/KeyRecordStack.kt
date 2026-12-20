@@ -53,6 +53,24 @@ class KeyRecordStack {
         }
     }
 
+    /**
+     * 用一串原始编码重建按键记录。
+     * 拼音筛选后引擎把已选音节固定住、BackSpace 退不动时，会把整串编码重打一遍（少一位），
+     * 这时按键记录也要跟着换成新的编码，否则 isFinish() 会误判成「没有在输入」。
+     */
+    fun refillFromCode(code: String) {
+        keyRecords.clear()
+        for (c in code) {
+            keyRecords.add(
+                when {
+                    c == '\'' -> InputKey.Apostrophe()
+                    c in 'a'..'z' || c in 'A'..'Z' -> InputKey.QwertKey(c)
+                    else -> InputKey.DefaultAction
+                }
+            )
+        }
+    }
+
     fun pushKey(event: KeyEvent): Boolean {
         val keyCode = event.keyCode
         val keyChar = event.getEffectiveUnicodeChar()

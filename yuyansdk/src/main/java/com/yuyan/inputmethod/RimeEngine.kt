@@ -57,30 +57,80 @@ object RimeEngine {
 
     /**
      * 是否输入完毕
+     * 注意：必须同时看引擎里的组合串。拼音筛选点选过音节后，引擎把那段音节锁成「已确定的段」，
+     * BackSpace 一次能退掉好几个按键记录，会出现「按键栈已空、引擎里还留着 ni 的编码」的状态。
+     * 只按按键栈判断的话，后续删除会走到 deleteSurroundingText 分支，永远删不掉那段编码。
      */
     fun isFinish(): Boolean {
-        return keyRecordStack.isEmpty()
+        return keyRecordStack.isEmpty() && Rime.compositionText.isBlank()
     }
+
+    /** 本次组合真正发给引擎的按键串（T9 是数字、17 键/26 键是键位字母），删除锁死时靠它整串重打 */
+    private val rawTyped = StringBuilder()
 
     fun onNormalKey(event: KeyEvent) {
         val keyCode = event.keyCode
         val keyChar = if(keyCode == KeyEvent.KEYCODE_APOSTROPHE) if(isFinish()) '/'.code else '\''.code
             else event.getEffectiveUnicodeChar()
         val mask = if (event.isShiftPressed || (event.metaState and KeyEvent.META_SHIFT_ON != 0)) KeyEvent.META_SHIFT_ON else 0
-        if (keyRecordStack.pushKey(event)) Rime.processKey(keyChar, mask)
+        if (keyRecordStack.pushKey(event)) {
+            Rime.processKey(keyChar, mask)
+            if (keyChar > 0) rawTyped.append(keyChar.toChar())
+        }
         updateCandidatesOrCommitText()
     }
 
     fun onDeleteKey() {
-        keyRecordStack.processDelAction()
+        val before = stripCode(Rime.compositionText)
+        if (before.isEmpty()) {
+            // 引擎里已经没有组合串了，把残留状态清干净，交给上层去删已上屏的文字
+            keyRecordStack.clear()
+            rawTyped.setLength(0)
+            return
+        }
+        if (!keyRecordStack.isEmpty()) {
+            keyRecordStack.processDelAction()
+        } else {
+            // 按键栈已经被引擎吃空，但引擎里还留着编码：直接补一次退格
+            Rime.processKey(keyRecordStack.getRimeKeycodeByName("BackSpace"), 0)
+        }
+        var after = stripCode(Rime.compositionText)
+        // 拼音筛选：点选过音节后，引擎把那段拼音固定成「已确定的段」，
+        // BackSpace 退到它前面就再也退不动了（nihao 里 ni 永远删不掉）。
+        // 这里检测「退了等于没退」，用剩下的编码整串重打一遍、少打最后一位。
+        if (before == after) {
+            val shortened = before.dropLast(1)
+            Rime.clearComposition()
+            rawTyped.setLength(0)
+            if (shortened.isEmpty()) {
+                keyRecordStack.clear()
+            } else {
+                shortened.forEach { ch ->
+                    Rime.processKey(ch.code, 0)
+                    rawTyped.append(ch)
+                }
+                keyRecordStack.refillFromCode(shortened)
+            }
+            after = stripCode(Rime.compositionText)
+        } else if (rawTyped.isNotEmpty()) {
+            rawTyped.deleteCharAt(rawTyped.length - 1)
+        }
+        // 让按键栈长度跟引擎里的编码对齐，避免再次出现「引擎还有码、栈已空」
+        if (after.isEmpty()) {
+            keyRecordStack.clear()
+            rawTyped.setLength(0)
+        }
         updateCandidatesOrCommitText()
     }
+
+    private fun stripCode(code: String): String = code.filter { it.isLetterOrDigit() }
 
     fun selectCandidate(index: Int): String? {
         // 导入词库候选排在引擎候选之后，选中时直接上屏，不走引擎
         if (importedStart >= 0 && index >= importedStart && index < showCandidates.size) {
             val selectedText = showCandidates.getOrNull(index)?.text ?: ""
             keyRecordStack.clear()
+            rawTyped.setLength(0)
             Rime.clearComposition()
             preCommitText = selectedText
             showComposition = ""
@@ -216,6 +266,7 @@ object RimeEngine {
         showComposition = ""
         preCommitText = ""
         keyRecordStack.clear()
+        rawTyped.setLength(0)
         Rime.clearComposition()
         if(charCase == KeyEvent.META_SHIFT_ON) charCase = MASK_CASE_LOWER
     }
@@ -228,6 +279,7 @@ object RimeEngine {
 
         if (rimeCommit != null && currentComposition.isBlank()) {
             keyRecordStack.clear()
+            rawTyped.setLength(0)
             preCommitText = rimeCommit.commitText
             preCommitText = if (charCase == KeyEvent.META_SHIFT_ON) {
                 preCommitText.lowercase(Locale.ENGLISH).replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.ENGLISH) else it.toString() }
