@@ -2,13 +2,11 @@ package com.yuyan.imemodule.utils
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.util.AttributeSet
 import android.view.Gravity
 import android.view.ViewGroup
-import android.view.ViewOutlineProvider
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -1111,6 +1109,8 @@ open class CardSegmentedIntPreference @JvmOverloads constructor(
     }
 
     private fun writeValue(value: Int) {
+        // 依赖项关闭时整块置灰，这里再兜一层，避免置灰状态下仍能点改档位
+        if (!isEnabled) return
         if (!callChangeListener(value)) return
         if (key.isNullOrEmpty()) defaultValue = value else persistInt(value)
         notifyChanged()
@@ -1130,34 +1130,22 @@ open class CardSegmentedIntPreference @JvmOverloads constructor(
         val density = context.resources.displayMetrics.density
         fun dp(value: Int) = (value * density + 0.5f).toInt()
 
+        // 一排独立的小胶囊：选中的用主题绿描边 + 淡绿底，与设置页的图标、开关同一套绿
         val row = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                dp(44)
-            ).apply { topMargin = dp(10) }
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(22).toFloat()
-                setColor(Color.TRANSPARENT)
-                setStroke(dp(1), ContextCompat.getColor(context, R.color.settings_divider))
-            }
-            clipToOutline = true
-            outlineProvider = ViewOutlineProvider.BACKGROUND
+                dp(40)
+            ).apply { topMargin = dp(12) }
         }
 
+        val enabled = this.isEnabled
         entryValues.forEachIndexed { index, value ->
-            if (index > 0) {
-                row.addView(android.view.View(context).apply {
-                    setBackgroundColor(ContextCompat.getColor(context, R.color.settings_divider))
-                    layoutParams = LinearLayout.LayoutParams(dp(1), dp(18))
-                })
-            }
-            row.addView(TextView(context).apply {
+            val chip = TextView(context).apply {
                 text = entryLabels.getOrElse(index) { value.toString() }
                 gravity = Gravity.CENTER
-                textSize = 15f
+                textSize = 13.5f
                 includeFontPadding = false
                 maxLines = 1
                 tag = value
@@ -1165,31 +1153,46 @@ open class CardSegmentedIntPreference @JvmOverloads constructor(
                     0,
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     1f
-                )
-                isClickable = true
-                setOnClickListener { writeValue(value) }
-            })
+                ).apply {
+                    if (index > 0) marginStart = dp(8)
+                }
+                isClickable = enabled
+                isEnabled = enabled
+                setOnClickListener {
+                    if (isEnabled) writeValue(value)
+                }
+            }
+            row.addView(chip)
         }
-        renderSelection(row)
+        renderSelection(row, enabled)
         return row
     }
 
-    private fun renderSelection(row: LinearLayout) {
+    /** [enabled] 为 false 时（依赖的开关被关掉）整排去掉绿色高亮，统一灰底灰字 */
+    private fun renderSelection(row: LinearLayout, enabled: Boolean) {
         val context = row.context
         val selected = readValue()
-        val selectedBg = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            setColor(ContextCompat.getColor(context, R.color.settings_segment_bg))
-        }
+        val density = context.resources.displayMetrics.density
+        val radius = (12 * density + 0.5f)
+
         row.children.forEach { child ->
             if (child is TextView) {
-                val isSelected = (child.tag as? Int) == selected
-                child.background = if (isSelected) selectedBg else null
+                val isSelected = enabled && (child.tag as? Int) == selected
+                child.background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = radius
+                    if (isSelected) {
+                        setColor(ContextCompat.getColor(context, R.color.settings_icon_box_bg))
+                        setStroke((1 * density + 0.5f).toInt(), ContextCompat.getColor(context, R.color.settings_icon_tint))
+                    } else {
+                        setColor(ContextCompat.getColor(context, R.color.settings_segment_bg))
+                    }
+                }
                 child.typeface = if (isSelected) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
                 child.setTextColor(
                     ContextCompat.getColor(
                         context,
-                        if (isSelected) R.color.settings_title_text else R.color.settings_summary_text
+                        if (isSelected) R.color.settings_icon_tint else R.color.settings_summary_text
                     )
                 )
             }

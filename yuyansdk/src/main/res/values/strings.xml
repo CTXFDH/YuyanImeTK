@@ -70,7 +70,7 @@
     <string name="button_vibration_amplitude">触感强度</string>
     <string name="clipboard_listening">记录剪切板历史</string>
     <string name="clipboard_limit">剪切板历史记录上限</string>
-    <string name="clipboard_limit_summary">超出时删最早的，置顶的不算</string>
+    <string name="clipboard_limit_summary">超出时删最早的，置顶的保留</string>
     <string name="clipboard_keep_time">保留时间</string>
     <string name="clipboard_keep_time_summary">到期自动删，置顶的保留</string>
     <string name="clipboard_amount_100">100</string>
