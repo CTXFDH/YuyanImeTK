@@ -259,14 +259,42 @@ class ImeService : InputMethodService(), LifecycleOwner, SavedStateRegistryOwner
             textCache.onEditorChanged()
             return true
         }
-        val beforeText = ic.getTextBeforeCursor(beforeLength, 0)
-        val success = ic.deleteSurroundingText(beforeLength, afterLength)
+        // 退格按「一个完整字符」删：emoji 在 UTF-16 里是代理对（还可能带变体选择符、肤色修饰符），
+        // 只删 1 个 char 会留下半个代理对，输入框里就显示成一个带问号的方框，得再按一次才删干净
+        val actualBefore = if (beforeLength == 1 && afterLength == 0) {
+            val tail = ic.getTextBeforeCursor(8, 0)?.toString().orEmpty()
+            graphemeBackspaceLength(tail)
+        } else {
+            beforeLength
+        }
+        val beforeText = ic.getTextBeforeCursor(actualBefore, 0)
+        val success = ic.deleteSurroundingText(actualBefore, afterLength)
         if (!success || (beforeLength == 1 && afterLength == 0 && ic.getTextBeforeCursor(1, 0) == beforeText)) {
             sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
         }
         // 删除由宿主执行，缓存无法仅凭请求结果确认实际删除范围。
         textCache.onEditorChanged()
         return true
+    }
+
+    /** 倒退一个「视觉字符」需要删掉多少个 UTF-16 char：代理对算 2，变体选择符 / 肤色修饰符 / ZWJ 一并吞掉 */
+    private fun graphemeBackspaceLength(tail: String): Int {
+        if (tail.isEmpty()) return 1
+        fun codePointStartBefore(index: Int): Int {
+            return if (index >= 2 && Character.isLowSurrogate(tail[index - 1]) && Character.isHighSurrogate(tail[index - 2])) index - 2 else index - 1
+        }
+        var cut = codePointStartBefore(tail.length)
+        while (cut > 0) {
+            val start = codePointStartBefore(cut)
+            val codePoint = tail.codePointAt(start)
+            val isCombining = codePoint == 0xFE0E || codePoint == 0xFE0F || codePoint == 0x200D || codePoint in 0x1F3FB..0x1F3FF
+            if (!isCombining) break
+            cut = start
+            // ZWJ 前面还有一个完整的字符，一起删掉（👨‍👩‍👧 这类组合表情）
+            if (codePoint == 0x200D && cut > 0) cut = codePointStartBefore(cut)
+        }
+        val count = tail.length - cut
+        return if (count in 1..8) count else 1
     }
 
     override fun onDestroy() {
