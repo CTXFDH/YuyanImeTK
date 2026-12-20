@@ -53,12 +53,8 @@ class SymbolAdapter(context: Context?, val viewType: SymbolMode, private val pag
             }
         }
 
-        val bg = android.graphics.drawable.GradientDrawable().apply {
-            shape = android.graphics.drawable.GradientDrawable.RECTANGLE
-            cornerRadius = holder.itemView.dp(4f)
-            setColor(activeTheme.keyBackgroundColor)
-        }
-        holder.itemView.background = bg
+        // 符号 / emoji / 颜文字格子都不铺按键底色，直接露出键盘背景
+        holder.itemView.background = null
         holder.textView.setTextColor(activeTheme.keyTextColor)
         holder.tVSdb.setTextColor(activeTheme.keyTextColor)
 

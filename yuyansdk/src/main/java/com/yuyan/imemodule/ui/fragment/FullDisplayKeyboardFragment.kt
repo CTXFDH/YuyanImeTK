@@ -2,9 +2,9 @@ package com.yuyan.imemodule.ui.fragment
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.graphics.Color
 import android.graphics.Rect
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.util.TypedValue
 import android.view.Gravity
@@ -111,21 +111,36 @@ class FullDisplayKeyboardFragment : Fragment() {
         barCenter = TextView(ctx).apply {
             textSize = 10f
             gravity = Gravity.CENTER
-            setTextColor(labelColor)
+            // 文字跟着键盘主题的前景色走，铺在键盘底板上才不会出现浅灰字压浅灰底
+            setTextColor(activeTheme.keyTextColor)
             setText(R.string.keyboard_full_display_center_hint)
         }
         previewBar = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(ctx.dp(16), 0, ctx.dp(16), 0)
-            addView(barLeft, LinearLayout.LayoutParams(ctx.dp(22), ctx.dp(22)))
+            // 按真实优化条的 0.82 缩放还原内边距与图标尺寸（真实是 20/4/20/12、图标 38dp）
+            setPadding(ctx.dp(16), ctx.dp(3), ctx.dp(16), ctx.dp(10))
+            addView(barLeft, LinearLayout.LayoutParams(ctx.dp(31), ctx.dp(31)))
             addView(barCenter, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            addView(barRight, LinearLayout.LayoutParams(ctx.dp(22), ctx.dp(22)))
+            addView(barRight, LinearLayout.LayoutParams(ctx.dp(31), ctx.dp(31)))
+        }
+
+        // 预览整块（键盘 + 优化条）铺一层键盘面板底色，和真实键盘一样：
+        // 优化条不是浮在设置页背景上的，它就在键盘的那块底板上，
+        // 所以两个图标所在区域的底色必须和按键区一模一样
+        val panelColor = activeTheme.keyboardColor
+        val panelRadius = ctx.resources.displayMetrics.density *
+            AppPrefs.getInstance().internal.windowCornerRadiusDp.getValue() * scaleRatio
+        val panelBg = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            setColor(panelColor)
+            cornerRadius = panelRadius
         }
 
         val previewColumn = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
+            setBackground(panelBg)
             addView(previewFrame, LinearLayout.LayoutParams(scaledWidth, scaledHeight))
             addView(previewBar, LinearLayout.LayoutParams(scaledWidth, barHeightPx()))
         }
@@ -142,10 +157,13 @@ class FullDisplayKeyboardFragment : Fragment() {
 
         val previewWrapper = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.WHITE)
+            gravity = Gravity.CENTER_HORIZONTAL
+            // 预览条底色跟设置卡片走：浅色是白、深色是 #242428，
+            // 深色模式下不再是死白底，页签上的浅色文字也不会被白底吞掉
+            setBackgroundColor(ContextCompat.getColor(ctx, R.color.settings_card_bg))
             elevation = ctx.dp(4).toFloat()
             addView(previewColumn, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                scaledWidth, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = ctx.dp(12) })
             addView(tabs, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -177,7 +195,11 @@ class FullDisplayKeyboardFragment : Fragment() {
             ).apply { topMargin = ctx.dp(12) })
         }
 
-        previewUi.setSkbLayout(InputModeSwitcher.MASK_SKB_LAYOUT_T9_PINYIN)
+        // 预览必须画用户「现在正在用」的那套中文方案（乱序17 / 拼音全键 / 9 键 / 双拼 / 笔画），
+        // 不能写死 9 键：写死的话左侧符号栏、按键行列都会按 9 键的几何去摆，跟实际键盘对不上
+        val schemeLayout = AppPrefs.getInstance().internal.inputMethodPinyinMode.getValue() and
+            InputModeSwitcher.MASK_SKB_LAYOUT
+        previewUi.setSkbLayout(schemeLayout)
         previewUi.setPreviewState(KeyboardPreviewView.PreviewMode.MAIN_ZH)
         val advanced = AppPrefs.getInstance().internal.fullDisplayKeyboardEnable.getValue()
         switchingTabs = true

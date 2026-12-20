@@ -48,16 +48,24 @@ class SymbolPagerAdapter(context: Context, private val mDatas: Map<out Any, List
             mDatas[key] ?: emptyList()
         }
         if (viewType == SymbolMode.Symbol) {
-            holder.emojiGroupRv.layoutManager = androidx.recyclerview.widget.GridLayoutManager(mContext, 5)
-        } else {
-            val manager = CustomFlexboxLayoutManager(mContext)
-            manager.flexDirection = FlexDirection.ROW
-            manager.flexWrap = FlexWrap.WRAP
-            manager.justifyContent = JustifyContent.SPACE_AROUND
-            holder.emojiGroupRv.layoutManager = manager
+            holder.emojiGroupRv.layoutManager = androidx.recyclerview.widget.GridLayoutManager(mContext, COLUMN_COUNT)
+            val mSymbolAdapter = SymbolAdapter(mContext, viewType, position, onClickSymbol)
+            mSymbolAdapter.mDatas = item
+            holder.emojiGroupRv.adapter = mSymbolAdapter
+            return
         }
+        val manager = CustomFlexboxLayoutManager(mContext)
+        manager.flexDirection = FlexDirection.ROW
+        manager.flexWrap = FlexWrap.WRAP
+        manager.justifyContent = JustifyContent.SPACE_AROUND
+        holder.emojiGroupRv.layoutManager = manager
         val mSymbolAdapter = SymbolAdapter(mContext, viewType, position, onClickSymbol)
         mSymbolAdapter.mDatas = item
         holder.emojiGroupRv.adapter = mSymbolAdapter
+    }
+
+    companion object {
+        // 与 GridLayoutManager 的列数一致：一行 5 个
+        private const val COLUMN_COUNT = 5
     }
 }

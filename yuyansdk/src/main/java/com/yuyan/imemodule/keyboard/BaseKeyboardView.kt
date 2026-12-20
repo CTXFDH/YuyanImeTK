@@ -471,9 +471,13 @@ open class BaseKeyboardView(mContext: Context?) : View(mContext) {
 
     private fun repeatKey(): Boolean {
         if (mCurrentKey != null && mCurrentKey!!.repeatable()) {
-            if (mCurrentKey!!.code == KeyEvent.KEYCODE_DEL && mLongPressKey) {
-                // 向左滑（且以横向为主）恢复被删除的文字；向下滑则进入加速删除
-                if (currentDistanceX < -10f && currentDistanceX.absoluteValue >= currentDistanceY.absoluteValue) { // 长按向左滑动：按顺序恢复被删除的文字 (Undo Delete)
+            val key = mCurrentKey!!
+            if (key.code == KeyEvent.KEYCODE_DEL && mLongPressKey) {
+                // 横向滑向键盘内侧 = 恢复被删除的文字（Undo Delete），其余情况连删。
+                // 删除键在右侧时朝左滑；删除键在左侧（乱序17 的左删布局）时朝左会顶到屏幕边缘滑不出去，改为朝右滑。
+                val innerDir = if (isDeleteKeyOnLeft(key)) 1f else -1f
+                val isHorizontalSwipe = currentDistanceX.absoluteValue >= currentDistanceY.absoluteValue
+                if (isHorizontalSwipe && currentDistanceX * innerDir > 10f) {
                     mService?.responseLongKeyEvent(Pair(PopupMenuMode.Revertl, ""))
                 } else {
                     flashRepeatGlow()
@@ -498,6 +502,12 @@ open class BaseKeyboardView(mContext: Context?) : View(mContext) {
             }
         }
         return true
+    }
+
+    /** 删除键是否落在键盘左半边（乱序17 的左删布局），决定「撤回删除」往哪边滑 */
+    private fun isDeleteKeyOnLeft(key: SoftKey): Boolean {
+        if (key.mRight <= key.mLeft || width <= 0) return false
+        return (key.mLeft + key.mRight) / 2f < width / 2f
     }
 
     /**

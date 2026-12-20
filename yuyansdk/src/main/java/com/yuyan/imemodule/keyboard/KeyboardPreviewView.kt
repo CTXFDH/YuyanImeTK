@@ -527,38 +527,41 @@ class KeyboardPreviewView(context: Context) : RelativeLayout(context) {
                     prefixRecyclerView = mRVLeftPrefix
 
                     val softKeySymbolHolder = softKeyboard.getKeyByCode(InputModeSwitcher.USER_KEYCODE_LEFT_SYMBOL)
+                    // 侧边符号栏的上下边界统一按「当前这套布局的按键网格」算：
+                    // 顶部取最高一行按键的上沿、底部取最低一行按键的下沿，
+                    // 不再只看 LEFT_SYMBOL 占位键——那个占位键在 9 键 / 乱序17 / 全键里矩形差别很大，
+                    // 拿一套布局的矩形去摆另一套的符号栏，符号就会跑到行与行之间、或者被裁掉半截。
+                    val gridKeys = softKeyboard.mKeyRows.flatten().filter { it.mRight > 0 && it.mBottom > 0 }
+                    val gridTop = gridKeys.minOfOrNull { it.mTop } ?: 0
+                    val gridBottom = gridKeys.maxOfOrNull { it.mBottom } ?: instance.skbHeight
+                    val topRowRight = gridKeys.filter { it.mTop == gridTop }.minOfOrNull { it.mRight } ?: 0
+                    val colTopMargin = gridTop + softKeyboard.keyYMargin
+                    val colBottomMargin = (instance.skbHeight - gridBottom + softKeyboard.keyYMargin).coerceAtLeast(0)
                     val prefixLp = if (centerSymbol) {
                         val colWidth = (instance.skbWidth / 7.0f).toInt()
                         val leftX = (instance.skbWidth * (3.0f / 7.0f)).toInt()
-                        val bottomMargin = if (softKeySymbolHolder != null) {
-                            instance.skbHeight - softKeySymbolHolder.mBottom + softKeyboard.keyYMargin
-                        } else {
-                            softKeyboard.keyYMargin
-                        }
-                        val topMargin = (softKeySymbolHolder?.mTop ?: 0) + softKeyboard.keyYMargin
-                        LayoutParams(colWidth, instance.skbHeight - topMargin - bottomMargin).apply {
+                        LayoutParams(colWidth, instance.skbHeight - colTopMargin - colBottomMargin).apply {
                             addRule(BELOW, candidatesBarView!!.id)
                             leftMargin = leftX
-                            this.topMargin = topMargin
+                            topMargin = colTopMargin
                         }
                     } else {
-                        val colWidth = softKeySymbolHolder?.mRight ?: (instance.skbWidth * 0.18).toInt()
-                        val bottomMargin = if (softKeySymbolHolder != null) {
-                            instance.skbHeight - softKeySymbolHolder.mBottom + softKeyboard.keyYMargin
-                        } else {
-                            softKeyboard.keyYMargin
-                        }
-                        LayoutParams(colWidth, instance.skbHeight - (softKeySymbolHolder?.mTop ?: 0) - softKeyboard.keyYMargin - bottomMargin).apply {
+                        val colWidth = (topRowRight.takeIf { it > 0 }
+                            ?: softKeySymbolHolder?.mRight
+                            ?: (instance.skbWidth * 0.18).toInt())
+                        LayoutParams(colWidth, instance.skbHeight - colTopMargin - colBottomMargin).apply {
                             addRule(BELOW, candidatesBarView!!.id)
                             leftMargin = 0
-                            topMargin = (softKeySymbolHolder?.mTop ?: 0) + softKeyboard.keyYMargin
+                            topMargin = colTopMargin
                         }
                     }
 
                     val prefixLayoutManager = androidx.recyclerview.widget.LinearLayoutManager(context, androidx.recyclerview.widget.LinearLayoutManager.VERTICAL, false)
                     mRVLeftPrefix.layoutManager = prefixLayoutManager
 
-                    val symbolKeys = sideSymbolLabels(false)
+                    // 竖排符号栏一屏固定 5 格（和真实键盘一致）；配了 6~8 个符号时只画前 5 个，
+                    // 否则多出来的会挤进后续格子、被栏底裁掉，看起来就像「符号位置全乱了」
+                    val symbolKeys = sideSymbolLabels(false).take(5).toTypedArray()
                     val prefixAdapter = PrefixAdapter(context, symbolKeys, isPrefixs = false, themeProvider = { currentTheme ?: ThemeManager.activeTheme }, ).apply { layoutModeProvider = { layoutMode } }
                     mRVLeftPrefix.adapter = prefixAdapter
 

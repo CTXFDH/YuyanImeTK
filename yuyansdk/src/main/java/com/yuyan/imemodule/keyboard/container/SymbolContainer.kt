@@ -5,6 +5,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Handler
@@ -51,13 +54,16 @@ class SymbolContainer(context: Context, inputView: InputView) : BaseContainer(co
     private var mExprSubTab: Int = 0 // 0: Emoji, 1: 颜文字
     private var mVPSymbolsView: ViewPager2
     private var mRVLeftSideTabs: RecyclerView
-    private var mRVBottomCategoryBar: RecyclerView
+    private var mRVBottomCategoryBar: CategoryBarLayout
+    private var mRVSymbolCategoryBar: CategoryBarLayout
+    private var symbolHeader: LinearLayout
     private var mSideTabAdapter: SideTabAdapter? = null
     private var mBottomTabAdapter: BottomTabAdapter? = null
+    private var mSymbolTabAdapter: BottomTabAdapter? = null
 
     // 符号页面左侧分类栏容器
     private var leftSideContainer: LinearLayout
-    private var topExprHeader: LinearLayout
+    private var topExprHeader: ExprHeaderLayout
     private var tabEmoji: TextView
     private var tabKaomoji: TextView
     private lateinit var ivExprLock: ImageView
@@ -77,7 +83,7 @@ class SymbolContainer(context: Context, inputView: InputView) : BaseContainer(co
         set(value) { AppPrefs.getInstance().internal.lockExpressionEnable.setValue(value) }
     private var mHandler: Handler? = null
 
-    // 符号左侧分类中文名称
+    // 符号顶部横排分类（最近使用与中文、英文等分类并排显示）
     private val symbolCategoryNames = listOf(
         "最近", "中文", "英文", "数学", "括号", "序号", "箭头", "图形", "希俄", "拼音", "注音", "平假", "片假", "俄文", "单位"
     )
@@ -130,12 +136,13 @@ class SymbolContainer(context: Context, inputView: InputView) : BaseContainer(co
         }
 
         // 1. 表情页面顶部标题栏：Emoji | 颜文字 + 右侧小锁图标
-        topExprHeader = LinearLayout(context).apply {
+        //    选中态不再铺白底，改由标题栏自己画「贯通底线 + 选中标签上拱的小包」（与剪切板标签同一套线条）
+        topExprHeader = ExprHeaderLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             visibility = View.GONE
             setPadding(dp(12), dp(0), dp(12), dp(2))
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(30))
         }
 
         tabEmoji = TextView(context).apply {
@@ -280,9 +287,10 @@ class SymbolContainer(context: Context, inputView: InputView) : BaseContainer(co
 
         mVPSymbolsView.registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
             override fun onPageSelected(position: Int) {
+                // 符号分类在顶部横排，表情分类在底部横排
                 if (mShowType == SymbolMode.Symbol) {
-                    mSideTabAdapter?.setSelected(position)
-                    mRVLeftSideTabs.smoothScrollToPosition(position)
+                    mSymbolTabAdapter?.setSelected(position)
+                    mRVSymbolCategoryBar.smoothScrollToPosition(position)
                 } else {
                     mBottomTabAdapter?.setSelected(position)
                     mRVBottomCategoryBar.smoothScrollToPosition(position)
@@ -293,23 +301,27 @@ class SymbolContainer(context: Context, inputView: InputView) : BaseContainer(co
         topContentLayout.addView(leftSideContainer)
         topContentLayout.addView(mVPSymbolsView)
 
-        // 3. 表情页面底部横向可滑动分类栏
-        mRVBottomCategoryBar = RecyclerView(context).apply {
+        // 3. 表情模式的底部横向分类栏（底线在栏顶、选中处下凹由 CategoryBarLayout 自己画）
+        mRVBottomCategoryBar = CategoryBarLayout(context, true).apply {
             layoutManager = LinearLayoutManager(context, RecyclerView.HORIZONTAL, false)
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(40))
             visibility = View.GONE
             overScrollMode = OVER_SCROLL_NEVER
         }
 
-        // 4. 符号模式右下角容器（包含右下角锁定图标和连续输入时的删除图标）
+        // 3.1 符号模式的顶部横向分类栏（底线在栏底、选中处上拱）
+        mRVSymbolCategoryBar = CategoryBarLayout(context, false).apply {
+            layoutManager = LinearLayoutManager(context, RecyclerView.HORIZONTAL, false)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)
+            overScrollMode = OVER_SCROLL_NEVER
+        }
+
+        // 4. 符号模式右上角容器（锁定图标和连续输入时的删除图标），并入顶部横排最右侧
         bottomRightSymbolContainer = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            val lp = RelativeLayout.LayoutParams(RelativeLayout.LayoutParams.WRAP_CONTENT, RelativeLayout.LayoutParams.WRAP_CONTENT).apply {
-                addRule(RelativeLayout.ALIGN_PARENT_RIGHT)
-                addRule(RelativeLayout.ALIGN_PARENT_BOTTOM)
-                setMargins(0, 0, dp(14), dp(8))
-            }
+            setPadding(dp(4), 0, dp(12), 0)
+            val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT)
             layoutParams = lp
         }
 
@@ -367,12 +379,22 @@ class SymbolContainer(context: Context, inputView: InputView) : BaseContainer(co
         bottomRightSymbolContainer.addView(ivSymbolLock)
         bottomRightSymbolContainer.addView(ivSymbolDelete)
 
+        // 符号模式顶部横排：分类条 + 右侧锁定/删除
+        symbolHeader = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            visibility = View.GONE
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(40))
+        }
+        symbolHeader.addView(mRVSymbolCategoryBar)
+        symbolHeader.addView(bottomRightSymbolContainer)
+
+        rootLayout.addView(symbolHeader)
         rootLayout.addView(topExprHeader)
         rootLayout.addView(topContentLayout)
         rootLayout.addView(mRVBottomCategoryBar)
 
         rootRelativeLayout.addView(rootLayout)
-        rootRelativeLayout.addView(bottomRightSymbolContainer)
 
         val containerLp = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT).apply {
             topToTop = LayoutParams.PARENT_ID
@@ -412,21 +434,23 @@ class SymbolContainer(context: Context, inputView: InputView) : BaseContainer(co
     fun setSymbolsView() {
         mShowType = SymbolMode.Symbol
         topExprHeader.visibility = View.GONE
+        // 分类改为顶部横排，不再占左侧一列
+        symbolHeader.visibility = View.VISIBLE
         mRVBottomCategoryBar.visibility = View.GONE
-        leftSideContainer.visibility = View.VISIBLE
+        leftSideContainer.visibility = View.GONE
         bottomRightSymbolContainer.visibility = View.VISIBLE
         ivSymbolDelete.visibility = if (isLockSymbol) View.VISIBLE else View.GONE
         (ivSymbolLock.layoutParams as? LinearLayout.LayoutParams)?.setMargins(0, 0, if (isLockSymbol) dp(10) else dp(0), 0)
 
-        val mSymbolsEmoji = EmojiconData.symbolData
-        mVPSymbolsView.adapter = SymbolPagerAdapter(context, mSymbolsEmoji, mShowType) { symbol, _ ->
+        // 「最近」和中文、英文等分类一起并排在顶部横排里
+        mVPSymbolsView.adapter = SymbolPagerAdapter(context, EmojiconData.symbolData, mShowType) { symbol, _ ->
             onItemClickOperate(symbol)
         }
-        val data = mSymbolsEmoji.keys.toList()
-        mSideTabAdapter = SideTabAdapter(data) { pos ->
+        mSymbolTabAdapter = BottomTabAdapter(symbolCategoryNames) { pos ->
             mVPSymbolsView.currentItem = pos
         }
-        mRVLeftSideTabs.adapter = mSideTabAdapter
+        mRVSymbolCategoryBar.adapter = mSymbolTabAdapter
+        mRVSymbolCategoryBar.refreshColor()
         mVPSymbolsView.currentItem = 0
     }
 
@@ -437,6 +461,7 @@ class SymbolContainer(context: Context, inputView: InputView) : BaseContainer(co
         mShowType = showType
         mExprSubTab = subTab
         topExprHeader.visibility = View.VISIBLE
+        symbolHeader.visibility = View.GONE
         mRVBottomCategoryBar.visibility = View.VISIBLE
         leftSideContainer.visibility = View.GONE
         bottomRightSymbolContainer.visibility = View.GONE
@@ -446,21 +471,18 @@ class SymbolContainer(context: Context, inputView: InputView) : BaseContainer(co
         (ivExprLock.layoutParams as? LinearLayout.LayoutParams)?.setMargins(0, 0, if (isLockExpression) dp(8) else dp(4), 0)
         ivExprLock.requestLayout()
 
-        val activeBg = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = dp(6f)
-            setColor(activeTheme.keyBackgroundColor)
-        }
         val activeColor = activeTheme.accentKeyBackgroundColor
         val normalColor = activeTheme.keyTextColor
 
-        tabEmoji.background = if (subTab == 0) activeBg else null
+        tabEmoji.background = null
         tabEmoji.setTextColor(if (subTab == 0) activeColor else normalColor)
         tabEmoji.typeface = if (subTab == 0) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
 
-        tabKaomoji.background = if (subTab == 1) activeBg else null
+        tabKaomoji.background = null
         tabKaomoji.setTextColor(if (subTab == 1) activeColor else normalColor)
         tabKaomoji.typeface = if (subTab == 1) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+
+        topExprHeader.post { syncExprTabIndicator() }
 
         val (mSymbolsEmoji, categories) = when (subTab) {
             1 -> Pair(EmojiconData.emoticonData, kaomojiCategories)
@@ -480,6 +502,136 @@ class SymbolContainer(context: Context, inputView: InputView) : BaseContainer(co
 
     fun getMenuMode(): SymbolMode {
         return mShowType
+    }
+
+    /**
+     * 顶部标题栏：自己画「贯通底线 + 选中标签上拱的小包」，
+     * 画在自身 onDraw 里，坐标就是自己的坐标系，不依赖任何子 View 的测量
+     */
+    private inner class ExprHeaderLayout(ctx: Context) : LinearLayout(ctx) {
+        private var tabLeft = 0f
+        private var tabRight = 0f
+        private var tabTop = 0f
+
+        private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = dp(1).toFloat()
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+            color = (activeTheme.keyTextColor and 0x00FFFFFF) or 0x33000000
+        }
+
+        private val path = Path()
+
+        init {
+            setWillNotDraw(false)
+        }
+
+        fun showTab(left: Int, right: Int, top: Int) {
+            tabLeft = left.toFloat()
+            tabRight = right.toFloat()
+            tabTop = top.toFloat()
+            invalidate()
+        }
+
+        fun refreshColor() {
+            linePaint.color = (activeTheme.keyTextColor and 0x00FFFFFF) or 0x33000000
+            invalidate()
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val baseY = height.toFloat() - linePaint.strokeWidth / 2f
+            val r = dp(12).toFloat()
+            path.reset()
+            path.moveTo(0f, baseY)
+            if (tabRight - tabLeft > r * 2 + 2f && baseY - r * 2f > linePaint.strokeWidth) {
+                // 直线走到选中标签处向上弯起，绕过标签后再落回直线；四个拐角都是圆角
+                val topY = tabTop.coerceIn(linePaint.strokeWidth, baseY - r * 2f)
+                path.lineTo(tabLeft - r, baseY)
+                path.quadTo(tabLeft, baseY, tabLeft, baseY - r)
+                path.lineTo(tabLeft, topY + r)
+                path.quadTo(tabLeft, topY, tabLeft + r, topY)
+                path.lineTo(tabRight - r, topY)
+                path.quadTo(tabRight, topY, tabRight, topY + r)
+                path.lineTo(tabRight, baseY - r)
+                path.quadTo(tabRight, baseY, tabRight + r, baseY)
+            }
+            path.lineTo(width.toFloat(), baseY)
+            canvas.drawPath(path, linePaint)
+        }
+    }
+
+    /** 把拱起的小包对齐到当前选中的标签 */
+    private fun syncExprTabIndicator() {
+        val tab = if (mExprSubTab == 1) tabKaomoji else tabEmoji
+        val parent = tab.parent as? View ?: return
+        topExprHeader.showTab(
+            parent.left + tab.left,
+            parent.left + tab.right,
+            parent.top + tab.top - dp(3)
+        )
+    }
+
+    /**
+     * 表情 / 符号分类栏：一条线贯通分类栏，走到选中分类处绕出一个圆角小包。
+     * dipDown=true（表情，分类栏在底部）：线条贴上沿，选中处向下凹成「开口朝上」的兜形；
+     * dipDown=false（符号，分类栏在顶部）：线条贴下沿，选中处向上拱成「开口朝下」的小包（与剪切板标签一致）。
+     * 位置取自被选中那一列的 itemView（滚动时随之移动）
+     */
+    private inner class CategoryBarLayout(ctx: Context, private val dipDown: Boolean) : RecyclerView(ctx) {
+        private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = dp(1).toFloat()
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+            color = (activeTheme.keyTextColor and 0x00FFFFFF) or 0x33000000
+        }
+
+        private val path = Path()
+
+        fun refreshColor() {
+            linePaint.color = (activeTheme.keyTextColor and 0x00FFFFFF) or 0x33000000
+            invalidate()
+        }
+
+        override fun dispatchDraw(canvas: Canvas) {
+            super.dispatchDraw(canvas)
+            val adapter = if (dipDown) mBottomTabAdapter else mSymbolTabAdapter
+            val pos = adapter?.currentSelection ?: -1
+            val child = if (pos >= 0) layoutManager?.findViewByPosition(pos) else null
+            val r = dp(12).toFloat()
+            val w = width.toFloat()
+            val baseY = if (dipDown) linePaint.strokeWidth / 2f else height.toFloat() - linePaint.strokeWidth / 2f
+
+            path.reset()
+            path.moveTo(0f, baseY)
+            if (child != null) {
+                // 分类栏可能被横向滚出屏幕，把小包夹在可见范围内
+                val left = child.left.toFloat().coerceIn(0f, w)
+                val right = child.right.toFloat().coerceIn(0f, w)
+                if (right - left > r * 2 + 2f) {
+                    // 小包顶点：凹口取 itemView 底边内缩 8dp，拱包取顶边内缩 8dp，并夹在线条与对侧边界之间
+                    val peak = if (dipDown) (child.bottom - dp(8)).toFloat() else (child.top + dp(8)).toFloat()
+                    val peakY = if (dipDown) {
+                        peak.coerceIn(baseY + r * 2f, height.toFloat() - linePaint.strokeWidth / 2f)
+                    } else {
+                        peak.coerceIn(linePaint.strokeWidth / 2f, baseY - r * 2f)
+                    }
+                    val dir = if (dipDown) 1f else -1f
+                    path.lineTo(left - r, baseY)
+                    path.quadTo(left, baseY, left, baseY + r * dir)
+                    path.lineTo(left, peakY - r * dir)
+                    path.quadTo(left, peakY, left + r, peakY)
+                    path.lineTo(right - r, peakY)
+                    path.quadTo(right, peakY, right, peakY - r * dir)
+                    path.lineTo(right, baseY + r * dir)
+                    path.quadTo(right, baseY, right + r, baseY)
+                }
+            }
+            path.lineTo(w, baseY)
+            canvas.drawPath(path, linePaint)
+        }
     }
 
     inner class SideTabAdapter(
@@ -542,6 +694,8 @@ class SymbolContainer(context: Context, inputView: InputView) : BaseContainer(co
     ) : RecyclerView.Adapter<BottomTabAdapter.ViewHolder>() {
         private var selectedIndex = 0
 
+        val currentSelection: Int get() = selectedIndex
+
         fun setSelected(position: Int) {
             if (selectedIndex != position && position in categories.indices) {
                 val old = selectedIndex
@@ -570,20 +724,15 @@ class SymbolContainer(context: Context, inputView: InputView) : BaseContainer(co
         override fun onBindViewHolder(holder: ViewHolder, position: Int) {
             holder.text.text = categories[position]
             val isSel = position == selectedIndex
-            if (isSel) {
-                val bg = GradientDrawable().apply {
-                    shape = GradientDrawable.RECTANGLE
-                    cornerRadius = holder.itemView.dp(6f)
-                    setColor(activeTheme.keyBackgroundColor)
-                }
-                holder.itemView.background = bg
-            } else {
-                holder.itemView.background = null
-            }
+            // 选中态不再铺底色，只靠文字变色 + 分类栏自己画的拱包
+            holder.itemView.background = null
             holder.text.setTextColor(if (isSel) activeTheme.accentKeyBackgroundColor else activeTheme.keyTextColor)
             holder.text.typeface = if (isSel) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
             holder.itemView.setOnClickListener {
                 onTabClick(position)
+            }
+            holder.itemView.post {
+                (holder.itemView.parent as? RecyclerView)?.invalidate()
             }
         }
 
@@ -602,8 +751,13 @@ class SymbolContainer(context: Context, inputView: InputView) : BaseContainer(co
         if (::ivSymbolDelete.isInitialized) ivSymbolDelete.drawable?.setTint(keyTextColor)
         tabEmoji.setTextColor(if (mExprSubTab == 0) theme.accentKeyBackgroundColor else keyTextColor)
         tabKaomoji.setTextColor(if (mExprSubTab == 1) theme.accentKeyBackgroundColor else keyTextColor)
+        topExprHeader.refreshColor()
+        topExprHeader.post { syncExprTabIndicator() }
+        mRVBottomCategoryBar.refreshColor()
+        mRVSymbolCategoryBar.refreshColor()
         mSideTabAdapter?.notifyDataSetChanged()
         mBottomTabAdapter?.notifyDataSetChanged()
+        mSymbolTabAdapter?.notifyDataSetChanged()
         mVPSymbolsView.adapter?.notifyDataSetChanged()
     }
 }

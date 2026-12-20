@@ -17,6 +17,7 @@ import com.yuyan.imemodule.R
 import com.yuyan.imemodule.data.theme.ThemeManager
 import com.yuyan.imemodule.data.theme.ThemeManager.activeTheme
 import com.yuyan.imemodule.database.entry.Clipboard
+import com.yuyan.imemodule.libs.recyclerview.SwipeMenuLayout
 import com.yuyan.imemodule.singleton.EnvironmentSingleton.Companion.instance
 import com.yuyan.imemodule.utils.DevicesUtils.dip2px
 
@@ -41,6 +42,26 @@ class ClipBoardAdapter(context: Context, datas: MutableList<Clipboard>) :
     val selectedPositions = HashSet<Int>()
     var onMultiSelectModeChanged: ((Boolean, Int) -> Unit)? = null
     var onItemClickListener: ((Int) -> Unit)? = null
+
+    /** 单条操作：点行尾「三个点」回调，参数为条目位置和锚点视图 */
+    var onMoreClickListener: ((Int, View) -> Unit)? = null
+
+    /** 当前正在弹操作面板的那一条，用于高亮，-1 表示没有 */
+    var highlightPosition = -1
+        set(value) {
+            if (field == value) return
+            val old = field
+            field = value
+            if (old >= 0 && old < mDatas.size) notifyItemChanged(old)
+            if (value >= 0 && value < mDatas.size) notifyItemChanged(value)
+        }
+
+    /** 选中/操作中的行底色：主题强调色淡底，深浅色主题都能看出来 */
+    private fun highlightBackground(): GradientDrawable = GradientDrawable().apply {
+        shape = GradientDrawable.RECTANGLE
+        cornerRadius = dip2px(10).toFloat()
+        setColor((activeTheme.accentKeyBackgroundColor and 0x00FFFFFF) or 0x24000000)
+    }
 
     init {
         val theme = activeTheme
@@ -76,11 +97,24 @@ class ClipBoardAdapter(context: Context, datas: MutableList<Clipboard>) :
             }
         }
 
+        // 行尾「三个点」：点开只针对这一条，出置顶 / 删除（常用语为编辑 / 删除）
+        val viewIvMore = ImageView(mContext).apply {
+            id = View.generateViewId()
+            setImageResource(R.drawable.ic_menu_more_vert)
+            setPadding(dip2px(2), dip2px(2), dip2px(2), dip2px(2))
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            layoutParams = RelativeLayout.LayoutParams(dip2px(26), dip2px(26)).apply {
+                addRule(RelativeLayout.ALIGN_PARENT_END, RelativeLayout.TRUE)
+                addRule(RelativeLayout.CENTER_VERTICAL, RelativeLayout.TRUE)
+            }
+        }
+        val moreBtnId = viewIvMore.id
+
         val viewIvExpand = ImageView(mContext).apply {
             setImageResource(R.drawable.ic_arrow_down_pretty)
             setPadding(dip2px(4), dip2px(4), dip2px(4), dip2px(4))
             layoutParams = RelativeLayout.LayoutParams(dip2px(26), dip2px(26)).apply {
-                addRule(RelativeLayout.ALIGN_PARENT_END, RelativeLayout.TRUE)
+                addRule(RelativeLayout.START_OF, moreBtnId)
                 addRule(RelativeLayout.CENTER_VERTICAL, RelativeLayout.TRUE)
             }
         }
@@ -98,32 +132,35 @@ class ClipBoardAdapter(context: Context, datas: MutableList<Clipboard>) :
                 addRule(RelativeLayout.START_OF, expandArrowId)
                 addRule(RelativeLayout.END_OF, circleId)
                 marginStart = dip2px(8)
-                marginEnd = dip2px(16)
+                marginEnd = dip2px(4)
             }
         }
 
-        // 底部细分割线 (1dp)
-        val dividerLine = View(mContext).apply {
-            setBackgroundColor((textColor and 0x00FFFFFF) or 0x22000000) // 淡雅细分割线
-            layoutParams = RelativeLayout.LayoutParams(RelativeLayout.LayoutParams.MATCH_PARENT, dip2px(1)).apply {
-                addRule(RelativeLayout.ALIGN_PARENT_BOTTOM, RelativeLayout.TRUE)
-            }
-        }
-
+        // 分割线不再画在行内部：改由 RecyclerView 的 ItemDecoration 画在「条目底边」上，
+        // 和高亮底色共用同一个矩形（条目边界），两者就不可能再对不上
         mContainer.addView(viewCircleCheck)
         mContainer.addView(viewContext)
         mContainer.addView(viewIvTopTips)
         mContainer.addView(viewIvExpand)
-        mContainer.addView(dividerLine)
-        return SymbolHolder(mContainer, viewCircleCheck, viewIvExpand)
+        mContainer.addView(viewIvMore)
+        return SymbolHolder(mContainer, viewCircleCheck, viewIvExpand, viewIvMore)
     }
-
     override fun onBindViewHolder(holder: SymbolHolder, position: Int) {
         val data = mDatas[position]
+        // 侧滑菜单已由行尾 ⋯ 胶囊取代：直接关掉外壳的侧滑手势，
+        // 免得 SwipeMenuLayout 在 ACTION_UP 里把点击当成「关菜单」吃掉
+        (holder.itemView as? SwipeMenuLayout)?.setSwipeEnable(false)
         holder.textView.text = data.content.replace("\n", "\\n")
         val customTypeface = com.yuyan.imemodule.data.theme.CustomFontManager.getTypeface(holder.itemView.context)
         holder.textView.typeface = customTypeface ?: android.graphics.Typeface.DEFAULT
         holder.ivTopTips.visibility = if(data.isKeep == 1 && !isMultiSelectMode)View.VISIBLE else View.GONE
+
+        // 高亮：多选看勾选，单条操作看正在操作的那一条
+        // 底色画在「行内容」上（不能画在外壳 SwipeMenuLayout 上：SwipeMenuView 会把 menu item 的
+        // 背景 setBackground 到外壳上，等于把高亮冲掉，所以外壳背景一律不碰）。
+        // 分割线由 ItemDecoration 画在同一条「行内容」的底边上，两者共用同一矩形
+        val highlighted = if (isMultiSelectMode) selectedPositions.contains(position) else position == highlightPosition
+        holder.rowContainer.background = if (highlighted) highlightBackground() else null
 
         if (isMultiSelectMode) {
             holder.circleCheck.visibility = View.VISIBLE
@@ -144,22 +181,39 @@ class ClipBoardAdapter(context: Context, datas: MutableList<Clipboard>) :
                 holder.circleCheck.setImageDrawable(null)
             }
             holder.ivExpand.visibility = View.GONE
+            holder.ivMore.visibility = View.GONE
         } else {
             holder.circleCheck.visibility = View.GONE
             holder.ivExpand.visibility = View.VISIBLE
+            holder.ivMore.visibility = View.VISIBLE
         }
 
-        val isExpanded = expandedSet.contains(position)
-        if (isExpanded && !isMultiSelectMode) {
-            holder.textView.maxLines = 20
+        val isExpanded = expandedSet.contains(position) && !isMultiSelectMode
+        // 折叠态把条目高度钉死 44dp：外壳（SwipeMenuLayout）和内容行都按这个高度走，
+        // 各条高度一致，分割线间距才会一致；展开态才交给 wrap_content 由内容撑高
+        val contLp = holder.rowContainer.layoutParams
+        val itemLp = holder.itemView.layoutParams
+        itemLp.height = if (isExpanded) ViewGroup.LayoutParams.WRAP_CONTENT else dip2px(44)
+        if (isExpanded) {
+            holder.textView.maxLines = Int.MAX_VALUE
+            contLp.height = ViewGroup.LayoutParams.WRAP_CONTENT
+            holder.rowContainer.setPadding(dip2px(16), dip2px(8), dip2px(16), dip2px(8))
             holder.ivExpand.setImageResource(R.drawable.ic_arrow_up_pretty)
         } else {
             holder.textView.maxLines = 1
+            contLp.height = dip2px(44)
+            holder.rowContainer.setPadding(dip2px(16), 0, dip2px(16), 0)
             holder.ivExpand.setImageResource(R.drawable.ic_arrow_down_pretty)
         }
+        holder.rowContainer.layoutParams = contLp
+        holder.itemView.layoutParams = itemLp
         holder.ivExpand.drawable?.setTint(textColor)
+        holder.ivMore.drawable?.setTint(textColor)
+        holder.ivMore.setOnClickListener {
+            if (!isMultiSelectMode) onMoreClickListener?.invoke(position, holder.ivMore)
+        }
 
-        holder.itemView.setOnClickListener {
+        val rowClick = View.OnClickListener {
             if (isMultiSelectMode) {
                 if (selectedPositions.contains(position)) {
                     selectedPositions.remove(position)
@@ -169,12 +223,25 @@ class ClipBoardAdapter(context: Context, datas: MutableList<Clipboard>) :
                 onMultiSelectModeChanged?.invoke(true, selectedPositions.size)
                 notifyItemChanged(position)
             } else {
-                onItemClickListener?.invoke(position)
+                // 展开态下点一下先收起（不上屏），收起后再点才输入
+                if (expandedSet.contains(position)) {
+                    expandedSet.remove(position)
+                    notifyItemChanged(position)
+                } else {
+                    onItemClickListener?.invoke(position)
+                }
             }
         }
-
-        holder.itemView.setOnLongClickListener {
-            if (!isMultiSelectMode) {
+        // 点击/长按要同时挂在「行内容」和「外壳」上：
+        // 展开后行内容会撑高，点击落点常常在行内容上，只挂外壳时第一下会被 SwipeMenuLayout
+        // 的触摸处理吃掉，表现成「点一下只折叠、再点一下才上屏」
+        val rowLongClick = View.OnLongClickListener {
+            // 行内菜单正打开时，长按只负责收起菜单，不进入多选：两种手势不叠在一起
+            val swipeLayout = holder.itemView.parent as? SwipeMenuLayout
+            if (swipeLayout != null && (swipeLayout.isMenuOpen || swipeLayout.isMenuOpenNotEqual)) {
+                swipeLayout.smoothCloseMenu()
+                true
+            } else if (!isMultiSelectMode) {
                 isMultiSelectMode = true
                 selectedPositions.add(position)
                 onMultiSelectModeChanged?.invoke(true, selectedPositions.size)
@@ -183,6 +250,13 @@ class ClipBoardAdapter(context: Context, datas: MutableList<Clipboard>) :
             } else {
                 false
             }
+        }
+
+        holder.rowContainer.setOnClickListener(rowClick)
+        holder.rowContainer.setOnLongClickListener(rowLongClick)
+        if (holder.itemView !== holder.rowContainer) {
+            holder.itemView.setOnClickListener(rowClick)
+            holder.itemView.setOnLongClickListener(rowLongClick)
         }
 
         holder.ivExpand.setOnClickListener {
@@ -203,7 +277,9 @@ class ClipBoardAdapter(context: Context, datas: MutableList<Clipboard>) :
 
     fun getDatas(): MutableList<Clipboard> = mDatas
 
-    inner class SymbolHolder(view: RelativeLayout, val circleCheck: ImageView, val ivExpand: ImageView) : RecyclerView.ViewHolder(view) {
+    inner class SymbolHolder(view: RelativeLayout, val circleCheck: ImageView, val ivExpand: ImageView, val ivMore: ImageView) : RecyclerView.ViewHolder(view) {
+        /** 行内容容器：高亮底色贴在这里，边界与分割线一致 */
+        val rowContainer: RelativeLayout = view
         var textView: TextView = view.findViewById(R.id.clipboard_adapter_content)
         var ivTopTips: ImageView = view.findViewById(R.id.clipboard_adapter_top_tips)
         init {

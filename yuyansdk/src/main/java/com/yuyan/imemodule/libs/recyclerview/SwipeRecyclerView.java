@@ -41,6 +41,11 @@ public class SwipeRecyclerView extends RecyclerView {
     private int mDownX;
     private int mDownY;
 
+    /**
+     * 侧滑菜单总开关：多选等模式下关掉，避免和长按选择抢手势。
+     */
+    private boolean mMenuEnabled = true;
+
     private DefaultItemTouchHelper mItemTouchHelper;
 
     private SwipeMenuCreator mSwipeMenuCreator;
@@ -95,6 +100,35 @@ public class SwipeRecyclerView extends RecyclerView {
     public void setSwipeEnabled(boolean canSwipe) {
         initializeItemTouchHelper();
         this.mItemTouchHelper.setSwipeEnabled(canSwipe);
+    }
+
+    /**
+     * 开关行内侧滑菜单（置顶 / 删除 / 编辑）。
+     * 关掉后横向拖动既不打开菜单，也不会被本控件拦截，长按选择不被抢。
+     */
+    public void setMenuEnabled(boolean enabled) {
+        mMenuEnabled = enabled;
+        if (!enabled) closeAllMenu();
+    }
+
+    public boolean isMenuEnabled() {
+        return mMenuEnabled;
+    }
+
+    /**
+     * 收起所有已打开的行内菜单。
+     */
+    public void closeAllMenu() {
+        for (int i = 0; i < getChildCount(); i++) {
+            View child = getChildAt(i);
+            View menuView = getSwipeMenuView(child);
+            if (menuView instanceof SwipeMenuLayout layout && layout.isMenuOpen()) {
+                layout.smoothCloseMenu();
+            }
+        }
+        if (mOldSwipedLayout != null && mOldSwipedLayout.isMenuOpen()) {
+            mOldSwipedLayout.smoothCloseMenu();
+        }
     }
 
     /**
@@ -335,7 +369,7 @@ public class SwipeRecyclerView extends RecyclerView {
     @Override
     public boolean onInterceptTouchEvent(MotionEvent e) {
         boolean isIntercepted = super.onInterceptTouchEvent(e);
-        if (mSwipeMenuCreator == null) {
+        if (mSwipeMenuCreator == null || !mMenuEnabled) {
             return isIntercepted;
         } else {
             if (e.getPointerCount() > 1) return true;
