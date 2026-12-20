@@ -249,6 +249,38 @@ open class BaseKeyboardView(mContext: Context?) : View(mContext) {
 
     private var isCandidateSwiping = false
 
+    // 空格/0 滑到左右边缘后停驻连续移光标
+    private var edgeCursorGesture = false
+    private val edgeCursorMover = EdgeCursorAutoMover { dir, _ -> onEdgeCursorStep(dir) }
+
+    /** 手势处于移光标模式时，把手指位置喂给边缘连移控制器 */
+    private fun updateEdgeCursor(x: Float) {
+        if (!edgeCursorGesture || width <= 0) {
+            edgeCursorMover.cancel()
+            return
+        }
+        edgeCursorMover.update(x, width, resources.displayMetrics.density)
+    }
+
+    /** 边缘连移的每一拍：向可以移动的方向发一次方向键 */
+    private fun onEdgeCursorStep(dir: Int) {
+        if (!edgeCursorGesture) {
+            edgeCursorMover.cancel()
+            return
+        }
+        com.yuyan.imemodule.service.DictDecoder.reset()
+        val ic = mService?.imeService?.currentInputConnection
+        val isLeft = dir < 0
+        val canMove = if (isLeft) {
+            ic?.getTextBeforeCursor(1, 0)?.isNotEmpty() == true
+        } else {
+            ic?.getTextAfterCursor(1, 0)?.isNotEmpty() == true
+        }
+        if (canMove) {
+            mService?.responseKeyEvent(SoftKey(code = if (isLeft) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT))
+        }
+    }
+
     private fun onModifiedTouchEvent(me: MotionEvent): Boolean {
         when (me.action) {
             MotionEvent.ACTION_DOWN -> {
@@ -256,6 +288,8 @@ open class BaseKeyboardView(mContext: Context?) : View(mContext) {
                 mAbortKey = false
                 mLongPressKey = false
                 isCandidateSwiping = false
+                edgeCursorGesture = false
+                edgeCursorMover.cancel()
                 fastDeleteLatched = false
                 currentDistanceX = 0f
                 currentDistanceY = 0f
@@ -274,6 +308,8 @@ open class BaseKeyboardView(mContext: Context?) : View(mContext) {
             MotionEvent.ACTION_UP -> {
                 mCurrentKey?.onReleased()
                 mService?.isCursorSwiping = false
+                edgeCursorGesture = false
+                edgeCursorMover.cancel()
                 mCurrentKey = getKeyIndices(me.x.toInt(), me.y.toInt())
                 removeMessages()
                 fastDeleteLatched = false
@@ -295,6 +331,8 @@ open class BaseKeyboardView(mContext: Context?) : View(mContext) {
                 mCurrentKey?.onReleased()
                 mSoftKeyboard?.releaseAllKeys()
                 mService?.isCursorSwiping = false
+                edgeCursorGesture = false
+                edgeCursorMover.cancel()
                 isCandidateSwiping = false
                 fastDeleteLatched = false
                 removeMessages()
@@ -400,6 +438,8 @@ open class BaseKeyboardView(mContext: Context?) : View(mContext) {
 
                 if (hasCandidates && isSpace) {
                     isCandidateSwiping = true
+                    edgeCursorGesture = false
+                    edgeCursorMover.cancel()
                     val steps = (relDiffX / spaceSwipeMoveCursorSpeed).toInt().coerceIn(1, 4)
                     lastEventX = currentX
                     lastEventY = currentY
@@ -412,21 +452,30 @@ open class BaseKeyboardView(mContext: Context?) : View(mContext) {
                     DevicesUtils.tryVibrate(this)
                 } else {
                     isCandidateSwiping = false
-                    val steps = (relDiffX / spaceSwipeMoveCursorSpeed).toInt().coerceIn(1, 8)
-                    lastEventX = currentX
-                    lastEventY = currentY
-                    com.yuyan.imemodule.service.DictDecoder.reset()
-                    val ic = mService?.imeService?.currentInputConnection
-                    val isLeft = distanceX > 0
-                    val keycode = if (isLeft) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT
-                    repeat(steps) {
-                        val canMove = if (isLeft) {
-                            ic?.getTextBeforeCursor(1, 0)?.isNotEmpty() == true
-                        } else {
-                            ic?.getTextAfterCursor(1, 0)?.isNotEmpty() == true
-                        }
-                        if (canMove) {
-                            mService!!.responseKeyEvent(SoftKey(code = keycode))
+                    edgeCursorGesture = true
+                    val wasOnEdge = edgeCursorMover.dir != 0
+                    updateEdgeCursor(currentX)
+                    if (edgeCursorMover.running || (wasOnEdge && edgeCursorMover.dir == 0)) {
+                        // 手指停驻在边缘：交给 EdgeCursorAutoMover 按节奏连移，本帧不再按位移步进
+                        lastEventX = currentX
+                        lastEventY = currentY
+                    } else {
+                        val steps = (relDiffX / spaceSwipeMoveCursorSpeed).toInt().coerceIn(1, 8)
+                        lastEventX = currentX
+                        lastEventY = currentY
+                        com.yuyan.imemodule.service.DictDecoder.reset()
+                        val ic = mService?.imeService?.currentInputConnection
+                        val isLeft = distanceX > 0
+                        val keycode = if (isLeft) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT
+                        repeat(steps) {
+                            val canMove = if (isLeft) {
+                                ic?.getTextBeforeCursor(1, 0)?.isNotEmpty() == true
+                            } else {
+                                ic?.getTextAfterCursor(1, 0)?.isNotEmpty() == true
+                            }
+                            if (canMove) {
+                                mService!!.responseKeyEvent(SoftKey(code = keycode))
+                            }
                         }
                     }
                 }
@@ -582,6 +631,8 @@ open class BaseKeyboardView(mContext: Context?) : View(mContext) {
     }
 
     open fun closing() {
+        edgeCursorGesture = false
+        edgeCursorMover.cancel()
         removeMessages()
     }
 

@@ -1850,8 +1850,19 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         }
         ViewCompat.setOnApplyWindowInsetsListener(this) { _, insets ->
             val env = EnvironmentSingleton.instance
-            val navBottom = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
-            env.systemNavbarWindowsBottom = if (navBottom > 0) navBottom else getNavigationBarHeight()
+            // 三路 insets 取最大：navigationBars / tappableElement / 忽略可见性，兼容三键导航与部分 ROM
+            val fromInsets = maxOf(
+                insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom,
+                insets.getInsets(WindowInsetsCompat.Type.tappableElement()).bottom,
+                insets.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.navigationBars()).bottom
+            )
+            // 首次显示或 ROM 不给 insets 时，用 WindowMetrics 兜底，再退到系统 dimen
+            val navBottom = if (fromInsets > 0) {
+                fromInsets
+            } else {
+                navbarBottomFromWindowMetrics().takeIf { it > 0 } ?: getNavigationBarHeight()
+            }
+            env.systemNavbarWindowsBottom = navBottom
             updateBottomHolderHeight()
             insets
         }
@@ -1872,6 +1883,18 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         val res = context.resources
         val resId = res.getIdentifier("navigation_bar_height", "dimen", "android")
         return if (resId > 0) res.getDimensionPixelSize(resId) else 0
+    }
+
+    /** 从当前窗口度量里读系统栏底部高度，兜住 insets 缺失的场景 */
+    private fun navbarBottomFromWindowMetrics(): Int {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return 0
+        val wm = context.getSystemService(android.content.Context.WINDOW_SERVICE) as? android.view.WindowManager ?: return 0
+        val insets = wm.currentWindowMetrics.windowInsets
+        val types = android.view.WindowInsets.Type.systemBars() or android.view.WindowInsets.Type.displayCutout()
+        return maxOf(
+            insets.getInsets(types).bottom,
+            insets.getInsetsIgnoringVisibility(types).bottom
+        )
     }
 
     private fun updateBottomHolderHeight() {
