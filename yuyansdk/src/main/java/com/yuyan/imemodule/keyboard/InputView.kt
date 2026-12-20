@@ -2013,6 +2013,7 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
                                 val lastContent = internal.clipboardUpdateContent.getValue()
                                 if (trimmed != lastContent) {
                                     DataBaseKT.instance.clipboardDao().insert(Clipboard(content = trimmed))
+                                    com.yuyan.imemodule.manager.ClipboardRetention.trim()
                                     internal.clipboardUpdateTime.setValue(System.currentTimeMillis())
                                     internal.clipboardUpdateContent.setValue(trimmed)
                                 }

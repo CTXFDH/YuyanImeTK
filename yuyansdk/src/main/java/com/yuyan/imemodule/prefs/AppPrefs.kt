@@ -421,15 +421,34 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
 
     inner class Clipboard : ManagedPreferenceCategory(R.string.clipboard, sharedPreferences) {
         val clipboardListening = switch(R.string.clipboard_listening, "clipboard_enable", true)
-        val clipboardHistoryLimit = int(
+        val clipboardHistoryLimit = segmentedInt(
             R.string.clipboard_limit,
             "clipboard_limit",
-            50,
-            10,
-            110,
-            "条",
-            10,
-            defaultLabel = R.string.num_50
+            1000,
+            listOf(100, 300, 1000, 5000, 0),
+            listOf(
+                R.string.clipboard_amount_100,
+                R.string.clipboard_amount_300,
+                R.string.clipboard_amount_1000,
+                R.string.clipboard_amount_5000,
+                R.string.clipboard_amount_unlimited
+            ),
+            summary = R.string.clipboard_limit_summary
+        ) { clipboardListening.getValue() }
+        // 保留时间（天），0 = 不过期
+        val clipboardKeepDays = segmentedInt(
+            R.string.clipboard_keep_time,
+            "clipboard_keep_days",
+            0,
+            listOf(1, 7, 30, 90, 0),
+            listOf(
+                R.string.clipboard_keep_1_day,
+                R.string.clipboard_keep_7_day,
+                R.string.clipboard_keep_30_day,
+                R.string.clipboard_keep_90_day,
+                R.string.clipboard_keep_never
+            ),
+            summary = R.string.clipboard_keep_time_summary
         ) { clipboardListening.getValue() }
         val clipboardSuggestion = switch(
             R.string.clipboard_suggestion, "clipboard_suggestion", true

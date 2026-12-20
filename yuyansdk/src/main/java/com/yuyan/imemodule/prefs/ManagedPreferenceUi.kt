@@ -9,6 +9,7 @@ import androidx.preference.PreferenceCategory
 import com.yuyan.imemodule.utils.CardDialogSeekBarPreference
 import com.yuyan.imemodule.utils.CardEditTextIntPreference
 import com.yuyan.imemodule.utils.CardListPreference
+import com.yuyan.imemodule.utils.CardSegmentedIntPreference
 import com.yuyan.imemodule.utils.CardSwitchPreference
 import com.yuyan.imemodule.utils.CardTwinSeekBarPreference
 import com.yuyan.imemodule.view.preference.DialogSeekBarPreference
@@ -162,6 +163,31 @@ abstract class ManagedPreferenceUi<T : Preference>(
             maxVal = this@SwitchSeekBarInt.max
             unitVal = this@SwitchSeekBarInt.unit
             stepVal = this@SwitchSeekBarInt.step
+        }
+    }
+
+    class SegmentedInt(
+        @StringRes
+        val title: Int,
+        key: String,
+        val defaultValue: Int,
+        val entryValues: List<Int>,
+        @StringRes
+        val entryLabels: List<Int>,
+        @StringRes
+        val summary: Int? = null,
+        enableUiOn: (() -> Boolean)? = null
+    ) : ManagedPreferenceUi<CardSegmentedIntPreference>(key, enableUiOn) {
+        override fun createUi(context: Context) = CardSegmentedIntPreference(context).apply {
+            key = this@SegmentedInt.key
+            isIconSpaceReserved = false
+            isSingleLineTitle = false
+            setTitle(this@SegmentedInt.title)
+            this@SegmentedInt.summary?.let { setSummary(it) }
+            setDefaultValue(this@SegmentedInt.defaultValue)
+            this@SegmentedInt.defaultValue.let { defaultValue = it }
+            entryValues = this@SegmentedInt.entryValues.toIntArray()
+            entryLabels = this@SegmentedInt.entryLabels.map { context.getString(it) }.toTypedArray()
         }
     }
 

@@ -8,5 +8,6 @@
     <color name="settings_title_text">#F4F4F5</color>
     <color name="settings_summary_text">#A1A1AA</color>
     <color name="settings_divider">#3F3F46</color>
+    <color name="settings_segment_bg">#35353A</color>
     <color name="settings_category_title">#34D399</color>
 </resources>

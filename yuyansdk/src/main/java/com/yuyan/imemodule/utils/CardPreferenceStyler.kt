@@ -2,11 +2,19 @@ package com.yuyan.imemodule.utils
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.util.AttributeSet
+import android.view.Gravity
 import android.view.ViewGroup
+import android.view.ViewOutlineProvider
 import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
+import androidx.core.view.children
 import androidx.core.view.isNotEmpty
 import androidx.core.view.isVisible
 import androidx.preference.ListPreference
@@ -1061,6 +1069,129 @@ open class CardUserDataPreference @JvmOverloads constructor(
                 inlineContainer.addView(importTv)
             } else {
                 inlineContainer.isVisible = false
+            }
+        }
+    }
+}
+
+
+/**
+ * 卡片式「分段选择」整数偏好：标题 + 说明 + 一行胶囊分段，选中项浅底加粗。
+ * 用于剪切板数量上限、保留时间这类固定档次的设置（不再弹滑块/输入框）。
+ */
+open class CardSegmentedIntPreference @JvmOverloads constructor(
+    context: Context,
+    attrs: AttributeSet? = null,
+    defStyleAttr: Int = 0
+) : Preference(context, attrs, defStyleAttr), ICardPreferenceItem {
+    override var isFirstInGroup: Boolean = false
+    override var isLastInGroup: Boolean = false
+
+    /** 可选档位（真实存下来的值），0 约定为「不限 / 不过期」 */
+    var entryValues: IntArray = IntArray(0)
+    var entryLabels: Array<CharSequence> = emptyArray()
+
+    /** 没有 key 或旧值不在档位里时的兜底档位 */
+    var defaultValue: Int = 0
+
+    init {
+        layoutResource = R.layout.sdk_item_preference_card_single
+        isIconSpaceReserved = false
+        isSingleLineTitle = false
+    }
+
+    /** 整行不做点击（点击交给下面的分段按钮），避免误触把值改掉 */
+    override fun onClick() = Unit
+
+    private fun readValue(): Int {
+        val raw = if (key.isNullOrEmpty()) defaultValue else getPersistedInt(defaultValue)
+        if (entryValues.contains(raw)) return raw
+        // 老版本存的是 10~200 这类连续值，落到最接近且不超过它的档位
+        return entryValues.filter { it in 1..raw }.maxOrNull() ?: entryValues.firstOrNull() ?: defaultValue
+    }
+
+    private fun writeValue(value: Int) {
+        if (!callChangeListener(value)) return
+        if (key.isNullOrEmpty()) defaultValue = value else persistInt(value)
+        notifyChanged()
+    }
+
+    override fun onBindViewHolder(holder: PreferenceViewHolder) {
+        super.onBindViewHolder(holder)
+        bindCardViewHolder(holder, this)
+
+        val inline = holder.findViewById(R.id.inline_expand_container) as? LinearLayout ?: return
+        inline.removeAllViews()
+        inline.isVisible = true
+        inline.addView(buildSegmentRow(inline.context))
+    }
+
+    private fun buildSegmentRow(context: Context): LinearLayout {
+        val density = context.resources.displayMetrics.density
+        fun dp(value: Int) = (value * density + 0.5f).toInt()
+
+        val row = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(44)
+            ).apply { topMargin = dp(10) }
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(22).toFloat()
+                setColor(Color.TRANSPARENT)
+                setStroke(dp(1), ContextCompat.getColor(context, R.color.settings_divider))
+            }
+            clipToOutline = true
+            outlineProvider = ViewOutlineProvider.BACKGROUND
+        }
+
+        entryValues.forEachIndexed { index, value ->
+            if (index > 0) {
+                row.addView(android.view.View(context).apply {
+                    setBackgroundColor(ContextCompat.getColor(context, R.color.settings_divider))
+                    layoutParams = LinearLayout.LayoutParams(dp(1), dp(18))
+                })
+            }
+            row.addView(TextView(context).apply {
+                text = entryLabels.getOrElse(index) { value.toString() }
+                gravity = Gravity.CENTER
+                textSize = 15f
+                includeFontPadding = false
+                maxLines = 1
+                tag = value
+                layoutParams = LinearLayout.LayoutParams(
+                    0,
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    1f
+                )
+                isClickable = true
+                setOnClickListener { writeValue(value) }
+            })
+        }
+        renderSelection(row)
+        return row
+    }
+
+    private fun renderSelection(row: LinearLayout) {
+        val context = row.context
+        val selected = readValue()
+        val selectedBg = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            setColor(ContextCompat.getColor(context, R.color.settings_segment_bg))
+        }
+        row.children.forEach { child ->
+            if (child is TextView) {
+                val isSelected = (child.tag as? Int) == selected
+                child.background = if (isSelected) selectedBg else null
+                child.typeface = if (isSelected) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+                child.setTextColor(
+                    ContextCompat.getColor(
+                        context,
+                        if (isSelected) R.color.settings_title_text else R.color.settings_summary_text
+                    )
+                )
             }
         }
     }

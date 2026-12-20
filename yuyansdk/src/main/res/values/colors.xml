@@ -17,5 +17,6 @@
     <color name="settings_title_text">#18181B</color>
     <color name="settings_summary_text">#71717A</color>
     <color name="settings_divider">#E5E7EB</color>
+    <color name="settings_segment_bg">#F2F2F7</color>
     <color name="settings_category_title">#07C160</color>
 </resources>

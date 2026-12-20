@@ -501,6 +501,8 @@ class ClipBoardContainer(context: Context, inputView: InputView) : BaseContainer
 
         mRVSymbolsView.setHasFixedSize(true)
         val copyContents = if (itemMode == SkbMenuMode.ClipBoard) {
+            // 打开面板时先按「保留时间 + 数量上限」清一次，躺久了的记录不留
+            com.yuyan.imemodule.manager.ClipboardRetention.trim()
             DataBaseKT.instance.clipboardDao().getAll().toMutableList()
         } else {
             com.yuyan.inputmethod.PhraseStore.list().map { line -> Clipboard(line.content) }.toMutableList()

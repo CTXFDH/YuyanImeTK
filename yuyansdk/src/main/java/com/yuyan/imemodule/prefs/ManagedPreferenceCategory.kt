@@ -166,6 +166,27 @@ abstract class ManagedPreferenceCategory(
         return pref
     }
 
+    protected fun segmentedInt(
+        @StringRes
+        title: Int,
+        key: String,
+        defaultValue: Int,
+        entryValues: List<Int>,
+        @StringRes
+        entryLabels: List<Int>,
+        @StringRes
+        summary: Int? = null,
+        enableUiOn: (() -> Boolean)? = null
+    ): ManagedPreference.PInt {
+        val pref = ManagedPreference.PInt(sharedPreferences, key, defaultValue)
+        val ui = ManagedPreferenceUi.SegmentedInt(
+            title, key, defaultValue, entryValues, entryLabels, summary, enableUiOn
+        )
+        pref.register()
+        ui.registerUi()
+        return pref
+    }
+
     protected fun int(
         @StringRes
         title: Int,

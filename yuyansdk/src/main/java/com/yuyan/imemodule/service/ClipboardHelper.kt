@@ -60,11 +60,8 @@ object ClipboardHelper : OnPrimaryClipChangedListener {
             ThreadPoolUtils.executeSingleton {
                 try {
                     DataBaseKT.instance.clipboardDao().insert(Clipboard(content = data))
-                    val limit = AppPrefs.getInstance().clipboard.clipboardHistoryLimit.getValue()
-                    val num = max(DataBaseKT.instance.clipboardDao().getCount() - limit, 0)
-                    if (num > 0) {
-                        DataBaseKT.instance.clipboardDao().deleteOldest(num)
-                    }
+                    // 按「数量上限 + 保留时间」清理旧记录（固定的不动）
+                    com.yuyan.imemodule.manager.ClipboardRetention.trim()
                     if (AppPrefs.getInstance().clipboard.clipboardSuggestion.getValue()) {
                         AppPrefs.getInstance().internal.clipboardUpdateTime.setValue(System.currentTimeMillis())
                         AppPrefs.getInstance().internal.clipboardUpdateContent.setValue(data)
