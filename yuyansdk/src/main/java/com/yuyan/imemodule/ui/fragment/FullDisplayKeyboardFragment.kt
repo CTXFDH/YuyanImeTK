@@ -1,21 +1,22 @@
 package com.yuyan.imemodule.ui.fragment
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Color
-import android.graphics.drawable.ColorDrawable
+import android.graphics.Rect
+import android.graphics.Typeface
 import android.os.Bundle
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.LayoutInflater
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
-import android.widget.AdapterView
-import android.widget.ArrayAdapter
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
-import android.widget.Spinner
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
@@ -31,12 +32,14 @@ import com.yuyan.imemodule.prefs.behavior.FullDisplayKeyMode
 import com.yuyan.imemodule.utils.DevicesUtils
 import com.yuyan.imemodule.utils.PortraitMetrics
 import splitties.dimensions.dp
+import kotlin.math.abs
 
 /**
  * 全面屏键盘优化。
  *
- * 上方是和「主题」页同一规格的真实键盘预览（0.82 缩放、白底整条、下方挂两个页签），
- * 切「全面屏键盘 / 普通键盘」时下面的设置与预览一起变。
+ * 上方是和「主题」页同一规格的真实键盘预览（0.82 缩放、白底整条、下方挂两个页签）；
+ * 下面两页「全面屏键盘 / 普通键盘」可以点页签切，也可以左右滑动切。
+ * 设置项沿用主题页那套白卡片行（标题 + 当前值 + 箭头，点开在行内展开选项）。
  */
 class FullDisplayKeyboardFragment : Fragment() {
 
@@ -46,15 +49,27 @@ class FullDisplayKeyboardFragment : Fragment() {
     private lateinit var barRight: ImageView
     private lateinit var barCenter: TextView
     private lateinit var tabs: TabLayout
-    private lateinit var groupAdvanced: LinearLayout
-    private lateinit var groupNormal: LinearLayout
-    private lateinit var percentText: TextView
+    private lateinit var pageAdvanced: LinearLayout
+    private lateinit var pageNormal: LinearLayout
+    private lateinit var pagerHost: FrameLayout
+    private var heightSummary: TextView? = null
+    private var seekBar: SeekBar? = null
 
     private val scaleRatio = 0.82f
     private var origKeyboardWidth = 0
     private var origKeyboardHeight = 0
     private var scaledWidth = 0
     private var switchingTabs = false
+    private var currentPage = 0
+
+    private val keyModes = arrayOf(
+        FullDisplayKeyMode.SwitchIme,
+        FullDisplayKeyMode.SwitchLanguage,
+        FullDisplayKeyMode.Clipboard,
+        FullDisplayKeyMode.Phrases,
+        FullDisplayKeyMode.None
+    )
+    private val centerModes = arrayOf(FullDisplayCenterMode.MoveCursor, FullDisplayCenterMode.None)
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         val ctx = requireContext()
@@ -137,18 +152,16 @@ class FullDisplayKeyboardFragment : Fragment() {
             ).apply { topMargin = ctx.dp(8) })
         }
 
-        // ---------- 下面的设置 ----------
-        groupAdvanced = buildAdvancedSettings(ctx, titleColor, labelColor)
-        groupNormal = buildNormalSettings(ctx, labelColor)
+        // ---------- 下面两页设置 ----------
+        pageAdvanced = buildAdvancedPage(ctx)
+        pageNormal = buildNormalPage(ctx)
+        pageNormal.visibility = View.GONE
 
-        val settingsCard = LinearLayout(ctx).apply {
-            orientation = LinearLayout.VERTICAL
-            background = ContextCompat.getDrawable(ctx, R.drawable.sdk_bg_settings_card_single)
-            setPadding(ctx.dp(16), ctx.dp(6), ctx.dp(16), ctx.dp(6))
-            addView(groupAdvanced, LinearLayout.LayoutParams(
+        pagerHost = FrameLayout(ctx).apply {
+            addView(pageAdvanced, FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ))
-            addView(groupNormal, LinearLayout.LayoutParams(
+            addView(pageNormal, FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ))
         }
@@ -159,9 +172,9 @@ class FullDisplayKeyboardFragment : Fragment() {
             addView(previewWrapper, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ))
-            addView(settingsCard, LinearLayout.LayoutParams(
+            addView(pagerHost, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { setMargins(ctx.dp(16), ctx.dp(12), ctx.dp(16), 0) })
+            ).apply { topMargin = ctx.dp(12) })
         }
 
         previewUi.setSkbLayout(InputModeSwitcher.MASK_SKB_LAYOUT_T9_PINYIN)
@@ -182,7 +195,7 @@ class FullDisplayKeyboardFragment : Fragment() {
             override fun onTabReselected(tab: TabLayout.Tab) {}
         })
 
-        return ScrollView(ctx).apply {
+        return SwipeScrollView(ctx).apply {
             isFillViewport = true
             addView(content, ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -240,6 +253,7 @@ class FullDisplayKeyboardFragment : Fragment() {
     }
 
     private fun applyMode(advanced: Boolean, persist: Boolean) {
+        currentPage = if (advanced) 0 else 1
         if (persist) {
             val pref = AppPrefs.getInstance().internal.fullDisplayKeyboardEnable
             if (pref.getValue() != advanced) {
@@ -250,140 +264,182 @@ class FullDisplayKeyboardFragment : Fragment() {
                 }
             }
         }
-        groupAdvanced.visibility = if (advanced) View.VISIBLE else View.GONE
-        groupNormal.visibility = if (advanced) View.GONE else View.VISIBLE
+        pageAdvanced.visibility = if (advanced) View.VISIBLE else View.GONE
+        pageNormal.visibility = if (advanced) View.GONE else View.VISIBLE
         previewBar.visibility = if (advanced) View.VISIBLE else View.GONE
         if (advanced) refreshBarContent()
     }
 
-    // ---------------------------------------------------------------- 设置项
+    // ---------------------------------------------------------------- 两页内容
 
-    private fun buildAdvancedSettings(ctx: Context, titleColor: Int, labelColor: Int): LinearLayout {
-        val keyModes = arrayOf(
-            FullDisplayKeyMode.SwitchIme,
-            FullDisplayKeyMode.SwitchLanguage,
-            FullDisplayKeyMode.Clipboard,
-            FullDisplayKeyMode.Phrases,
-            FullDisplayKeyMode.None
-        )
-        val centerModes = arrayOf(FullDisplayCenterMode.MoveCursor, FullDisplayCenterMode.None)
+    private fun buildAdvancedPage(ctx: Context): LinearLayout {
+        val keyLabels = ctx.resources.getStringArray(R.array.FullDisplayKeyMode)
+        val centerLabels = ctx.resources.getStringArray(R.array.FullDisplayCenterKeyMode)
         return LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            addView(settingRow(
-                ctx, titleColor, R.string.keyboard_full_display_key_left,
-                R.array.FullDisplayKeyMode,
-                FullDisplayKeyMode.decode(
-                    AppPrefs.getInstance().internal.fullDisplayKeyModeLeft.getValue()
-                ).ordinal
-            ) { position ->
-                AppPrefs.getInstance().internal.fullDisplayKeyModeLeft.setValue(keyModes[position].name)
-                refreshBarContent()
-            })
-            addView(divider(ctx))
-            addView(settingRow(
-                ctx, titleColor, R.string.keyboard_full_display_key_right,
-                R.array.FullDisplayKeyMode,
-                FullDisplayKeyMode.decode(
-                    AppPrefs.getInstance().internal.fullDisplayKeyModeRight.getValue()
-                ).ordinal
-            ) { position ->
-                AppPrefs.getInstance().internal.fullDisplayKeyModeRight.setValue(keyModes[position].name)
-                refreshBarContent()
-            })
-            addView(divider(ctx))
-            addView(settingRow(
-                ctx, titleColor, R.string.keyboard_full_display_key_center,
-                R.array.FullDisplayCenterKeyMode,
-                FullDisplayCenterMode.decode(
-                    AppPrefs.getInstance().internal.fullDisplayCenterMode.getValue()
-                ).ordinal
-            ) { position ->
-                AppPrefs.getInstance().internal.fullDisplayCenterMode.setValue(centerModes[position].name)
-                refreshBarContent()
-            })
-            addView(divider(ctx))
-            addView(heightRow(ctx, titleColor, labelColor))
+            setPadding(ctx.dp(16), 0, ctx.dp(16), 0)
+            addView(choiceRow(
+                ctx, R.layout.sdk_item_preference_card_top,
+                R.string.keyboard_full_display_key_left,
+                keyLabels,
+                current = { FullDisplayKeyMode.decode(AppPrefs.getInstance().internal.fullDisplayKeyModeLeft.getValue()).ordinal },
+                onPick = {
+                    AppPrefs.getInstance().internal.fullDisplayKeyModeLeft.setValue(keyModes[it].name)
+                    refreshBarContent()
+                }
+            ))
+            addView(choiceRow(
+                ctx, R.layout.sdk_item_preference_card_middle,
+                R.string.keyboard_full_display_key_right,
+                keyLabels,
+                current = { FullDisplayKeyMode.decode(AppPrefs.getInstance().internal.fullDisplayKeyModeRight.getValue()).ordinal },
+                onPick = {
+                    AppPrefs.getInstance().internal.fullDisplayKeyModeRight.setValue(keyModes[it].name)
+                    refreshBarContent()
+                }
+            ))
+            addView(choiceRow(
+                ctx, R.layout.sdk_item_preference_card_middle,
+                R.string.keyboard_full_display_key_center,
+                centerLabels,
+                current = { FullDisplayCenterMode.decode(AppPrefs.getInstance().internal.fullDisplayCenterMode.getValue()).ordinal },
+                onPick = {
+                    AppPrefs.getInstance().internal.fullDisplayCenterMode.setValue(centerModes[it].name)
+                    refreshBarContent()
+                }
+            ))
+            addView(heightRow(ctx, R.layout.sdk_item_preference_card_bottom))
         }
     }
 
-    private fun buildNormalSettings(ctx: Context, labelColor: Int): LinearLayout {
+    private fun buildNormalPage(ctx: Context): LinearLayout {
+        val card = LayoutInflater.from(ctx).inflate(R.layout.sdk_item_preference_card_single, null)
+        card.findViewById<View>(R.id.icon_box)?.visibility = View.GONE
+        card.findViewById<TextView>(android.R.id.title).setText(R.string.keyboard_full_display_normal_tip)
+        card.findViewById<TextView>(android.R.id.summary)
+            .setText(R.string.keyboard_full_display_normal_note)
+        card.findViewById<View>(R.id.card_item_content).isClickable = false
         return LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            addView(TextView(ctx).apply {
-                textSize = 13f
-                setTextColor(labelColor)
-                setText(R.string.keyboard_full_display_normal_note)
-                setPadding(0, ctx.dp(14), 0, ctx.dp(14))
-            }, LinearLayout.LayoutParams(
+            setPadding(ctx.dp(16), 0, ctx.dp(16), 0)
+            addView(card, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ))
         }
     }
 
-    private fun divider(ctx: Context): View = View(ctx).apply {
-        background = ColorDrawable(Color.parseColor("#F2F2F3"))
-        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1)
-    }
-
-    private fun settingRow(
+    /**
+     * 和主题页一样的卡片行：标题 + 当前值 + 箭头，点一下在行内展开选项（当前项打勾）。
+     */
+    private fun choiceRow(
         ctx: Context,
-        titleColor: Int,
+        cardLayout: Int,
         titleRes: Int,
-        keyModId: Int,
-        select: Int,
-        onSelected: (Int) -> Unit
-    ): LinearLayout = LinearLayout(ctx).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        setPadding(0, ctx.dp(8), 0, ctx.dp(8))
-        addView(TextView(ctx).apply {
-            textSize = 15f
-            setTextColor(titleColor)
-            setText(titleRes)
-        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        val adapter = ArrayAdapter(
-            ctx, android.R.layout.simple_spinner_item, ctx.resources.getStringArray(keyModId)
-        )
-        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
-        val spinner = Spinner(ctx).apply {
-            gravity = Gravity.END
-            this.adapter = adapter
-            onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-                override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
-                    onSelected(position)
-                }
+        labels: Array<String>,
+        current: () -> Int,
+        onPick: (Int) -> Unit
+    ): View {
+        val card = LayoutInflater.from(ctx).inflate(cardLayout, null)
+        card.findViewById<View>(R.id.icon_box)?.visibility = View.GONE
+        val content = card.findViewById<View>(R.id.card_item_content)
+        val title = card.findViewById<TextView>(android.R.id.title)
+        val summary = card.findViewById<TextView>(android.R.id.summary)
+        val arrow = card.findViewById<ImageView>(R.id.arrow_right)
+        val inline = card.findViewById<LinearLayout>(R.id.inline_expand_container)
+        title.setText(titleRes)
+        arrow.visibility = View.VISIBLE
+        summary.text = labels[current()]
 
-                override fun onNothingSelected(parent: AdapterView<*>?) {}
-            }
-            setSelection(select)
+        var expanded = false
+        fun collapse() {
+            expanded = false
+            inline.visibility = View.GONE
+            arrow.animate().rotation(0f).setDuration(150).start()
         }
-        addView(spinner, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ))
+
+        fun renderOptions() {
+            inline.removeAllViews()
+            val selected = current()
+            labels.forEachIndexed { index, label ->
+                val isSelected = index == selected
+                val item = TextView(ctx).apply {
+                    text = if (isSelected) "✓  $label" else "    $label"
+                    textSize = 14f
+                    typeface = if (isSelected) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+                    setTextColor(ContextCompat.getColor(
+                        ctx,
+                        if (isSelected) R.color.settings_icon_tint else R.color.settings_title_text
+                    ))
+                    setPadding(0, ctx.dp(14), 0, ctx.dp(14))
+                    isClickable = true
+                    isFocusable = true
+                    val typedValue = TypedValue()
+                    if (ctx.theme.resolveAttribute(
+                            android.R.attr.selectableItemBackground, typedValue, true
+                        ) && typedValue.resourceId != 0
+                    ) {
+                        background = ContextCompat.getDrawable(ctx, typedValue.resourceId)
+                    }
+                    setOnClickListener {
+                        onPick(index)
+                        summary.text = label
+                        collapse()
+                    }
+                }
+                inline.addView(item)
+            }
+        }
+
+        content.setOnClickListener {
+            expanded = !expanded
+            if (expanded) {
+                renderOptions()
+                inline.visibility = View.VISIBLE
+                arrow.animate().rotation(90f).setDuration(150).start()
+            } else {
+                collapse()
+            }
+        }
+        return card
     }
 
-    private fun heightRow(ctx: Context, titleColor: Int, labelColor: Int): LinearLayout {
-        percentText = TextView(ctx).apply {
+    /** 优化条高度：卡片行 + 行内展开滑杆，拖动时预览里的优化条跟着变高变矮 */
+    private fun heightRow(ctx: Context, cardLayout: Int): View {
+        val card = LayoutInflater.from(ctx).inflate(cardLayout, null)
+        card.findViewById<View>(R.id.icon_box)?.visibility = View.GONE
+        val content = card.findViewById<View>(R.id.card_item_content)
+        val title = card.findViewById<TextView>(android.R.id.title)
+        val summary = card.findViewById<TextView>(android.R.id.summary)
+        val arrow = card.findViewById<ImageView>(R.id.arrow_right)
+        val inline = card.findViewById<LinearLayout>(R.id.inline_expand_container)
+        title.setText(R.string.keyboard_full_display_bar_height)
+        arrow.visibility = View.VISIBLE
+        heightSummary = summary
+
+        val percentText = TextView(ctx).apply {
             textSize = 13f
             gravity = Gravity.END
-            setTextColor(labelColor)
+            setTextColor(ContextCompat.getColor(ctx, R.color.settings_summary_text))
         }
-        val seekBar = SeekBar(ctx)
-        val current = AppPrefs.getInstance().internal.fullDisplayBarHeightRatio.getValue()
-        val currentPercent = (current * 100).toInt().coerceIn(MIN_PERCENT, MAX_PERCENT)
+        val bar = SeekBar(ctx)
+        val currentPercent = (AppPrefs.getInstance().internal.fullDisplayBarHeightRatio.getValue() * 100)
+            .toInt().coerceIn(MIN_PERCENT, MAX_PERCENT)
         percentText.text = "$currentPercent%"
-        seekBar.max = MAX_PERCENT - MIN_PERCENT
-        seekBar.progress = currentPercent - MIN_PERCENT
-        seekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
-                percentText.text = "${progress + MIN_PERCENT}%"
+        summary.text = "$currentPercent%"
+        bar.max = MAX_PERCENT - MIN_PERCENT
+        bar.progress = currentPercent - MIN_PERCENT
+        bar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                val percent = progress + MIN_PERCENT
+                percentText.text = "$percent%"
+                summary.text = "$percent%"
                 updateBarHeight()
             }
 
-            override fun onStartTrackingTouch(bar: SeekBar?) {}
+            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
 
-            override fun onStopTrackingTouch(bar: SeekBar?) {
-                val percent = (bar?.progress ?: return) + MIN_PERCENT
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {
+                val percent = (seekBar?.progress ?: return) + MIN_PERCENT
                 AppPrefs.getInstance().internal.fullDisplayBarHeightRatio.setValue(percent / 100f)
                 if (KeyboardManager.instance.currentContainer != null) {
                     KeyboardManager.instance.clearKeyboard()
@@ -391,21 +447,118 @@ class FullDisplayKeyboardFragment : Fragment() {
                 updateBarHeight()
             }
         })
-        return LinearLayout(ctx).apply {
+        seekBar = bar
+
+        val rowLayout = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, ctx.dp(8), 0, ctx.dp(8))
-            addView(TextView(ctx).apply {
-                textSize = 15f
-                setTextColor(titleColor)
-                setText(R.string.keyboard_full_display_bar_height)
-            }, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ))
-            addView(seekBar, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                setMargins(ctx.dp(12), 0, ctx.dp(12), 0)
-            })
+            setPadding(0, ctx.dp(12), 0, ctx.dp(8))
+            addView(bar, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             addView(percentText, LinearLayout.LayoutParams(ctx.dp(44), ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        inline.addView(rowLayout)
+        inline.visibility = View.GONE
+
+        var expanded = false
+        content.setOnClickListener {
+            expanded = !expanded
+            inline.visibility = if (expanded) View.VISIBLE else View.GONE
+            arrow.animate().rotation(if (expanded) 90f else 0f).setDuration(150).start()
+        }
+        return card
+    }
+
+    // ---------------------------------------------------------------- 左右滑动切页
+
+    private fun hitSeekBar(rawX: Float, rawY: Float): Boolean {
+        val bar = seekBar ?: return false
+        if (!bar.isShown) return false
+        val rect = Rect()
+        bar.getGlobalVisibleRect(rect)
+        return rect.contains(rawX.toInt(), rawY.toInt())
+    }
+
+    /**
+     * 整页都能左右滑：手指按在卡片上、页签上、或者下面那片空白里，往左往右都能切页。
+     * 竖向留给 ScrollView 自己滚，横向才会被这里抢过来。
+     */
+    private inner class SwipeScrollView(context: Context) : ScrollView(context) {
+        private var downX = 0f
+        private var downY = 0f
+        private var dragging = false
+        private var startedInSeekBar = false
+
+        private fun begin(ev: MotionEvent) {
+            downX = ev.x
+            downY = ev.y
+            dragging = false
+            startedInSeekBar = hitSeekBar(ev.rawX, ev.rawY)
+        }
+
+        /** 横向位移够大、且明显比竖向多，才算切页手势。 */
+        private fun maybeStartDrag(ev: MotionEvent) {
+            if (dragging || startedInSeekBar) return
+            val dx = ev.x - downX
+            val dy = ev.y - downY
+            if (abs(dx) > dp(12).toFloat() && abs(dx) > abs(dy) * 1.3f) dragging = true
+        }
+
+        private fun slide(ev: MotionEvent) {
+            val maxShift = width * 0.22f
+            val shift = ((ev.x - downX) * 0.32f).coerceIn(-maxShift, maxShift)
+            // 预览和页签保持不动，只有下面这块设置跟手
+            pagerHost.translationX = shift
+        }
+
+        private fun release(ev: MotionEvent) {
+            val dx = ev.x - downX
+            val threshold = dp(48).toFloat()
+            val target = when {
+                dx < -threshold && currentPage == 0 -> 1
+                dx > threshold && currentPage == 1 -> 0
+                else -> currentPage
+            }
+            pagerHost.animate().translationX(0f).setDuration(140).start()
+            dragging = false
+            if (target != currentPage) tabs.getTabAt(target)?.select()
+        }
+
+        override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> begin(ev)
+
+                MotionEvent.ACTION_MOVE -> {
+                    maybeStartDrag(ev)
+                    if (dragging) return true
+                }
+
+                else -> {}
+            }
+            return super.onInterceptTouchEvent(ev)
+        }
+
+        override fun onTouchEvent(ev: MotionEvent): Boolean {
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> begin(ev)
+
+                MotionEvent.ACTION_MOVE -> {
+                    maybeStartDrag(ev)
+                    if (dragging) {
+                        slide(ev)
+                        return true
+                    }
+                }
+
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    if (dragging) {
+                        release(ev)
+                        return true
+                    }
+                }
+
+                else -> {}
+            }
+            return super.onTouchEvent(ev)
         }
     }
 
