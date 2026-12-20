@@ -602,6 +602,28 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         return if (hasSystemBottomBar || fullDisplayEnable) 0 else 12
     }
 
+    /**
+     * 卡片底边离屏幕底边的间距（px）。绝大多数机型 IME 窗口贴到屏幕最底边时为 0；
+     * 个别机型/场景（悬浮、系统把窗口抬起来）会有间距，圆角半径要按这个间距内缩才对得上屏幕弧度。
+     */
+    private var lastKeyboardBottomGapPx: Int = 0
+
+    /**
+     * 屏幕底部两个角的物理圆角半径（px）。取不到（旧系统 / 全面屏圆角为 0）时返回 0。
+     * 用来让键盘卡片的下两角跟屏幕弧度对齐，避免边线被屏幕圆角裁掉。
+     */
+    private fun screenBottomCornerRadiusPx(): Float {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return 0f
+        return try {
+            val display = context.display ?: return 0f
+            val left = display.getRoundedCorner(android.view.RoundedCorner.POSITION_BOTTOM_LEFT)?.radius ?: 0
+            val right = display.getRoundedCorner(android.view.RoundedCorner.POSITION_BOTTOM_RIGHT)?.radius ?: 0
+            maxOf(left, right).toFloat()
+        } catch (_: Throwable) {
+            0f
+        }
+    }
+
     fun applyTopWindowCornerRadius(customBackground: Drawable? = null) {
         val env = EnvironmentSingleton.instance
         val activeTheme = ThemeManager.activeTheme
@@ -685,6 +707,48 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         val actualCustomBg = customBackground ?: if (hasWallpaper) activeTheme.backgroundDrawable() else null
         val isBdsSkin = BdsSkinRepository.hasSkin(activeTheme.name)
 
+        // 键盘贴到屏幕底边时，屏幕两个下角是半径很大的物理圆角，会把卡片自带的圆弧整个裁在屏幕外，
+        // 只剩中间一条光秃秃的底边线。这里把卡片下两角放大到紧随屏幕物理圆角：
+        // 半径 = 屏幕圆角 - 卡片底边到屏幕底的间距 + 2dp，圆弧与屏幕弧度相切，细线就能顺着拐上去连成一整圈。
+        val cardRadii = floatArrayOf(
+            radiusPx, radiusPx, radiusPx, radiusPx,
+            radiusPx, radiusPx, radiusPx, radiusPx
+        )
+        var bottomCornerRadiusPx = radiusPx
+        if (!isFloat) {
+            val screenBottomRadiusPx = screenBottomCornerRadiusPx()
+            val targetRadius = screenBottomRadiusPx - lastKeyboardBottomGapPx + dp(2)
+            if (targetRadius > radiusPx + 0.5f) {
+                bottomCornerRadiusPx = targetRadius
+                // 顺序：左上、右上、右下、左下（每角两个分量）
+                cardRadii[4] = bottomCornerRadiusPx
+                cardRadii[5] = bottomCornerRadiusPx
+                cardRadii[6] = bottomCornerRadiusPx
+                cardRadii[7] = bottomCornerRadiusPx
+            }
+        }
+        // 底色仍然铺满到屏幕边缘（下两角直角，超出屏幕圆角的部分由系统黑边盖住），
+        // 只有细线跟着放大的圆角走；否则底色缩进去会在屏幕圆角处漏出底下的界面。
+        run {
+            val wm = context.getSystemService(android.view.WindowManager::class.java)
+            val ins = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) wm?.currentWindowMetrics?.windowInsets else null
+            val rl = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) ins?.getRoundedCorner(android.view.RoundedCorner.POSITION_BOTTOM_LEFT)?.radius else null
+            val rr = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) ins?.getRoundedCorner(android.view.RoundedCorner.POSITION_BOTTOM_RIGHT)?.radius else null
+            android.util.Log.d("KB_CORNER", "radiusDp=$radiusDp displayR=${screenBottomCornerRadiusPx()} insetsR=$rl/$rr navBottom=${env.systemNavbarWindowsBottom} isFloat=$isFloat full=${appPrefs.internal.fullDisplayKeyboardEnable.getValue()} blur=$isBlurEnabled highlight=${config.highlightEnable} pad=$bottomPaddingDp bottomRadius=$bottomCornerRadiusPx")
+            post {
+                val loc = IntArray(2)
+                mLlMainKeyboardCard.getLocationInWindow(loc)
+                android.util.Log.d("KB_CORNER", "card top=${loc[1]} bottom=${loc[1] + mLlMainKeyboardCard.height} screenH=${resources.displayMetrics.heightPixels} cardW=${mLlMainKeyboardCard.width} cardH=${mLlMainKeyboardCard.height}")
+            }
+        }
+        val fillRadii = cardRadii.copyOf()
+        if (bottomCornerRadiusPx > radiusPx + 0.5f) {
+            fillRadii[4] = 0f
+            fillRadii[5] = 0f
+            fillRadii[6] = 0f
+            fillRadii[7] = 0f
+        }
+
         val bg: Drawable = if (isBdsSkin) {
             // 百度皮肤：整张输入法卡片共用同一张面板图，
             // 工具栏、按键区、底部 12dp 安全边距都看得到同一份背景。
@@ -697,7 +761,7 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
                 GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(top, bottom)
             ).apply {
                 shape = GradientDrawable.RECTANGLE
-                cornerRadius = radiusPx
+                setCornerRadii(fillRadii)
             }
             val panel = variant?.let { BdsSkinRenderer.panelBitmap(it) }
             if (panel != null) {
@@ -726,7 +790,7 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
             val maskDrawable = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 setColor(if (isBlurEnabled) maskColorArgb else ((baseColor and 0x00FFFFFF) or (alpha255 shl 24)))
-                cornerRadius = radiusPx
+                setCornerRadii(fillRadii)
             }
 
             if (isBlurEnabled && config.highlightEnable && config.highlightAlphaPercent > 0) {
@@ -741,7 +805,7 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
                     shape = GradientDrawable.RECTANGLE
                     setColor(Color.TRANSPARENT)
                     setStroke(highlightStrokePx, strokeColor)
-                    cornerRadius = radiusPx
+                    setCornerRadii(cardRadii)
                 }
                 android.graphics.drawable.LayerDrawable(arrayOf(maskDrawable, highlightDrawable))
             } else {
@@ -756,7 +820,28 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
             override fun getOutline(view: View, outline: android.graphics.Outline) {
                 val w = if (view.width > 0) view.width else (if (env.skbWidth > 0) env.skbWidth else dp(1080))
                 val h = if (view.height > 0) view.height else (if (env.skbHeight > 0) env.skbHeight else dp(800))
-                outline.setRoundRect(0, 0, w, h, radiusPx)
+                if (bottomCornerRadiusPx > radiusPx + 0.5f) {
+                    // 下两角只让细线跟着屏幕圆角走，卡片底色仍铺到屏幕边缘（边角由系统黑边盖住），
+                    // 否则底色跟着缩进去，屏幕圆角那一圈会漏出底下的应用界面。
+                    val clipRadii = floatArrayOf(
+                        radiusPx, radiusPx, radiusPx, radiusPx,
+                        0f, 0f, 0f, 0f
+                    )
+                    val path = android.graphics.Path().apply {
+                        addRoundRect(
+                            android.graphics.RectF(0f, 0f, w.toFloat(), h.toFloat()),
+                            clipRadii,
+                            android.graphics.Path.Direction.CW
+                        )
+                    }
+                    try {
+                        outline.setConvexPath(path)
+                    } catch (_: IllegalArgumentException) {
+                        outline.setRoundRect(0, 0, w, h, radiusPx)
+                    }
+                } else {
+                    outline.setRoundRect(0, 0, w, h, radiusPx)
+                }
             }
         }
         val shouldClip = radiusPx > 0f
@@ -807,6 +892,18 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         mSkbRoot.background = null
         updateOneHandButtonsTheme()
         updateBlurWindow()
+
+        // 布局完再量一次卡片底边离屏幕底还有多少：和这次算圆角用的间距不一致，就按真实间距重算一遍（只补一次）。
+        vBackgroundBlur.post {
+            if (isFloat || vBackgroundBlur.height <= 0) return@post
+            val loc = IntArray(2)
+            vBackgroundBlur.getLocationOnScreen(loc)
+            val gap = (resources.displayMetrics.heightPixels - (loc[1] + vBackgroundBlur.height)).coerceAtLeast(0)
+            if (gap != lastKeyboardBottomGapPx) {
+                lastKeyboardBottomGapPx = gap
+                applyTopWindowCornerRadius(customBackground)
+            }
+        }
     }
 
     private var initialTouchX = 0f
