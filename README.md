@@ -14,7 +14,7 @@
 <p align="center">
   <a href="https://github.com/kuangru52/YuyanImeK">GitHub 主页</a> ·
   <a href="https://github.com/gurecn/YuyanIme">上游语燕输入法</a> ·
-  当前版本 <b>K117</b>
+  当前版本 <b>K118</b>
 </p>
 
 语燕输入法 K 版（YuyanImeK）基于开源项目 [语燕输入法](https://github.com/gurecn/YuyanIme) 二次开发，保留原版以 Rime 为核心的输入能力与轻量设计，重点扩展**主题皮肤、单键客制化、词库管理、候选词体验、中英混输、离线语音与手势交互**。
@@ -320,7 +320,7 @@ Logo 菜单里点「悬浮键盘」，整块键盘会缩成居中卡片浮在屏
 
 | 项目 | 信息 |
 |---|---|
-| 当前版本名 | **K117**（versionCode 由日期生成） |
+| 当前版本名 | **K118**（versionCode 由日期生成） |
 | Android 最低版本 | Android 6.0（API 23） |
 | Compile / Target SDK | 36 |
 | 构建工具 | JDK 17 · Gradle 8.9 · AGP 8.3.2 · Kotlin 2.0.0 · CMake 3.22.1 |
@@ -340,6 +340,13 @@ export JAVA_HOME=/path/to/jdk-17
 ---
 
 ## 更新日志
+
+**K118**
+
+- 空格键长按拖动移到左右边缘后不再「到边就停」：手指停在左侧或右侧边缘，光标会自己持续朝那个方向走，起手停 120ms 才开始移动、之后每拍逐渐加快（70ms→35ms 一拍），离开边缘就立刻停，普通的中段拖动移光标手感不变。
+- 键盘底边高度的兜底修好：导航栏先分别取「导航栏 insets」「可点击元素 insets」「忽略可见性的导航栏 insets」三者最大值，取不到再读 `WindowMetrics` 的系统栏与挖孔高度，最后才退到系统导航栏 dimen，三键导航、手势条、悬浮键盘下都不再出现贴底或留白。
+- 「数据与隐私」页改成分模块备份：导出前勾选要备份的内容（设置、常用语、用户词库、键位与功能菜单、主题、剪切板，默认除剪切板全选），打包成 `settings.json` / `phrases.json` / `keyboard_layout.json` / `clipboard.json` / `themes/` / `user_dict/` + `metadata.json`；导入时先选备份文件，再按模块勾选要恢复的内容（每项标出条目数），最后选「合并（只补缺失）」或「覆盖（先清空所选模块）」，导入完成后提示重启应用。
+- 兼容旧的整包备份：K117 及更早版本导出的 `shared_prefs` + `databases` + `external` 全量包仍可直接导入，会按模块拆开还原（设置、剪切板、键位菜单、常用语、主题、用户词库），弹窗里会额外提示这是旧版整包。
 
 **K117**
 
