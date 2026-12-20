@@ -187,6 +187,14 @@ public class SwipeMenuLayout extends FrameLayout implements Controller {
                             }
                         }
                     }
+                    // 没有可用侧滑方向时直接滚回去，否则内容会被无限滑出屏幕外
+                    if (mSwipeCurrentHorizontal == null) {
+                        if (getScrollX() != 0) super.scrollTo(0, 0);
+                        mLastX = (int)ev.getX();
+                        mLastY = (int)ev.getY();
+                        shouldResetSwipe = false;
+                        break;
+                    }
                     scrollBy(disX, 0);
                     mLastX = (int)ev.getX();
                     mLastY = (int)ev.getY();
@@ -306,13 +314,14 @@ public class SwipeMenuLayout extends FrameLayout implements Controller {
     @Override
     public void scrollTo(int x, int y) {
         if (mSwipeCurrentHorizontal == null) {
-            super.scrollTo(x, y);
-        } else {
-            Horizontal.Checker checker = mSwipeCurrentHorizontal.checkXY(x, y);
-            shouldResetSwipe = checker.shouldResetSwipe;
-            if (checker.x != getScrollX()) {
-                super.scrollTo(checker.x, checker.y);
-            }
+            // 没有可用侧滑方向：强制回到原位，避免整行被滑出屏幕
+            if (getScrollX() != 0) super.scrollTo(0, 0);
+            return;
+        }
+        Horizontal.Checker checker = mSwipeCurrentHorizontal.checkXY(x, y);
+        shouldResetSwipe = checker.shouldResetSwipe;
+        if (checker.x != getScrollX()) {
+            super.scrollTo(checker.x, checker.y);
         }
     }
 

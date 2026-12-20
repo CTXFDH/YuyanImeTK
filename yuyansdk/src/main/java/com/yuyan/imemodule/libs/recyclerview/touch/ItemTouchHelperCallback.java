@@ -14,11 +14,22 @@ class ItemTouchHelperCallback extends ItemTouchHelper.Callback {
 
     private boolean isLongPressDragEnabled;
 
+    /** 是否允许「滑动整行」这种侧滑删除；关闭后横向手势只交给 SwipeMenuLayout 处理 */
+    private boolean isSwipeEnabled = true;
+
     public ItemTouchHelperCallback() {
     }
 
     public void setLongPressDragEnabled(boolean canDrag) {
         this.isLongPressDragEnabled = canDrag;
+    }
+
+    public void setSwipeEnabled(boolean canSwipe) {
+        this.isSwipeEnabled = canSwipe;
+    }
+
+    private int makeFlags(int dragFlags, int swipeFlags) {
+        return makeMovementFlags(dragFlags, isSwipeEnabled ? swipeFlags : 0);
     }
 
     @Override
@@ -39,23 +50,23 @@ class ItemTouchHelperCallback extends ItemTouchHelper.Callback {
                 int dragFlags = ItemTouchHelper.UP | ItemTouchHelper.DOWN | ItemTouchHelper.LEFT |
                     ItemTouchHelper.RIGHT;
                 int swipeFlags = ItemTouchHelper.UP | ItemTouchHelper.DOWN;
-                return makeMovementFlags(dragFlags, swipeFlags);
+                return makeFlags(dragFlags, swipeFlags);
             } else {
                 int dragFlags = ItemTouchHelper.UP | ItemTouchHelper.DOWN | ItemTouchHelper.LEFT |
                     ItemTouchHelper.RIGHT;
                 int swipeFlags = ItemTouchHelper.LEFT | ItemTouchHelper.RIGHT;
-                return makeMovementFlags(dragFlags, swipeFlags);
+                return makeFlags(dragFlags, swipeFlags);
             }
         } else if (layoutManager instanceof LinearLayoutManager) {
             LinearLayoutManager linearLayoutManager = (LinearLayoutManager)layoutManager;
             if (linearLayoutManager.getOrientation() == LinearLayoutManager.HORIZONTAL) {
                 int dragFlags = ItemTouchHelper.LEFT | ItemTouchHelper.RIGHT;
                 int swipeFlags = ItemTouchHelper.UP | ItemTouchHelper.DOWN;
-                return makeMovementFlags(dragFlags, swipeFlags);
+                return makeFlags(dragFlags, swipeFlags);
             } else {
                 int dragFlags = ItemTouchHelper.UP | ItemTouchHelper.DOWN;
                 int swipeFlags = ItemTouchHelper.LEFT | ItemTouchHelper.RIGHT;
-                return makeMovementFlags(dragFlags, swipeFlags);
+                return makeFlags(dragFlags, swipeFlags);
             }
         }
         return makeMovementFlags(0, 0);

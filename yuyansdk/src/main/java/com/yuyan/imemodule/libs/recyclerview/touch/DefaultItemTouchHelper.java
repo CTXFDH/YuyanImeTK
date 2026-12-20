@@ -39,4 +39,11 @@ public class DefaultItemTouchHelper extends ItemTouchHelper {
         mItemTouchHelperCallback.setLongPressDragEnabled(canDrag);
     }
 
+    /**
+     * 是否允许整行滑出的侧滑删除。
+     */
+    public void setSwipeEnabled(boolean canSwipe) {
+        mItemTouchHelperCallback.setSwipeEnabled(canSwipe);
+    }
+
 }

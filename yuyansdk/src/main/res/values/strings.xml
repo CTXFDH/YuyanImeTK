@@ -200,7 +200,8 @@
     <string name="skb_prefix_index_tips">序号</string>
     <string name="skb_prefix_show_tips">显示内容</string>
     <string name="skb_prefix_commit_tips">上屏内容</string>
-    <string name="skb_prefix_sort_tips">长按排序\n(左滑删除)</string>
+    <string name="skb_prefix_sort_tips">排序</string>
+    <string name="skb_prefix_sort_hint">长按右侧点阵拖动排序，向左滑动可删除</string>
     <string name="keyboard_symbol_slide_up_short">易触发</string>
     <string name="keyboard_symbol_slide_up_medium">标准</string>
     <string name="keyboard_symbol_slide_up_long">难触发</string>
@@ -273,4 +274,10 @@
         <string name="user_dict_candidate_not_deletable">系统词库或导入词库中的词无法删除</string>
             <string name="user_dict_candidate_deleted_toast">已删除“%1$s”，可以重新造这个词</string>
     <string name="user_dict_candidate_delete_failed">删除失败，请稍后重试</string>
+    <string name="keyboard_full_display_preview">实时预览</string>
+    <string name="keyboard_full_display_advanced_title">全面屏键盘</string>
+    <string name="keyboard_full_display_normal_note">普通键盘不启用底部优化条，功能键与光标移动保持系统默认。</string>
+    <string name="keyboard_full_display_center_hint">滑动移动光标</string>
+    <string name="keyboard_full_display_bar_height">优化条高度</string>
 </resources>
+

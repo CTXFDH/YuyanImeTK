@@ -90,6 +90,14 @@ public class SwipeRecyclerView extends RecyclerView {
     }
 
     /**
+     * 关掉「整行滑出屏幕」的侧滑删除，横向手势只保留菜单侧滑。
+     */
+    public void setSwipeEnabled(boolean canSwipe) {
+        initializeItemTouchHelper();
+        this.mItemTouchHelper.setSwipeEnabled(canSwipe);
+    }
+
+    /**
      * Check the Adapter.
      */
     private void checkAdapterExist(String message) {
