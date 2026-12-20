@@ -15,7 +15,7 @@ import com.yuyan.imemodule.R
 import com.yuyan.imemodule.utils.DialogStyleUtils
 
 /**
- * 数据备份的模块勾选弹窗：标题 + 说明 + 一列带自定义勾选框的模块行。
+ * 数据备份的模块勾选弹窗：一列带自定义勾选框的模块行（不再显示标题和说明）。
  * 导入时可在同一弹窗下方直接选「合并 / 覆盖」，不再另外弹一层。
  * 配色、圆角、胶囊都取自设置页那套（settings_* 颜色），日夜模式自动跟随。
  */
@@ -23,9 +23,8 @@ object BackupDialog {
 
     fun show(
         ctx: Context,
-        title: String,
-        subtitle: String,
         sectionTitle: String?,
+        notice: String? = null,
         moduleLabels: List<String>,
         checked: BooleanArray,
         modeLabels: List<String>? = null,
@@ -53,29 +52,22 @@ object BackupDialog {
             setPadding(dp(22f), dp(20f), dp(22f), dp(10f))
         }
 
-        // 标题
-        root.addView(TextView(ctx).apply {
-            text = title
-            textSize = 19f
-            includeFontPadding = false
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(titleColor)
-        })
-
-        // 说明
-        root.addView(TextView(ctx).apply {
-            text = subtitle
-            textSize = 12.5f
-            includeFontPadding = false
-            setTextColor(summaryColor)
-            setLineSpacing(dp(3f).toFloat(), 1f)
-            setPadding(0, dp(7f), 0, 0)
-        })
+        // 仅旧版整包备份需要一句提示，普通备份不占位
+        if (!notice.isNullOrBlank()) {
+            root.addView(TextView(ctx).apply {
+                text = notice
+                textSize = 12.5f
+                includeFontPadding = false
+                setTextColor(summaryColor)
+                setLineSpacing(dp(3f).toFloat(), 1f)
+                setPadding(0, 0, 0, dp(4f))
+            })
+        }
 
         // 小标题（绿色，和设置页分组标题一致）
         sectionTitle?.let {
             root.addView(sectionHeader(ctx, it, accentColor).apply {
-                setPadding(0, dp(18f), 0, dp(2f))
+                setPadding(0, if (notice.isNullOrBlank()) 0 else dp(12f), 0, dp(2f))
             })
         }
 

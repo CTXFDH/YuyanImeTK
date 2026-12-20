@@ -155,8 +155,6 @@ class DataPrivacyFragment : CsPreferenceFragment() {
         val checked = BooleanArray(modules.size) { modules[it] in BackupModule.defaultExport }
         BackupDialog.show(
             ctx = ctx,
-            title = ctx.getString(R.string.export_user_data),
-            subtitle = ctx.getString(R.string.export_user_data_tips),
             sectionTitle = ctx.getString(R.string.backup_section_export),
             moduleLabels = modules.map { moduleLabel(ctx, it, null) },
             checked = checked,
@@ -183,13 +181,11 @@ class DataPrivacyFragment : CsPreferenceFragment() {
             return
         }
         val checked = BooleanArray(available.size) { available[it] in BackupModule.defaultImport }
-        val tips = ctx.getString(R.string.import_choose_modules_tips) +
-                if (info.legacy) "\n" + ctx.getString(R.string.import_legacy_tips) else ""
+        val notice = if (info.legacy) ctx.getString(R.string.import_legacy_tips) else null
         BackupDialog.show(
             ctx = ctx,
-            title = ctx.getString(R.string.import_choose_modules),
-            subtitle = tips,
             sectionTitle = ctx.getString(R.string.backup_section_import),
+            notice = notice,
             moduleLabels = available.map { moduleLabel(ctx, it, info.modules[it]) },
             checked = checked,
             modeLabels = listOf(
