@@ -270,7 +270,12 @@ class SettingsContainer(context: Context, inputView: InputView) : BaseContainer(
         )
         funItems.add(
             SkbFunItem(
-                mContext.getString(R.string.keyboard_name_pinyin_lx_17),
+                // 17 键上挂的是乱序17 还是格道17，直接在面板上标出来，免得看不出当前是哪套
+                mContext.getString(R.string.keyboard_name_pinyin_lx_17) + "·" +
+                        mContext.getString(
+                            if (Lx17Scheme.isGedao) R.string.lx17_schema_gedao
+                            else R.string.lx17_schema_ls17
+                        ),
                 R.drawable.selece_input_mode_lx17,
                 SkbMenuMode.PinyinLx17
             )

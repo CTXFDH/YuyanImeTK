@@ -157,9 +157,9 @@ object KeyPreset {
     )
 
     val lx17PYKeyPreset: Map<Int, Array<String>> = hashMapOf(
-        KeyEvent.KEYCODE_H to arrayOf("HP", "1"),
-        KeyEvent.KEYCODE_S to arrayOf("SH", "2"),
-        KeyEvent.KEYCODE_Z to arrayOf("ZH", "3"),
+        KeyEvent.KEYCODE_H to arrayOf("Hp", "1"),
+        KeyEvent.KEYCODE_S to arrayOf("Sh", "2"),
+        KeyEvent.KEYCODE_Z to arrayOf("Zh", "3"),
         KeyEvent.KEYCODE_B to arrayOf("B", "+"),
         KeyEvent.KEYCODE_X to arrayOf("oXv", "-"),
         KeyEvent.KEYCODE_M to arrayOf("MS", "*"),
@@ -169,7 +169,7 @@ object KeyPreset {
         KeyEvent.KEYCODE_W to arrayOf("WZ", "0"),
         KeyEvent.KEYCODE_J to arrayOf("JK", "/"),
         KeyEvent.KEYCODE_N to arrayOf("NR", "#"),
-        KeyEvent.KEYCODE_C to arrayOf("CH", "7"),
+        KeyEvent.KEYCODE_C to arrayOf("Ch", "7"),
         KeyEvent.KEYCODE_Q to arrayOf("Q~", "8"),
         KeyEvent.KEYCODE_G to arrayOf("G", "9"),
         KeyEvent.KEYCODE_F to arrayOf("CF", "."),
@@ -184,9 +184,9 @@ object KeyPreset {
     )
 
     val lx17PYKeyNumberPreset: Map<Int, Array<String>> = hashMapOf(
-        KeyEvent.KEYCODE_H to arrayOf("HP", "1"),
-        KeyEvent.KEYCODE_S to arrayOf("SH", "2"),
-        KeyEvent.KEYCODE_Z to arrayOf("ZH", "3"),
+        KeyEvent.KEYCODE_H to arrayOf("Hp", "1"),
+        KeyEvent.KEYCODE_S to arrayOf("Sh", "2"),
+        KeyEvent.KEYCODE_Z to arrayOf("Zh", "3"),
         KeyEvent.KEYCODE_B to arrayOf("B", "+"),
         KeyEvent.KEYCODE_X to arrayOf("oXv", "-"),
         KeyEvent.KEYCODE_M to arrayOf("MS", "*"),
@@ -196,7 +196,7 @@ object KeyPreset {
         KeyEvent.KEYCODE_W to arrayOf("WZ", "0"),
         KeyEvent.KEYCODE_J to arrayOf("JK", "/"),
         KeyEvent.KEYCODE_N to arrayOf("NR", "#"),
-        KeyEvent.KEYCODE_C to arrayOf("CH", "7"),
+        KeyEvent.KEYCODE_C to arrayOf("Ch", "7"),
         KeyEvent.KEYCODE_Q to arrayOf("Q~", "8"),
         KeyEvent.KEYCODE_G to arrayOf("G", "9"),
         KeyEvent.KEYCODE_F to arrayOf("CF", "."),
