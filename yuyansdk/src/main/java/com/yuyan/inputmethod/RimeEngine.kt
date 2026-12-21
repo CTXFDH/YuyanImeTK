@@ -123,7 +123,12 @@ object RimeEngine {
         updateCandidatesOrCommitText()
     }
 
-    private fun stripCode(code: String): String = code.filter { it.isLetterOrDigit() }
+    // 去掉编码里的分隔符/提示符，只留真正的编码字符。
+    // 笔画方案的编码是「康熙部首」区字符（⼀⼁⼃⼂⼄，U+2F00..U+2FDF）与「笔画」区字符（U+31C0..U+31EF），
+    // 它们既不是字母也不是数字，必须一起保留，否则笔画组合串会被过滤成空串、删除键直接失效。
+    private fun stripCode(code: String): String = code.filter {
+        it.isLetterOrDigit() || it in '\u2F00'..'\u2FDF' || it in '\u31C0'..'\u31EF'
+    }
 
     fun selectCandidate(index: Int): String? {
         // 导入词库候选排在引擎候选之后，选中时直接上屏，不走引擎
