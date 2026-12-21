@@ -196,8 +196,8 @@ open class InputBaseContainer(context: Context?, inputView: InputView) : BaseCon
             val isLx17 = InputModeSwitcher.skbLayout == InputModeSwitcher.MASK_SKB_LAYOUT_LX17
             val isQwertyPinyin = InputModeSwitcher.skbLayout == InputModeSwitcher.MASK_SKB_LAYOUT_QWERTY_PINYIN
             val isQwertyAbc = InputModeSwitcher.skbLayout == InputModeSwitcher.MASK_SKB_LAYOUT_QWERTY_ABC
-            // 14 键全拼：键盘本体上方压了一条 30dp 的筛选胶囊条，展开候选时叠层必须从这条下面起算，
-            // 否则候选网格会盖住胶囊条、又比键区高出 30dp，底部那一排候选被裁掉一半。
+            // 14 键全拼：键盘本体上方压着一条 30dp 的胶囊条（拼音态是 5 个中文符号，笔画态是 5 个笔画），
+            // 展开候选时叠层必须从这条下面起算，否则候选网格会盖住胶囊条、又比键区高出 30dp。
             val isPinyin14 = InputModeSwitcher.skbLayout == InputModeSwitcher.MASK_SKB_LAYOUT_PINYIN14
             val isStrokeFilterEnabled = AppPrefs.getInstance().keyboardSetting.filterMode.getValue() == com.yuyan.imemodule.prefs.behavior.FilterMode.STROKE
             val lx17PrefixMode = AppPrefs.getInstance().keyboardSetting.lx17PrefixMode.getValue()
