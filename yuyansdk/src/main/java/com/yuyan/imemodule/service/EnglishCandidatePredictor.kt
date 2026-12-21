@@ -51,6 +51,13 @@ object EnglishCandidatePredictor {
      */
     fun predict(rawComposition: String, isT9: Boolean): List<String> {
         val code = normalizeCode(rawComposition)
+        // 17 键单键：这一键在长按弹窗里能弹出哪几个单字母，英文候选就直接给这几个字母，
+        // 否则 CM、Ch 这类键上的 o/v/a 在中英混输里永远打不出单个字母。
+        if (!isT9 && code.length == 1) {
+            if (!ready && !ensureLoading()) return emptyList()
+            if (!ready) return emptyList()
+            return lx17SingleKeyLetters(code[0])
+        }
         if (code.length < MIN_CODE_LENGTH) return emptyList()
         if (!ready && !ensureLoading()) return emptyList()
         if (!ready) return emptyList()
@@ -134,6 +141,16 @@ object EnglishCandidatePredictor {
         }
     }
 
+    /** 17 键单个键位字母 → 该键能打出的全部单字母（乱序17 与格道17 两套键面合并，与长按弹窗一致） */
+    private fun lx17SingleKeyLetters(key: Char): List<String> {
+        val set = LinkedHashSet<String>()
+        for (table in arrayOf(lx17LetterKeys, lx17GedaoLetterKeys)) {
+            for ((letter, keys) in table) {
+                if (keys.indexOf(key) >= 0) set.add(letter.toString())
+            }
+        }
+        return set.toList()
+    }
     /** 只保留字母并转大写，去掉 ' 等分隔符 */
     private fun normalizeCode(rawComposition: String): String {
         val sb = StringBuilder(rawComposition.length)
