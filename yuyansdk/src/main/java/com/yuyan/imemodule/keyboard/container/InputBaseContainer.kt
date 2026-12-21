@@ -196,6 +196,9 @@ open class InputBaseContainer(context: Context?, inputView: InputView) : BaseCon
             val isLx17 = InputModeSwitcher.skbLayout == InputModeSwitcher.MASK_SKB_LAYOUT_LX17
             val isQwertyPinyin = InputModeSwitcher.skbLayout == InputModeSwitcher.MASK_SKB_LAYOUT_QWERTY_PINYIN
             val isQwertyAbc = InputModeSwitcher.skbLayout == InputModeSwitcher.MASK_SKB_LAYOUT_QWERTY_ABC
+            // 14 键全拼：键盘本体上方压了一条 30dp 的筛选胶囊条，展开候选时叠层必须从这条下面起算，
+            // 否则候选网格会盖住胶囊条、又比键区高出 30dp，底部那一排候选被裁掉一半。
+            val isPinyin14 = InputModeSwitcher.skbLayout == InputModeSwitcher.MASK_SKB_LAYOUT_PINYIN14
             val isStrokeFilterEnabled = AppPrefs.getInstance().keyboardSetting.filterMode.getValue() == com.yuyan.imemodule.prefs.behavior.FilterMode.STROKE
             val lx17PrefixMode = AppPrefs.getInstance().keyboardSetting.lx17PrefixMode.getValue()
             val isTopMode = (isLx17 && lx17PrefixMode == Lx17PrefixMode.Top) || (isQwertyPinyin && isStrokeFilterEnabled)
@@ -203,7 +206,7 @@ open class InputBaseContainer(context: Context?, inputView: InputView) : BaseCon
             val softKeySymbolHolder = softKeyboard?.getKeyByCode(InputModeSwitcher.USER_KEYCODE_LEFT_SYMBOL)
             val lastRowFirstKey = softKeyboard?.mKeyRows?.lastOrNull()?.firstOrNull()
 
-            val topBarHeight = if (isTopMode) DevicesUtils.dip2px(30f) else 0
+            val topBarHeight = if (isTopMode || isPinyin14) DevicesUtils.dip2px(30f) else 0
 
             // 左筛/9键的左侧是一条竖列，最下面是符号键：叠层必须在整列右侧起算，
             // 否则符号键会被“画到只剩一条边”而看起来像是被隐藏了。
@@ -234,7 +237,9 @@ open class InputBaseContainer(context: Context?, inputView: InputView) : BaseCon
 
             // 顶筛 / 9 键 / 乱序 17 键：候选展开后把最下面那一行（123/空格/中英/回车…）也一起让给候选词，
             // 叠层直接铺到底；左侧那一列（符号键 + 笔画筛选）不在叠层范围里，仍然保留。
-            val coverLastRow = isTopMode || isT9 || isLx17 || isQwertyAbc
+            // 26 键拼音（全拼 / 小鹤等双拼同用 QWERTY_PINYIN 布局）也要一起盖到底：
+            // 展开面板本来就是“看候选”，底下那排 123/空格/完成 留着只会挡候选、并让面板和键区比例忽高忽低。
+            val coverLastRow = isTopMode || isT9 || isLx17 || isQwertyAbc || isQwertyPinyin || isPinyin14
             val bottomMargin = if (coverLastRow) {
                 0
             } else if (lastRowFirstKey != null && lastRowFirstKey.mTop > 0) {
@@ -279,7 +284,10 @@ open class InputBaseContainer(context: Context?, inputView: InputView) : BaseCon
 
                 val deleteKeyIsLow = layoutDeleteKey.mTop > kbView.height / 2
                 val enterKey = softKeyboard?.getKeyByCode(KeyEvent.KEYCODE_ENTER)
-                if (deleteKeyIsLow || enterKey == null) {
+                // 26 键把整块键区（含 123/空格/完成那排）都让给候选后，删除键原来那一格已经在候选里面了：
+                // 让它改落回车（完成/发送）键的右下角，别飘在候选字中间。
+                val deleteToEnterCorner = (isQwertyPinyin || isQwertyAbc) && coverLastRow && enterKey != null
+                if ((deleteKeyIsLow && !deleteToEnterCorner) || enterKey == null) {
                     LayoutParams(delW, delH).apply {
                         leftOfParent(kbView.left + layoutDeleteKey.mLeft + xm + (keyVisibleW - delW) / 2)
                         topOfParent(kbView.top + layoutDeleteKey.mTop + ym + (keyVisibleH - delH) / 2)
