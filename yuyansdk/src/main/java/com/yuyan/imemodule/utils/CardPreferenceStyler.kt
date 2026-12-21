@@ -1126,76 +1126,18 @@ open class CardSegmentedIntPreference @JvmOverloads constructor(
         inline.addView(buildSegmentRow(inline.context))
     }
 
-    private fun buildSegmentRow(context: Context): LinearLayout {
-        val density = context.resources.displayMetrics.density
-        fun dp(value: Int) = (value * density + 0.5f).toInt()
-
-        // 一排独立的小胶囊：选中的用主题绿描边 + 淡绿底，与设置页的图标、开关同一套绿
-        val row = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                dp(40)
-            ).apply { topMargin = dp(12) }
+    /** 与 [CardSegmentedListPreference] 共用 [CapsuleSegmentUi]，保证全站胶囊长一个样 */
+    private fun buildSegmentRow(context: Context): android.view.View {
+        val labels = entryValues.indices.map { index ->
+            entryLabels.getOrElse(index) { entryValues[index].toString() }
         }
-
-        val enabled = this.isEnabled
-        entryValues.forEachIndexed { index, value ->
-            val chip = TextView(context).apply {
-                text = entryLabels.getOrElse(index) { value.toString() }
-                gravity = Gravity.CENTER
-                textSize = 13.5f
-                includeFontPadding = false
-                maxLines = 1
-                tag = value
-                layoutParams = LinearLayout.LayoutParams(
-                    0,
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    1f
-                ).apply {
-                    if (index > 0) marginStart = dp(8)
-                }
-                isClickable = enabled
-                isEnabled = enabled
-                setOnClickListener {
-                    if (isEnabled) writeValue(value)
-                }
-            }
-            row.addView(chip)
-        }
-        renderSelection(row, enabled)
-        return row
-    }
-
-    /** [enabled] 为 false 时（依赖的开关被关掉）整排去掉绿色高亮，统一灰底灰字 */
-    private fun renderSelection(row: LinearLayout, enabled: Boolean) {
-        val context = row.context
-        val selected = readValue()
-        val density = context.resources.displayMetrics.density
-        val radius = (12 * density + 0.5f)
-
-        row.children.forEach { child ->
-            if (child is TextView) {
-                val isSelected = enabled && (child.tag as? Int) == selected
-                child.background = GradientDrawable().apply {
-                    shape = GradientDrawable.RECTANGLE
-                    cornerRadius = radius
-                    if (isSelected) {
-                        setColor(ContextCompat.getColor(context, R.color.settings_icon_box_bg))
-                        setStroke((1 * density + 0.5f).toInt(), ContextCompat.getColor(context, R.color.settings_icon_tint))
-                    } else {
-                        setColor(ContextCompat.getColor(context, R.color.settings_segment_bg))
-                    }
-                }
-                child.typeface = if (isSelected) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
-                child.setTextColor(
-                    ContextCompat.getColor(
-                        context,
-                        if (isSelected) R.color.settings_icon_tint else R.color.settings_summary_text
-                    )
-                )
-            }
-        }
+        val selected = entryValues.indexOf(readValue())
+        return CapsuleSegmentUi.build(
+            context = context,
+            labels = labels,
+            selectedIndex = if (selected < 0) 0 else selected,
+            enabled = isEnabled,
+            onSelect = { index -> entryValues.getOrNull(index)?.let { writeValue(it) } }
+        )
     }
 }

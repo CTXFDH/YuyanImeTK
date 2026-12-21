@@ -10,6 +10,7 @@ import com.yuyan.imemodule.utils.CardDialogSeekBarPreference
 import com.yuyan.imemodule.utils.CardEditTextIntPreference
 import com.yuyan.imemodule.utils.CardListPreference
 import com.yuyan.imemodule.utils.CardSegmentedIntPreference
+import com.yuyan.imemodule.utils.CardSegmentedListPreference
 import com.yuyan.imemodule.utils.CardSwitchPreference
 import com.yuyan.imemodule.utils.CardTwinSeekBarPreference
 import com.yuyan.imemodule.view.preference.DialogSeekBarPreference
@@ -214,6 +215,44 @@ abstract class ManagedPreferenceUi<T : Preference>(
             setDialogTitle(this@StringList.title)
         }
     }
+
+    /**
+     * 胶囊单选：选项直接摊在卡片里（与剪切板条数的胶囊一致），不弹列表对话框。
+     * [chipLabels] 给胶囊用的短标签，[detailInSummary] 为 true 时把选中项的完整说明放在标题下面。
+     */
+    class SegmentedList<T : Any>(
+        @StringRes
+        val title: Int,
+        key: String,
+        val defaultValue: T,
+        val codec: ManagedPreference.StringLikeCodec<T>,
+        val entryValues: List<T>,
+        @StringRes
+        val entryLabels: List<Int>,
+        @StringRes
+        val chipLabels: List<Int>? = null,
+        val detailInSummary: Boolean = false,
+        val maxChipsPerRow: Int = 0,
+        enableUiOn: (() -> Boolean)? = null
+    ) : ManagedPreferenceUi<CardSegmentedListPreference>(key, enableUiOn) {
+        override fun createUi(context: Context) = CardSegmentedListPreference(context).apply {
+            key = this@SegmentedList.key
+            isIconSpaceReserved = false
+            isSingleLineTitle = false
+            maxChipsPerRow = this@SegmentedList.maxChipsPerRow
+            entryValues = this@SegmentedList.entryValues.map { codec.encode(it) }.toTypedArray()
+            entries = this@SegmentedList.entryLabels.map { context.getString(it) }.toTypedArray()
+            this@SegmentedList.chipLabels?.let { labels ->
+                chipLabels = labels.map { context.getString(it) }.toTypedArray()
+            }
+            setDefaultValue(codec.encode(defaultValue))
+            setTitle(this@SegmentedList.title)
+            if (detailInSummary) {
+                summaryProvider = ListPreference.SimpleSummaryProvider.getInstance()
+            }
+        }
+    }
+
 
     class EditTextInt(
         @StringRes

@@ -119,7 +119,7 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
         val chineseFanTi = bool("chinese_jian_fan_enable", false)
 
         val doublePYSchemaMode =
-            list(
+            segmentedList(
                 R.string.double_pinyin_schema_mode,
                 "double_pinyin_schema_mode",
                 DoublePinyinSchemaMode.flypy,
@@ -141,10 +141,22 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
                     R.string.double_pinyin_sougou,
                     R.string.double_pinyin_ziguang,
                     R.string.double_pinyin_shoudao,
-                )
+                ),
+                // 7 个方案挤一行放不下，胶囊上用简称，选中的全名放在标题下面
+                chipLabels = listOf(
+                    R.string.double_pinyin_flypy_short,
+                    R.string.double_pinyin_natural_short,
+                    R.string.double_pinyin_abc_short,
+                    R.string.double_pinyin_mspy_short,
+                    R.string.double_pinyin_sougou_short,
+                    R.string.double_pinyin_ziguang_short,
+                    R.string.double_pinyin_shoudao_short,
+                ),
+                detailInSummary = true,
+                maxChipsPerRow = 4
             )
 
-        val lx17SchemaMode = list(
+        val lx17SchemaMode = segmentedList(
             R.string.lx17_schema_mode_title,
             "lx17_schema_mode",
             Lx17SchemaMode.ls17,
@@ -153,7 +165,7 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
             listOf(R.string.lx17_schema_ls17, R.string.lx17_schema_gedao)
         )
 
-        val chinesePredictionMode = list(
+        val chinesePredictionMode = segmentedList(
             R.string.chinese_association,
             "chinese_association_mode_v2",
             ChineseAssociationMode.CONTINUOUS,
@@ -178,7 +190,7 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
             R.string.cn_en_input, "cn_en_input_enable", true, R.string.cn_en_input_summary
         )
 
-        val chineseCharFilterMode = list(
+        val chineseCharFilterMode = segmentedList(
             R.string.chinese_char_filter_mode_title,
             "chinese_char_filter_mode_v1",
             ChineseCharFilterMode.ALL,
@@ -194,7 +206,15 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
                 R.string.chinese_char_filter_level_1_2_3,
                 R.string.chinese_char_filter_level_1_2,
                 R.string.chinese_char_filter_level_1
-            )
+            ),
+            // 字表说明很长（含例字），胶囊上用简称，完整说明放标题下面
+            chipLabels = listOf(
+                R.string.chinese_char_filter_all_short,
+                R.string.chinese_char_filter_level_1_2_3_short,
+                R.string.chinese_char_filter_level_1_2_short,
+                R.string.chinese_char_filter_level_1_short
+            ),
+            detailInSummary = true
         )
 
         val titleEnglish = category(R.string.EnglishInput)
@@ -222,7 +242,7 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
             R.string.symbol_pair_input, "symbol_pair_input_enable", true
         )
 
-        val halfWidthSymbolsMode = list(
+        val halfWidthSymbolsMode = segmentedList(
             R.string.half_width_symbols_tips,
             "half_width_symbols_tips",
             HalfWidthSymbolsMode.All,
@@ -248,7 +268,7 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
 
         val categoryLayout = category(R.string.category_layout_habit)
 
-        val filterMode = list(
+        val filterMode = segmentedList(
             R.string.filter_mode_title,
             "filter_mode",
             FilterMode.PINYIN,
@@ -263,7 +283,7 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
             )
         )
 
-        val composingDisplayMode = list(
+        val composingDisplayMode = segmentedList(
             R.string.composing_display_mode,
             "composing_display_mode",
             ComposingDisplayMode.FLOATING,
@@ -278,7 +298,7 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
             )
         )
 
-        val oneHandedMod = list(
+        val oneHandedMod = segmentedList(
             R.string.holding_habit,
             "keyboard_one_handed_mod",
             KeyboardOneHandedMod.RIGHT,
@@ -297,7 +317,7 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
 
         val keyboardDoubleInputKey = switch(R.string.keyboard_double_input_key, "keyboard_double_input_pinyin_enable", true)
 
-        val lx17PrefixMode = list(
+        val lx17PrefixMode = segmentedList(
             R.string.lx17_prefix_mode_title,
             "lx17_prefix_mode",
             Lx17PrefixMode.Top,
@@ -319,7 +339,7 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
         val lx17LeftDeleteEnable = switch(R.string.lx17_left_delete_title, "lx17_left_delete_enable", false)
 
         // 中英切换方式：手势（默认，保持原样）/ 按键（乱序17、英文键盘底栏增加独立中英切换键）
-        val switchLanguageMode = list(
+        val switchLanguageMode = segmentedList(
             R.string.switch_language_mode_title,
             "switch_language_mode",
             SwitchLanguageMode.GESTURE,
@@ -392,7 +412,7 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
 
         val keyboardMnemonic = bool("keyboard_mnemonic_show_enable", false)
 
-        val voiceInputTriggerMode = list(
+        val voiceInputTriggerMode = segmentedList(
             R.string.voice_input_trigger_mode_title,
             "voice_input_trigger_mode",
             com.yuyan.imemodule.prefs.behavior.VoiceInputTriggerMode.HOLD_TO_TALK,
@@ -404,7 +424,12 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
             listOf(
                 R.string.voice_input_trigger_hold_to_talk,
                 R.string.voice_input_trigger_click_to_toggle
-            )
+            ),
+            chipLabels = listOf(
+                R.string.voice_input_trigger_hold_short,
+                R.string.voice_input_trigger_click_short
+            ),
+            detailInSummary = true
         )
     }
 
@@ -413,7 +438,7 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
         val imeHideIcon = switch(R.string.ime_hide_icon, "ime_hide_icon_enable", false, R.string.ime_hide_icon_tips)
 
         /** 隐私档位：正常 / 隐私 / 无痕，具体行为见 PrivacyManager */
-        val privacyMode = list(
+        val privacyMode = segmentedList(
             R.string.setting_privacy_mode,
             "privacy_mode",
             com.yuyan.imemodule.prefs.behavior.PrivacyMode.normal,
@@ -486,7 +511,7 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
                 com.yuyan.imemodule.data.theme.ThemeManager.isBlurAllowed()
             }
         )
-        val keyboardBlurStyle = list(
+        val keyboardBlurStyle = segmentedList(
             R.string.keyboard_blur_style_title,
             "keyboard_blur_style",
             KeyboardBlurStyle.DEFAULT,
@@ -507,6 +532,16 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
                 R.string.keyboard_blur_style_coloros_material,
                 R.string.keyboard_blur_style_custom,
             ),
+            // 风格全名带品牌英文，胶囊上给短名，全名放标题下面
+            chipLabels = listOf(
+                R.string.keyboard_blur_style_default_short,
+                R.string.keyboard_blur_style_glass_short,
+                R.string.keyboard_blur_style_soft_glass_short,
+                R.string.keyboard_blur_style_hyperos_frost_short,
+                R.string.keyboard_blur_style_coloros_material_short,
+                R.string.keyboard_blur_style_custom_short,
+            ),
+            detailInSummary = true
         ) { keyboardBlurEnable.getValue() }
 
         val keyboardBlurRadius = int(

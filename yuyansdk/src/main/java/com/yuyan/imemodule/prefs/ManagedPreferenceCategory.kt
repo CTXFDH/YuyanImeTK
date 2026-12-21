@@ -166,6 +166,33 @@ abstract class ManagedPreferenceCategory(
         return pref
     }
 
+    /**
+     * 胶囊单选：与剪切板条数、保留时间同一种胶囊分段，选项摊在卡片里点选，不弹列表。
+     */
+    protected fun <T : Any> segmentedList(
+        @StringRes
+        title: Int,
+        key: String,
+        defaultValue: T,
+        codec: ManagedPreference.StringLikeCodec<T>,
+        entryValues: List<T>,
+        @StringRes
+        entryLabels: List<Int>,
+        @StringRes
+        chipLabels: List<Int>? = null,
+        detailInSummary: Boolean = false,
+        maxChipsPerRow: Int = 0,
+        enableUiOn: (() -> Boolean)? = null
+    ): ManagedPreference.PStringLike<T> {
+        val pref = ManagedPreference.PStringLike(sharedPreferences, key, defaultValue, codec)
+        val ui = ManagedPreferenceUi.SegmentedList(
+            title, key, defaultValue, codec, entryValues, entryLabels, chipLabels, detailInSummary, maxChipsPerRow, enableUiOn
+        )
+        pref.register()
+        ui.registerUi()
+        return pref
+    }
+
     protected fun segmentedInt(
         @StringRes
         title: Int,

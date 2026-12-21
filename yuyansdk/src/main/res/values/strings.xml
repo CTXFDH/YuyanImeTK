@@ -32,6 +32,10 @@
     <string name="chinese_char_filter_level_1_2_3">一二三级字表（约 8105 字，例：笔、铋、畀）</string>
     <string name="chinese_char_filter_level_1_2">一二级字表（约 6500 字，例：笔、铋）</string>
     <string name="chinese_char_filter_level_1">一级字表（约 3500 字，例：笔）</string>
+    <string name="chinese_char_filter_all_short">全部</string>
+    <string name="chinese_char_filter_level_1_2_3_short">一二三级</string>
+    <string name="chinese_char_filter_level_1_2_short">一二级</string>
+    <string name="chinese_char_filter_level_1_short">一级</string>
     <string name="search_english_cell">英文单词补全</string>
     <string name="setting_jian_fan">繁体输入</string>
     <string name="chinese_association">中文联想模式</string>
@@ -103,6 +107,12 @@
     <string name="keyboard_blur_style_hyperos_frost">HyperOS 4 清透磨砂</string>
     <string name="keyboard_blur_style_coloros_material">ColorOS 高级材质</string>
     <string name="keyboard_blur_style_custom">自定义配置</string>
+    <string name="keyboard_blur_style_default_short">默认</string>
+    <string name="keyboard_blur_style_glass_short">玻璃</string>
+    <string name="keyboard_blur_style_soft_glass_short">柔光</string>
+    <string name="keyboard_blur_style_hyperos_frost_short">清透磨砂</string>
+    <string name="keyboard_blur_style_coloros_material_short">高级材质</string>
+    <string name="keyboard_blur_style_custom_short">自定义</string>
     <string name="keyboard_blur_radius_title">模糊半径</string>
     <string name="keyboard_blur_alpha_light_title">浅色遮罩不透明度</string>
     <string name="keyboard_blur_alpha_dark_title">深色遮罩不透明度</string>
@@ -202,6 +212,13 @@
     <string name="double_pinyin_sougou">搜狗双拼</string>
     <string name="double_pinyin_ziguang">紫光双拼</string>
 <string name="double_pinyin_shoudao">首道双拼</string>
+    <string name="double_pinyin_flypy_short">小鹤</string>
+    <string name="double_pinyin_natural_short">自然码</string>
+    <string name="double_pinyin_abc_short">智能ABC</string>
+    <string name="double_pinyin_mspy_short">微软</string>
+    <string name="double_pinyin_sougou_short">搜狗</string>
+    <string name="double_pinyin_ziguang_short">紫光</string>
+    <string name="double_pinyin_shoudao_short">首道</string>
 
     <string name="keyboard_name_pinyin_lx_17">17键</string>
     <string name="lx17_schema_mode_title">17键双拼方案</string>
@@ -313,6 +330,8 @@
     <string name="voice_input_trigger_mode_title">语音键盘触发方式</string>
     <string name="voice_input_trigger_hold_to_talk">按住说话，松开结束</string>
     <string name="voice_input_trigger_click_to_toggle">点击说话，再点结束</string>
+    <string name="voice_input_trigger_hold_short">按住说话</string>
+    <string name="voice_input_trigger_click_short">点击说话</string>
     <string name="user_dict_candidate_delete_title">删除用户词</string>
     <string name="user_dict_candidate_delete_message">确定删除“%1$s”吗？删除后该词将不再被自动联想。</string>
         <string name="user_dict_candidate_not_deletable">系统词库或导入词库中的词无法删除</string>
