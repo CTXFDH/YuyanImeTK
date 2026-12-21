@@ -63,6 +63,17 @@ class Launcher {
      */
     @Synchronized
     fun ensureSchemeCopied(schema: String) {
+        // 格道17：只有 23KB 的 prism 和一份编译态方案配置，跟着方案一起懒拷贝，
+        // 老用户升级上来不必重放 66MB 主词库
+        if (schema == CustomConstant.SCHEMA_ZH_DOUBLE_GEADAO) {
+            val dictPath = CustomConstant.RIME_DICT_PATH
+            listOf("double_pinyin_gedao.prism.bin", "double_pinyin_gedao.schema.yaml").forEach { name ->
+                val target = File(dictPath, "build/$name")
+                if (!target.exists() || target.length() == 0L) {
+                    copyFileOrDir(context, "rime", "build/$name", dictPath, true)
+                }
+            }
+        }
         if (schema == CustomConstant.SCHEMA_ZH_STROKE) {
             val dictPath = CustomConstant.RIME_DICT_PATH
             val strokePrism = File(dictPath, "build/stroke.prism.bin")

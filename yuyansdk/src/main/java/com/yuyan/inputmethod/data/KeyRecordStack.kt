@@ -96,7 +96,7 @@ class KeyRecordStack {
             }
             in KeyEvent.KEYCODE_A..KeyEvent.KEYCODE_Z -> {
                 val rimeSchema = Rime.getCurrentRimeSchema()
-                if (rimeSchema == CustomConstant.SCHEMA_ZH_DOUBLE_LX17 || ('A'.code <= keyChar && 'Z'.code >= keyChar)) {
+                if (CustomConstant.isLx17Schema(rimeSchema) || ('A'.code <= keyChar && 'Z'.code >= keyChar)) {
                     keyRecords.add(InputKey.T9Key(Character.toUpperCase(keyChar)))
                 } else {
                     keyRecords.add(InputKey.QwertKey(keyChar))
@@ -154,7 +154,7 @@ class KeyRecordStack {
                     keys.add(InputKey.T9Key(it))
                 }
             }
-            rimeSchema == CustomConstant.SCHEMA_ZH_DOUBLE_LX17 -> {
+            CustomConstant.isLx17Schema(rimeSchema) -> {
                 LX17PinYinUtils.pinyin2Key(pinyin).forEach {
                     keys.add(InputKey.T9Key(it))
                 }
@@ -240,7 +240,7 @@ interface InputKey {
                 rimeSchema == CustomConstant.SCHEMA_ZH_T9 -> {
                     T9PinYinUtils.pinyin2Key(pinyin)
                 }
-                rimeSchema == CustomConstant.SCHEMA_ZH_DOUBLE_LX17 -> {
+                CustomConstant.isLx17Schema(rimeSchema) -> {
                     LX17PinYinUtils.pinyin2Key(pinyin)
                 }
                 else -> ""
@@ -256,7 +256,7 @@ interface InputKey {
                         keys.add(T9Key(it))
                     }
                 }
-                rimeSchema == CustomConstant.SCHEMA_ZH_DOUBLE_LX17 -> {
+                CustomConstant.isLx17Schema(rimeSchema) -> {
                     LX17PinYinUtils.pinyin2Key(pinyin).forEach {
                         keys.add(T9Key(it))
                     }

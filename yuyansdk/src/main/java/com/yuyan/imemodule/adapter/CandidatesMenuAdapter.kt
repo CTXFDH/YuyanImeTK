@@ -245,8 +245,8 @@ class CandidatesMenuAdapter(context: Context?) : RecyclerView.Adapter<Candidates
             // Keyboard Menu
             SkbMenuMode.PinyinT9 -> !InputModeSwitcher.isTextEditSkb && rimeValue == CustomConstant.SCHEMA_ZH_T9
             SkbMenuMode.Pinyin26Jian -> !InputModeSwitcher.isTextEditSkb && rimeValue == CustomConstant.SCHEMA_ZH_QWERTY
-            SkbMenuMode.PinyinLx17 -> !InputModeSwitcher.isTextEditSkb && rimeValue == CustomConstant.SCHEMA_ZH_DOUBLE_LX17
-            SkbMenuMode.Pinyin26Double -> !InputModeSwitcher.isTextEditSkb && rimeValue.startsWith(CustomConstant.SCHEMA_ZH_DOUBLE_FLYPY) && rimeValue != CustomConstant.SCHEMA_ZH_DOUBLE_LX17
+            SkbMenuMode.PinyinLx17 -> !InputModeSwitcher.isTextEditSkb && CustomConstant.isLx17Schema(rimeValue)
+            SkbMenuMode.Pinyin26Double -> !InputModeSwitcher.isTextEditSkb && rimeValue.startsWith(CustomConstant.SCHEMA_ZH_DOUBLE_FLYPY) && !CustomConstant.isLx17Schema(rimeValue)
             SkbMenuMode.PinyinStroke -> !InputModeSwitcher.isTextEditSkb && rimeValue == CustomConstant.SCHEMA_ZH_STROKE
             SkbMenuMode.LockClipBoard -> CustomConstant.lockClipBoardEnable
             SkbMenuMode.TextEdit -> InputModeSwitcher.isTextEditSkb

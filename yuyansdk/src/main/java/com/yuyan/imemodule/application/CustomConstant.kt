@@ -21,7 +21,16 @@ object CustomConstant {
     const val SCHEMA_EN = "english"         // 英语方案
     const val SCHEMA_ZH_DOUBLE_FLYPY = "double_pinyin_" // 小鹤双拼
     const val SCHEMA_ZH_DOUBLE_LX17 = "double_pinyin_ls17" // 乱序17双拼
+    const val SCHEMA_ZH_DOUBLE_GEADAO = "double_pinyin_gedao" // 格道17双拼（同一套 17 键，换一套声韵映射）
     const val SCHEMA_ZH_STROKE = "stroke" // 五笔画
+
+    /**
+     * 17 键键盘上可以挂两套双拼方案：乱序17(ls17)与格道17(gedao)。
+     * 键位格子完全相同，只有「键→声母/韵母」的映射不同，所以布局模式常量共用一个。
+     */
+    fun isLx17Schema(schemaId: String?): Boolean =
+        schemaId == SCHEMA_ZH_DOUBLE_LX17 || schemaId == SCHEMA_ZH_DOUBLE_GEADAO
+
     const val CURRENT_RIME_DICT_DATA_VERSIOM = 20261102
     const val YUYAN_IME_REPO = "https://github.com/kuangru52/YuyanImeK"
     const val ORIGINAL_YUYAN_REPO = "https://github.com/gurecn/YuyanIme"

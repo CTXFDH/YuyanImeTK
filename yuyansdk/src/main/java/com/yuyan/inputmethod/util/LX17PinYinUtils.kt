@@ -1,4 +1,5 @@
 package com.yuyan.inputmethod.util
+import com.yuyan.imemodule.keyboard.Lx17Scheme
 import kotlin.collections.component1
 import kotlin.collections.component2
 import kotlin.collections.iterator
@@ -375,6 +376,10 @@ object LX17PinYinUtils {
         if (sequence.isNullOrEmpty()) {
             return ""
         }
+        // 格道17：按声母表+韵母表直接算，和 prism 的生成规则一致
+        if (Lx17Scheme.isGedao) {
+            return gedaoCode(sequence)
+        }
         for ((key, value) in lx17PinyinMap) {
             val pinyinList = value.split(",")
             if (pinyinList.any { it == sequence }) {
@@ -384,5 +389,68 @@ object LX17PinYinUtils {
         return ""
     }
 
-    fun pinyin2Lx17Key(pinyin: Char): String = lx17KeyMap[pinyin]?:pinyin.toString()
+    fun pinyin2Lx17Key(pinyin: Char): String =
+        if (Lx17Scheme.isGedao) gedaoKeyMap[pinyin] ?: pinyin.toString() else lx17KeyMap[pinyin] ?: pinyin.toString()
+
+    // ================= 格道17键 =================
+    // 与 assets/rime/build/double_pinyin_gedao.prism.bin 使用同一套映射：
+    // 声母 zh→Z sh→S ch→C z→F s→W c→M h→N r→T k→P，其余声母落在自己字母的格子上；
+    // 韵母 a→C o→M e→N i→J u→D ü→M ai→L ei→P ao→B ou→X an→W en→Z ang→F eng→S ong→T er→F
+    //      ia→C ie→S iao→X iu→T ian→Q in→G iang→Z iong→B ing→Y
+    //      ua→F uo→Y uai→P ui→G uan→M un→P uang→Q ue→L ve→L；零声母用 Q 引导。
+    private val GEDAO_SHENG = listOf(
+        "zh", "ch", "sh", "b", "p", "m", "f", "d", "t", "n", "l",
+        "g", "k", "h", "j", "q", "x", "y", "w", "r", "z", "c", "s"
+    )
+
+    private val GEDAO_SHENG_KEY = mapOf(
+        "zh" to "Z", "ch" to "C", "sh" to "S", "z" to "F", "c" to "M", "s" to "W",
+        "h" to "N", "r" to "T", "k" to "P"
+    )
+
+    private val GEDAO_YUN_KEY = mapOf(
+        "a" to "C", "o" to "M", "e" to "N", "i" to "J", "u" to "D", "v" to "M",
+        "ai" to "L", "ei" to "P", "ao" to "B", "ou" to "X", "an" to "W", "en" to "Z",
+        "ang" to "F", "eng" to "S", "ong" to "T", "er" to "F",
+        "ia" to "C", "ie" to "S", "iao" to "X", "iu" to "T", "ian" to "Q", "in" to "G",
+        "iang" to "Z", "iong" to "B", "ing" to "Y",
+        "ua" to "F", "uo" to "Y", "uai" to "P", "ui" to "G", "uan" to "M", "un" to "P",
+        "uang" to "Q", "ue" to "L", "ve" to "L"
+    )
+
+    private const val GEDAO_ZERO = "Q"
+
+    /** 单字母（声母或韵母）落在哪一格，用于零散字符的还原 */
+    private val gedaoKeyMap = mapOf(
+        'a' to "C", 'b' to "B", 'c' to "M", 'd' to "D", 'e' to "N", 'f' to "F", 'g' to "G",
+        'h' to "N", 'i' to "J", 'j' to "J", 'k' to "P", 'l' to "L", 'm' to "M", 'n' to "N",
+        'o' to "M", 'p' to "P", 'q' to "Q", 'r' to "T", 's' to "W", 't' to "T", 'u' to "D",
+        'v' to "M", 'w' to "W", 'x' to "X", 'y' to "Y", 'z' to "F"
+    )
+
+    /** jvan/jvn 这类 ü 系写法统一成 juan/jun，与 prism 生成时的归一化保持一致 */
+    private fun gedaoNormalize(syllable: String): String =
+        if (syllable.length > 1 && syllable[0] in "jqxy" && syllable[1] == 'v') {
+            syllable[0] + "u" + syllable.substring(2)
+        } else {
+            syllable
+        }
+
+    /** 全拼音节 → 格道17两键编码（大写），无法识别时返回空串 */
+    fun gedaoCode(syllable: String?): String {
+        if (syllable.isNullOrEmpty()) return ""
+        val normalized = gedaoNormalize(syllable.lowercase())
+        var sheng = ""
+        var yun = normalized
+        for (s in GEDAO_SHENG) {
+            if (normalized.startsWith(s) && normalized.length > s.length) {
+                sheng = s
+                yun = normalized.substring(s.length)
+                break
+            }
+        }
+        val yunKey = GEDAO_YUN_KEY[yun] ?: return ""
+        if (sheng.isEmpty()) return GEDAO_ZERO + yunKey
+        return (GEDAO_SHENG_KEY[sheng] ?: sheng.uppercase()) + yunKey
+    }
 }

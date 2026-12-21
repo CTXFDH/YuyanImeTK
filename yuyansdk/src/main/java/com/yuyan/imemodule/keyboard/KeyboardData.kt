@@ -42,6 +42,33 @@ object KeyboardData {
             arrayOf(31, 45, 35, 34, 48, 67))
     )
 
+    /**
+     * 格道17键：物理格子与乱序17 完全相同（3 行 6/6/5+删除），只是 17 个字母换了位置。
+     * 表里放的是字母自己的键码，敲键上屏给引擎的就是格道方案的字母；
+     * 左删、顶筛、侧栏预览等交互沿用同一套分支。
+     */
+    val layoutLX17GedaoCn: Map<SkbStyleMode, ArrayList<Array<Int>>> = linkedMapOf(
+        SkbStyleMode.Yuyan to arrayListOf(
+            arrayOf(54, 47, 31, 34, 51, 41),    // Z S C F W M
+            arrayOf(40, 32, 53, 42, 38, 48),    // L D Y N J T
+            arrayOf(44, 45, 35, 30, 52, 67))    // P Q G B X 删
+    )
+
+    val layoutLX17GedaoCnWithLeftPrefix: Map<SkbStyleMode, ArrayList<Array<Int>>> = linkedMapOf(
+        SkbStyleMode.Yuyan to arrayListOf(
+            arrayOf(InputModeSwitcher.USER_KEYCODE_LEFT_SYMBOL, 54, 47, 31, 34, 51, 41),
+            arrayOf(40, 32, 53, 42, 38, 48),
+            arrayOf(44, 45, 35, 30, 52, 67))
+    )
+
+    /** 17 键键盘当前方案的键位表（乱序17 / 格道17） */
+    fun lx17Layout(mode: SkbStyleMode): ArrayList<Array<Int>>? =
+        if (Lx17Scheme.isGedao) layoutLX17GedaoCn[mode] else layoutLX17Cn[mode]
+
+    /** 17 键键盘当前方案 + 左筛（左侧多一个符号键）时的键位表 */
+    fun lx17LayoutWithLeftPrefix(mode: SkbStyleMode): ArrayList<Array<Int>>? =
+        if (Lx17Scheme.isGedao) layoutLX17GedaoCnWithLeftPrefix[mode] else layoutLX17CnWithLeftPrefix[mode]
+
     val layoutQwertyEn: Map<SkbStyleMode, ArrayList<Array<Int>>> = linkedMapOf(
         SkbStyleMode.Yuyan to arrayListOf(
             arrayOf(45, 51, 33, 46, 48, 53, 49, 37, 43, 44),

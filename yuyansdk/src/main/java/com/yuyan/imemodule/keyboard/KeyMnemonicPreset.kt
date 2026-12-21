@@ -183,3 +183,32 @@ val lx17MnemonicPreset: Map<Int, String> = hashMapOf(
     34 to "iu ou",
     48 to "er ong",
 )
+
+/**
+ * 格道17键 韵母助记：键码 → 该格承担的韵母。
+ * 顺序与格道官方键位图一致（z: en iang / s: eng ie / c: a ia / f: ang ua er …），
+ * 与 prism 里的韵母表一一对应，改映射时必须和 assets 里的 double_pinyin_gedao.prism.bin 一起改。
+ */
+val lx17GedaoMnemonicPreset: Map<Int, String> = hashMapOf(
+    54 to "en iang",   // Zh
+    47 to "eng ie",    // Sh
+    31 to "a ia",      // Ch
+    34 to "ang ua er", // ZF
+    51 to "an",        // SW
+    41 to "uan v o",   // CM
+    40 to "ai ue",     // L
+    32 to "u",         // D
+    53 to "uo ing",    // Y
+    42 to "e",         // NH
+    38 to "i",         // J
+    48 to "iu ong",    // TR
+    44 to "uai un ei", // PK
+    45 to "uang ian",  // Q~
+    35 to "ui in",     // G
+    30 to "iong ao",   // B
+    52 to "iao ou",    // X
+)
+
+/** 17 键键盘当前方案的韵母助记 */
+fun lx17MnemonicFor(code: Int): String =
+    if (Lx17Scheme.isGedao) lx17GedaoMnemonicPreset[code] ?: "" else lx17MnemonicPreset[code] ?: ""

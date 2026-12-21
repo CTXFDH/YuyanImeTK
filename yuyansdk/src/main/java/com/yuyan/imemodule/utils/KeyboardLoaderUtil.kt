@@ -24,7 +24,8 @@ import com.yuyan.imemodule.keyboard.doubleMSMnemonicPreset
 import com.yuyan.imemodule.keyboard.doubleNaturalMnemonicPreset
 import com.yuyan.imemodule.keyboard.doubleSogouMnemonicPreset
 import com.yuyan.imemodule.keyboard.doubleZiguangMnemonicPreset
-import com.yuyan.imemodule.keyboard.lx17MnemonicPreset
+import com.yuyan.imemodule.keyboard.Lx17Scheme
+import com.yuyan.imemodule.keyboard.lx17MnemonicFor
 import com.yuyan.imemodule.prefs.behavior.SkbStyleMode
 import com.yuyan.imemodule.prefs.behavior.SwitchLanguageMode
 import java.util.LinkedList
@@ -199,7 +200,7 @@ class KeyboardLoaderUtil private constructor() {
                 val withLeftPrefix = (prefixMode == Lx17PrefixMode.Left) || (prefixMode == Lx17PrefixMode.Center && isExpanded)
 
                 if (!leftDelete && !centerSymbol && !withLeftPrefix) {
-                    val keys = KeyboardData.layoutLX17Cn[skbStyleMode]!!
+                    val keys = KeyboardData.lx17Layout(skbStyleMode)!!
                     var keyBeans: MutableList<SoftKey> = LinkedList()
                     var lX17Keys = createLX17Keys(keys[0], 0.165f)
                     keyBeans.addAll(lX17Keys)
@@ -215,7 +216,7 @@ class KeyboardLoaderUtil private constructor() {
                     val lastRow = lastRows(skbValue)
                     rows.add(lastRow)
                 } else if (centerSymbol) {
-                    val rawKeys = KeyboardData.layoutLX17Cn[skbStyleMode]!!
+                    val rawKeys = KeyboardData.lx17Layout(skbStyleMode)!!
                     val width = 1.0f / 7.0f
                     for (rowIndex in 0..2) {
                         val rowCodes = rawKeys[rowIndex].clone()
@@ -250,7 +251,7 @@ class KeyboardLoaderUtil private constructor() {
                     val lastRow = lastRows(skbValue)
                     rows.add(lastRow)
                 } else {
-                    val keys = if (withLeftPrefix) KeyboardData.layoutLX17CnWithLeftPrefix[skbStyleMode]!! else KeyboardData.layoutLX17Cn[skbStyleMode]!!
+                    val keys = if (withLeftPrefix) KeyboardData.lx17LayoutWithLeftPrefix(skbStyleMode)!! else KeyboardData.lx17Layout(skbStyleMode)!!
                     for (rowIndex in 0..2) {
                         val rowCodes = keys[rowIndex].clone()
                         if (leftDelete && rowIndex == 2) {
@@ -688,12 +689,18 @@ class KeyboardLoaderUtil private constructor() {
 
     private fun createLX17Keys(codes: Array<Int>, width: Float = 0.142f): Array<SoftKey> {
         val softKeys = mutableListOf<SoftKey>()
-        val keyPreset = if(numberLine)KeyPreset.lx17PYKeyPreset else KeyPreset.lx17PYKeyNumberPreset
+        // 17 键键盘上挂的是哪套方案（乱序17 / 格道17），键面与助记就跟着哪套走
+        val gedao = Lx17Scheme.isGedao
+        val keyPreset = if (gedao) {
+            if (numberLine) KeyPreset.lx17GedaoKeyPreset else KeyPreset.lx17GedaoKeyNumberPreset
+        } else {
+            if (numberLine) KeyPreset.lx17PYKeyPreset else KeyPreset.lx17PYKeyNumberPreset
+        }
         for(code in codes){
             val labels = keyPreset[code]
             val defaultSmall = labels?.getOrNull(1) ?: ""
             val small = SlideUpSymbolManager.getEffectiveLabelSmall(mSkbValue, code, defaultSmall)
-            softKeys.add(SoftKey(code = code, label = labels?.getOrNull(0) ?: "", labelSmall = small, keyMnemonic= lx17MnemonicPreset[code] ?: "").apply {
+            softKeys.add(SoftKey(code = code, label = labels?.getOrNull(0) ?: "", labelSmall = small, keyMnemonic= lx17MnemonicFor(code)).apply {
                 widthF = width
             })
         }

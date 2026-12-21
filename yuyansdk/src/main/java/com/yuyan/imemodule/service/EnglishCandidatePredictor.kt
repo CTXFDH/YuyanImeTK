@@ -195,11 +195,21 @@ object EnglishCandidatePredictor {
     /**
      * 17 键：一个单词可能有好几种按法，全部入索引。
      * hello → HWLLX（HP）/ SWLLX（SH）/ ZWLLX（ZH）/ CWLLX（CH）
+     *
+     * 17 键上挂了乱序17 与格道17 两套方案，两套的键面字母不同，所以这里把两套键位串
+     * 一起入索引（乱序排在前面，设置页展示首选键码时仍显示乱序），这样切换方案后英文候选照旧出词。
      */
     private fun lx17CodesOf(word: String): List<String> {
+        val lx17 = lx17CodesWith(lx17LetterKeys, word)
+        val gedao = lx17CodesWith(lx17GedaoLetterKeys, word)
+        return (lx17 + gedao).distinct()
+    }
+
+    /** 用指定键面字母表展开一个单词的全部可能键位串 */
+    private fun lx17CodesWith(letterKeys: Map<Char, String>, word: String): List<String> {
         var codes = mutableListOf("")
         for (ch in word) {
-            val keys = lx17LetterKeys[ch] ?: ch.uppercaseChar().toString()
+            val keys = letterKeys[ch] ?: ch.uppercaseChar().toString()
             if (codes.size * keys.length > MAX_LX17_VARIANTS) {
                 // 变体过多（同一个词里堆了好几个 h/s 这类多键字母）时只保留首选键，避免索引膨胀
                 codes = codes.mapTo(ArrayList(codes.size)) { it + keys[0] }
@@ -210,5 +220,45 @@ object EnglishCandidatePredictor {
             }
         }
         return codes
+    }
+
+    /**
+     * 格道17 键的「键面字母」表：物理格子与乱序17 相同，字母换了位置。
+     * zh→Z(sh 含 h) / sh→S / ch→C / z,f→F / s,w→W / c,m→M / h,n→N / r,t→T / k,p→P，
+     * 其余字母落在自己那一格；韵母首字母按格道韵母表落位（a→C、o/ü→M、e→N、i→J、u→D）。
+     */
+    private val lx17GedaoLetterKeys: Map<Char, String> = buildMap {
+        fun add(letter: Char, vararg keys: Char) {
+            val merged = StringBuilder(get(letter).orEmpty())
+            for (k in keys) if (merged.indexOf(k.toString()) < 0) merged.append(k)
+            put(letter, merged.toString())
+        }
+        add('z', 'Z', 'F')             // ZH / FZ
+        add('h', 'Z', 'S', 'C', 'N')   // ZH / SH / CH / HN
+        add('c', 'C', 'M')             // CH / CM
+        add('s', 'S', 'W')             // SH / SW
+        add('f', 'F')
+        add('w', 'W')
+        add('m', 'M')
+        add('n', 'N')
+        add('r', 'T')
+        add('t', 'T')
+        add('k', 'P')
+        add('p', 'P')
+        add('b', 'B')
+        add('d', 'D')
+        add('l', 'L')
+        add('y', 'Y')
+        add('j', 'J')
+        add('q', 'Q')
+        add('x', 'X')
+        add('g', 'G')
+        // 键面没印、但格道韵母会落到的字母
+        add('a', 'C')
+        add('o', 'M')
+        add('e', 'N')
+        add('i', 'J')
+        add('u', 'D')
+        add('v', 'M')
     }
 }

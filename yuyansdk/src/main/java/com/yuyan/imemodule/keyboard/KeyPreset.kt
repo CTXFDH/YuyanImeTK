@@ -210,6 +210,38 @@ object KeyPreset {
         InputModeSwitcher.USER_KEYCODE_EMOJI to arrayOf("表情"),
     )
 
+    // 格道17键：物理格子和乱序17 完全一致，只是 17 个字母换了位置
+    // 上行 Zh Sh Ch ZF SW CM / 中行 L D Y NH J TR / 下行 PK Q~ G B X（与格道官方键位图一致）
+    // 键面首字母是「落在这一格上的声母」，一格两母的写成两字母（如 NH = n/h）；Q~ 的波浪线表示零声母引导
+    val lx17GedaoKeyPreset: Map<Int, Array<String>> = hashMapOf(
+        KeyEvent.KEYCODE_Z to arrayOf("Zh", "1"),
+        KeyEvent.KEYCODE_S to arrayOf("Sh", "2"),
+        KeyEvent.KEYCODE_C to arrayOf("Ch", "3"),
+        KeyEvent.KEYCODE_F to arrayOf("ZF", "+"),
+        KeyEvent.KEYCODE_W to arrayOf("SW", "-"),
+        KeyEvent.KEYCODE_M to arrayOf("CM", "*"),
+        KeyEvent.KEYCODE_L to arrayOf("L", "4"),
+        KeyEvent.KEYCODE_D to arrayOf("D", "5"),
+        KeyEvent.KEYCODE_Y to arrayOf("Y", "6"),
+        KeyEvent.KEYCODE_N to arrayOf("NH", "0"),
+        KeyEvent.KEYCODE_J to arrayOf("J", "/"),
+        KeyEvent.KEYCODE_T to arrayOf("TR", "#"),
+        KeyEvent.KEYCODE_P to arrayOf("PK", "7"),
+        KeyEvent.KEYCODE_Q to arrayOf("Q~", "8"),
+        KeyEvent.KEYCODE_G to arrayOf("G", "9"),
+        KeyEvent.KEYCODE_B to arrayOf("B", "."),
+        KeyEvent.KEYCODE_X to arrayOf("X", "@"),
+        InputModeSwitcher.USER_KEYCODE_COMMA_EMOJI to arrayOf("，"),
+        InputModeSwitcher.USER_KEYCODE_LEFT_COMMA to arrayOf("，", "。"),
+        InputModeSwitcher.USER_KEYCODE_LEFT_PERIOD to arrayOf("。", "，"),
+        KeyEvent.KEYCODE_SPACE to arrayOf("空格", "En"),
+        InputModeSwitcher.USER_KEYCODE_SYMBOL to arrayOf("符号"),
+        InputModeSwitcher.USER_KEYCODE_NUMBER to arrayOf("123"),
+        InputModeSwitcher.USER_KEYCODE_EMOJI to arrayOf("表情"),
+    )
+
+    val lx17GedaoKeyNumberPreset: Map<Int, Array<String>> = lx17GedaoKeyPreset
+
     val t9PYKeyPreset: Map<Int, Array<String>> = hashMapOf(
         KeyEvent.KEYCODE_0 to arrayOf("0"),  // 数字键盘使用
         KeyEvent.KEYCODE_A to arrayOf("ABC", "2"),

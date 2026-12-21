@@ -23,6 +23,7 @@ import com.yuyan.imemodule.prefs.behavior.KeyboardBlurStyle
 import com.yuyan.imemodule.prefs.behavior.KeyboardOneHandedMod
 import com.yuyan.imemodule.prefs.behavior.KeyboardSymbolSlideUpMod
 import com.yuyan.imemodule.prefs.behavior.Lx17PrefixMode
+import com.yuyan.imemodule.prefs.behavior.Lx17SchemaMode
 import com.yuyan.imemodule.prefs.behavior.SwitchLanguageMode
 import com.yuyan.imemodule.utils.DevicesUtils
 
@@ -140,6 +141,15 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
                     R.string.double_pinyin_ziguang,
                 )
             )
+
+        val lx17SchemaMode = list(
+            R.string.lx17_schema_mode_title,
+            "lx17_schema_mode",
+            Lx17SchemaMode.ls17,
+            Lx17SchemaMode,
+            listOf(Lx17SchemaMode.ls17, Lx17SchemaMode.gedao),
+            listOf(R.string.lx17_schema_ls17, R.string.lx17_schema_gedao)
+        )
 
         val chinesePredictionMode = list(
             R.string.chinese_association,

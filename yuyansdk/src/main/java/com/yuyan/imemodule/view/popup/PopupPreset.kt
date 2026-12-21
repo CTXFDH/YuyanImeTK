@@ -116,6 +116,14 @@ val PopupPreset: Map<String, Array<String>> = hashMapOf(
     "CF" to arrayOf("C", "F", "c", "f"),
     "FC" to arrayOf("C", "F", "c", "f"),
 
+    // 格道17：一格两个声母的键，长按出这两个字母（字母本身仍是键面上的大写字母）
+    "FZ" to arrayOf("F", "Z", "f", "z"),
+    "SW" to arrayOf("S", "W", "s", "w"),
+    "CM" to arrayOf("C", "M", "O", "V", "c", "m", "o", "v"),
+    "HN" to arrayOf("H", "N", "h", "n"),
+    "RT" to arrayOf("R", "T", "r", "t"),
+    "KP" to arrayOf("K", "P", "k", "p"),
+
     //
     // Other
     //
