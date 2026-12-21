@@ -44,7 +44,7 @@ class Launcher {
             val dictTableFile = File(dictPath, "build/pinyin.table.bin")
             val dataDictVersion = AppPrefs.getInstance().internal.dataDictVersion.getValue()
             if (!dictTableFile.exists() || dataDictVersion < CustomConstant.CURRENT_RIME_DICT_DATA_VERSIOM) {
-                // 冷热码表分离：初次解压排除 stroke.prism.bin (41.5MB) 与 stroke.table.bin (1.5MB)
+                // 冷热码表分离：初次解压排除 stroke.prism.bin (11MB) 与 stroke.table.bin (1.45MB)
                 copyFileOrDir(context, "rime", "", dictPath, true) { fileName ->
                     fileName.contains("stroke.prism.bin") || fileName.contains("stroke.table.bin")
                 }
@@ -80,13 +80,16 @@ class Launcher {
             val dictPath = CustomConstant.RIME_DICT_PATH
             val strokePrism = File(dictPath, "build/stroke.prism.bin")
             val strokeTable = File(dictPath, "build/stroke.table.bin")
-            // 完整版 prism 约 40MB；低于 5MB 说明是旧的精简版，与本地 table 不配套，需要重放
-            val prismOk = strokePrism.exists() && strokePrism.length() >= STROKE_PRISM_MIN_SIZE
+            // 音节表 prism 与词表 table 必须成对来自同一套构建，否则「有字母串、候选空白」。
+            // 现用上游语燕原版的一套：prism 约 11MB、table 约 1.45MB；老版本留下的 40MB prism 体积越界，直接重放。
+            val prismOk = strokePrism.exists() &&
+                strokePrism.length() in STROKE_PRISM_MIN_SIZE..STROKE_PRISM_MAX_SIZE
             if (!prismOk) {
                 strokePrism.delete()
                 copyFileOrDir(context, "rime", "build/stroke.prism.bin", dictPath, true)
             }
-            if (!strokeTable.exists() || strokeTable.length() == 0L) {
+            val tableOk = strokeTable.exists() && strokeTable.length() > 0L
+            if (!tableOk) {
                 copyFileOrDir(context, "rime", "build/stroke.table.bin", dictPath, true)
             }
         }
@@ -165,8 +168,9 @@ class Launcher {
     }
 
     companion object {
-        /** 完整版 stroke.prism.bin 约 40MB，低于此值视为不配套的精简 prism */
-        private const val STROKE_PRISM_MIN_SIZE = 5L * 1024 * 1024
+        /** 上游原版 stroke.prism.bin 约 11MB；过小是残缺精简版，过大是老版本 40MB 那份，都要重放 */
+        private const val STROKE_PRISM_MIN_SIZE = 9L * 1024 * 1024
+        private const val STROKE_PRISM_MAX_SIZE = 20L * 1024 * 1024
 
         @SuppressLint("StaticFieldLeak")
         val instance = Launcher()
