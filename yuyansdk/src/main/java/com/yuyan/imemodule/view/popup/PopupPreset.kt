@@ -59,15 +59,15 @@ val PopupPreset: Map<String, Array<String>> = hashMapOf(
     "P" to arrayOf("p", "P"),
     "A" to arrayOf("a", "A"),
     "S" to arrayOf("s", "S"),
-    "D" to arrayOf("D", "U", "d", "u"),
+    "D" to arrayOf("D", "d"),
     "F" to arrayOf("f", "F"),
     "G" to arrayOf("G", "g"),
-    "H" to arrayOf("h", "H"),
+    "H" to arrayOf("H", "h"),
     "J" to arrayOf("j", "J"),
     "K" to arrayOf("k", "K"),
     "L" to arrayOf("L", "l"),
     "Z" to arrayOf("z", "Z"),
-    "X" to arrayOf("x", "X"),
+    "X" to arrayOf("X", "x"),
     "C" to arrayOf("c", "C"),
     "V" to arrayOf("v", "V"),
     "B" to arrayOf("B", "b"),
@@ -116,13 +116,15 @@ val PopupPreset: Map<String, Array<String>> = hashMapOf(
     "CF" to arrayOf("C", "F", "c", "f"),
     "FC" to arrayOf("C", "F", "c", "f"),
 
-    // 格道17：一格两个声母的键，长按出这两个字母（字母本身仍是键面上的大写字母）
-    "FZ" to arrayOf("F", "Z", "f", "z"),
+    // 格道17：一格两个声母的键，长按只出这两个字母，顺序与键面一致（大写在前，小写在后）
+    "ZF" to arrayOf("Z", "F", "z", "f"),
     "SW" to arrayOf("S", "W", "s", "w"),
-    "CM" to arrayOf("C", "M", "O", "V", "c", "m", "o", "v"),
-    "HN" to arrayOf("H", "N", "h", "n"),
-    "RT" to arrayOf("R", "T", "r", "t"),
-    "KP" to arrayOf("K", "P", "k", "p"),
+    "CM" to arrayOf("C", "M", "c", "m"),
+    "NH" to arrayOf("N", "H", "n", "h"),
+    "TR" to arrayOf("T", "R", "t", "r"),
+    "PK" to arrayOf("P", "K", "p", "k"),
+    // 单键声母：弹窗字母与键面一致，大写在前
+    "J" to arrayOf("J", "j"),
 
     //
     // Other
