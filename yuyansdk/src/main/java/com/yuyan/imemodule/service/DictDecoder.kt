@@ -114,6 +114,9 @@ object DictDecoder {
     /** 中英混输每轮最多补几条英文词，避免占满候选栏 */
     private const val ENGLISH_MAX_CANDIDATES = 2
 
+    /** 17 键单键时，这一键在长按弹窗里的字母要全给出来（CM 一格就 4 个），不按两条截断 */
+    private const val ENGLISH_SINGLE_KEY_CANDIDATES = 8
+
     /** 中英混输英文候选的标记（复用引擎候选的 comment 字段，只做标记不显示） */
     private const val ENGLISH_COMMENT = "🔤"
 
@@ -218,15 +221,16 @@ object DictDecoder {
             currentUserEnglishItems = emptyList()
             return emptyList()
         }
+        val englishLimit = if (!isT9 && code.length == 1) ENGLISH_SINGLE_KEY_CANDIDATES else ENGLISH_MAX_CANDIDATES
         val userItems = EnglishCandidatePredictor.predictUserWords(code, isT9)
-            .take(ENGLISH_MAX_CANDIDATES)
+            .take(englishLimit)
             .map { CandidateListItem(ENGLISH_COMMENT, it) }
         currentUserEnglishItems = userItems
         EnglishCandidatePredictor.preload()
         val dictItems = EnglishCandidatePredictor.predict(code, isT9)
             .asSequence()
             .filter { word -> userItems.none { it.text.equals(word, ignoreCase = true) } }
-            .take(ENGLISH_MAX_CANDIDATES)
+            .take(englishLimit)
             .map { CandidateListItem(ENGLISH_COMMENT, it) }
             .toList()
         return userItems + dictItems

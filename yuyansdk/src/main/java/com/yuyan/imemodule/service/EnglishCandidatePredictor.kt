@@ -2,6 +2,7 @@ package com.yuyan.imemodule.service
 
 import android.content.Context
 import com.yuyan.imemodule.application.Launcher
+import com.yuyan.imemodule.keyboard.Lx17Scheme
 import com.yuyan.inputmethod.util.T9PinYinUtils
 import java.io.BufferedReader
 import java.io.InputStreamReader
@@ -143,8 +144,12 @@ object EnglishCandidatePredictor {
 
     /** 17 键单个键位字母 → 该键能打出的全部单字母（乱序17 与格道17 两套键面合并，与长按弹窗一致） */
     private fun lx17SingleKeyLetters(key: Char): List<String> {
+        // 当前挂载哪套方案，就先按哪套的键面排，切方案后候选顺序跟着变
+        val gedao = Lx17Scheme.isGedao
+        val tables = if (gedao) arrayOf(lx17GedaoLetterKeys, lx17LetterKeys)
+                     else arrayOf(lx17LetterKeys, lx17GedaoLetterKeys)
         val set = LinkedHashSet<String>()
-        for (table in arrayOf(lx17LetterKeys, lx17GedaoLetterKeys)) {
+        for (table in tables) {
             for ((letter, keys) in table) {
                 if (keys.indexOf(key) >= 0) set.add(letter.toString())
             }
