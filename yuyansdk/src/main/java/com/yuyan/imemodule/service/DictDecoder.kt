@@ -37,13 +37,37 @@ object DictDecoder {
                 val rest = if (p14LockKeysUsed in 0..raw.length) raw.substring(p14LockKeysUsed) else ""
                 return (p14LockSyllables + listOfNotNull(rest.ifEmpty { null })).joinToString(" ")
             }
-            val comp = RimeEngine.showComposition
+            val comp = restorePreeditOrder(RimeEngine.showComposition)
             if (activeStrokeFilterSequence.isEmpty()) return comp
             val strokeDisplay = activeStrokeFilterSequence.joinToString("") {
                 CharFirstStrokeMap.getLabelByCode(it)
             }
             return if (comp.isBlank()) strokeDisplay else "$comp $strokeDisplay"
         }
+
+    /**
+     * 还原拼音编码的显示顺序。
+     *
+     * 引擎的 preedit 在遇到分词符时会重新分段，把 `'` 挪到音节段前面、并丢掉后段的字母
+     * （例如 `q'e` 被显示成 `'q`）。这里以引擎的原始键入序列为准，一旦发现字母序列与
+     * preedit 不一致，就按键入顺序重建显示串，其余情况原样返回（保留九键/全键的空格分段）。
+     */
+    private fun restorePreeditOrder(preedit: String): String {
+        if (preedit.isEmpty()) return preedit
+        val raw = RimeEngine.rawComposition
+        if (raw.isEmpty()) return preedit
+        val preeditLetters = preedit.lowercase().filter { it in 'a'..'z' }
+        val rawLetters = raw.lowercase().filter { it in 'a'..'z' }
+        if (preeditLetters.isEmpty() || preeditLetters == rawLetters) return preedit
+        val sb = StringBuilder(raw.length)
+        for (ch in raw) {
+            when {
+                ch in 'a'..'z' || ch in 'A'..'Z' -> sb.append(ch.lowercaseChar())
+                ch == '\'' || ch == ' ' -> if (sb.isNotEmpty() && sb.last() != '\'') sb.append('\'')
+            }
+        }
+        return sb.toString().trim('\'').ifEmpty { preedit }
+    }
 
     val composingStrForCommit: String
         get() {
