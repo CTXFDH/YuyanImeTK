@@ -196,8 +196,8 @@ open class InputBaseContainer(context: Context?, inputView: InputView) : BaseCon
             val isLx17 = InputModeSwitcher.skbLayout == InputModeSwitcher.MASK_SKB_LAYOUT_LX17
             val isQwertyPinyin = InputModeSwitcher.skbLayout == InputModeSwitcher.MASK_SKB_LAYOUT_QWERTY_PINYIN
             val isQwertyAbc = InputModeSwitcher.skbLayout == InputModeSwitcher.MASK_SKB_LAYOUT_QWERTY_ABC
-            // 14 键全拼：键盘本体上方压着一条 30dp 的胶囊条（拼音态是 5 个中文符号，笔画态是 5 个笔画），
-            // 展开候选时叠层必须从这条下面起算，否则候选网格会盖住胶囊条、又比键区高出 30dp。
+            // 14 键全拼：只有首笔画筛选时上方才压一条 30dp 的胶囊条（空闲 5 个符号、打字中 5 个笔画），
+            // 展开候选时叠层必须从这条下面起算；拼音筛选时没有胶囊条，键盘吃满全高。
             val isPinyin14 = InputModeSwitcher.skbLayout == InputModeSwitcher.MASK_SKB_LAYOUT_PINYIN14
             val isStrokeFilterEnabled = AppPrefs.getInstance().keyboardSetting.filterMode.getValue() == com.yuyan.imemodule.prefs.behavior.FilterMode.STROKE
             val lx17PrefixMode = AppPrefs.getInstance().keyboardSetting.lx17PrefixMode.getValue()
@@ -206,7 +206,8 @@ open class InputBaseContainer(context: Context?, inputView: InputView) : BaseCon
             val softKeySymbolHolder = softKeyboard?.getKeyByCode(InputModeSwitcher.USER_KEYCODE_LEFT_SYMBOL)
             val lastRowFirstKey = softKeyboard?.mKeyRows?.lastOrNull()?.firstOrNull()
 
-            val topBarHeight = if (isTopMode || isPinyin14) DevicesUtils.dip2px(30f) else 0
+            val topBarHeight =
+                if (isTopMode || (isPinyin14 && isStrokeFilterEnabled)) DevicesUtils.dip2px(30f) else 0
 
             // 左筛/9键的左侧是一条竖列，最下面是符号键：叠层必须在整列右侧起算，
             // 否则符号键会被“画到只剩一条边”而看起来像是被隐藏了。

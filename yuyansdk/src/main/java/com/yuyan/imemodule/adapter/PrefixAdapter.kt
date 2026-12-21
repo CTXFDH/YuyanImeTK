@@ -134,14 +134,19 @@ class PrefixAdapter(
         return (availableHeight / VISIBLE_COUNT).coerceAtLeast(1)
     }
 
+    /** 顶栏（如 14 键的 5 个胶囊条）也要能右滑出设置齿轮：这时 isPrefixs 是 true，默认不会加设置项 */
+    var showSettingEntry: Boolean = false
+
     fun updateData(
         newDatas: Array<String>,
         isPrefixs: Boolean = false,
         selectedIdx: Int = -1,
         horizontalCount: Int = VISIBLE_COUNT,
+        settingEntry: Boolean = false,
     ) {
         if (this.isPrefixs == isPrefixs && this.selectedIndex == selectedIdx &&
-            this.horizontalVisibleCount == horizontalCount && this.mDatas.contentEquals(newDatas)
+            this.horizontalVisibleCount == horizontalCount &&
+            this.showSettingEntry == settingEntry && this.mDatas.contentEquals(newDatas)
         ) {
             return
         }
@@ -149,18 +154,22 @@ class PrefixAdapter(
         this.isPrefixs = isPrefixs
         this.selectedIndex = selectedIdx
         this.horizontalVisibleCount = horizontalCount
+        this.showSettingEntry = settingEntry
         notifyDataSetChanged()
     }
 
+    private val hasSettingEntry: Boolean
+        get() = onSettingClick != null && (!isPrefixs || showSettingEntry)
+
     override fun getItemViewType(position: Int): Int {
-        if (!isPrefixs && onSettingClick != null && position == mDatas.size) {
+        if (hasSettingEntry && position == mDatas.size) {
             return TYPE_SETTING
         }
         return TYPE_SYMBOL
     }
 
     override fun getItemCount(): Int {
-        return if (!isPrefixs && onSettingClick != null) mDatas.size + 1 else mDatas.size
+        return if (hasSettingEntry) mDatas.size + 1 else mDatas.size
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
