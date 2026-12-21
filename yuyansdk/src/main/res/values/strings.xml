@@ -201,6 +201,7 @@
     <string name="double_pinyin_mspy">微软双拼</string>
     <string name="double_pinyin_sougou">搜狗双拼</string>
     <string name="double_pinyin_ziguang">紫光双拼</string>
+<string name="double_pinyin_shoudao">首道双拼</string>
 
     <string name="keyboard_name_pinyin_lx_17">17键</string>
     <string name="lx17_schema_mode_title">17键双拼方案</string>

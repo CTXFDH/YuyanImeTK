@@ -22,6 +22,7 @@ object CustomConstant {
     const val SCHEMA_ZH_DOUBLE_FLYPY = "double_pinyin_" // 小鹤双拼
     const val SCHEMA_ZH_DOUBLE_LX17 = "double_pinyin_ls17" // 乱序17双拼
     const val SCHEMA_ZH_DOUBLE_GEADAO = "double_pinyin_gedao" // 格道17双拼（同一套 17 键，换一套声韵映射）
+    const val SCHEMA_ZH_DOUBLE_SHOUDAO = "double_pinyin_shoudao" // 首道双拼（26 全键双拼方案）
     const val SCHEMA_ZH_STROKE = "stroke" // 五笔画
 
     /**

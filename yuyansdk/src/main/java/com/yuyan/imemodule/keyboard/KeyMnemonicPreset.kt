@@ -185,6 +185,39 @@ val lx17MnemonicPreset: Map<Int, String> = hashMapOf(
 )
 
 /**
+ * 首道双拼 韵母助记（26 键）：键码 → 该键承担的韵母，zh/ch/sh 落在 V/I/E 上。
+ * 与 double_pinyin_shoudao.prism.bin 的韵母表一一对应（q:iu w:ua e:e+sh r:ie t:uan y:ang …）。
+ */
+val doubleShoudaoMnemonicPreset: Map<Int, String> = hashMapOf(
+    45 to "iu",        // Q
+    51 to "ua",        // W
+    33 to "e sh",      // E：sh 声母 + e
+    46 to "ie",        // R
+    48 to "uan",       // T
+    53 to "ang",       // Y
+    49 to "u",         // U
+    37 to "i ch",      // I：ch 声母 + i
+    43 to "o uo",      // O
+    44 to "iao",       // P
+    29 to "a",         // A
+    47 to "ou",        // S
+    32 to "ao",        // D
+    34 to "eng",       // F
+    35 to "uai ing",   // G
+    36 to "ong iong",  // H
+    38 to "an",        // J
+    39 to "en ia",     // K
+    40 to "ai ue",     // L
+    54 to "un",        // Z
+    52 to "iang uang", // X
+    31 to "in",        // C
+    50 to "ü ui zh",   // V：zh 声母 + ü + ui
+    30 to "üe",        // B
+    42 to "ian",       // N
+    41 to "ei",        // M
+)
+
+/**
  * 格道17键 韵母助记：键码 → 该格承担的韵母。
  * 顺序与格道官方键位图一致（z: en iang / s: eng ie / c: a ia / f: ang ua er …），
  * 与 prism 里的韵母表一一对应，改映射时必须和 assets 里的 double_pinyin_gedao.prism.bin 一起改。
