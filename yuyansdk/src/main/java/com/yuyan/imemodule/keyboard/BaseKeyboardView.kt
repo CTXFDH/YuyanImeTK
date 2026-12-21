@@ -249,6 +249,7 @@ open class BaseKeyboardView(mContext: Context?) : View(mContext) {
 
     private var isCandidateSwiping = false
 
+
     // 空格/0 滑到左右边缘后停驻连续移光标
     private var edgeCursorGesture = false
     private val edgeCursorMover = EdgeCursorAutoMover { dir, _ -> onEdgeCursorStep(dir) }

@@ -28,6 +28,21 @@ class EnvironmentSingleton private constructor() {
         private set
     var skbHeight = 0 // 键盘按键区高度
         private set
+
+    /**
+     * 临时把按键区高度改成别的值再还原。
+     * 14 键全拼这类「顶部要压一条筛选胶囊条」的布局，需要按「总高度 - 胶囊条」重新生成键位几何，
+     * 否则整块键盘会被容器按 skbHeight 裁掉最后一行。
+     */
+    fun withSkbHeight(tempHeight: Int, block: () -> Unit) {
+        val real = skbHeight
+        skbHeight = tempHeight
+        try {
+            block()
+        } finally {
+            skbHeight = real
+        }
+    }
     var holderWidth = 0 // 单手模式下键盘占位区域宽度
         private set
     var heightForCandidatesArea = 0 // 候选词区域的高度

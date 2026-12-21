@@ -150,6 +150,12 @@ object InputModeSwitcher {
      */
     const val MASK_SKB_LAYOUT_VOICE = 0x9000
 
+    /**
+     * A kind of soft keyboard layout. An input mode should be anded with
+     * [.MASK_SKB_LAYOUT] to get its soft keyboard layout. 指明 14 键全拼（每键两个字母、全拼输入）
+     */
+    const val MASK_SKB_LAYOUT_PINYIN14 = 0xa000
+
 
 
     /**

@@ -29,6 +29,14 @@ object DictDecoder {
 
     val composingStrForDisplay: String
         get() {
+            // 14 键全拼：已点选的音节按「bai du」这样浮在候选区上方，剩下没选的码继续跟在后面
+            if (InputModeSwitcher.skbLayout == InputModeSwitcher.MASK_SKB_LAYOUT_PINYIN14 &&
+                p14LockSyllables.isNotEmpty()
+            ) {
+                val raw = RimeEngine.rawComposition.lowercase().filter { it in 'a'..'z' }
+                val rest = if (p14LockKeysUsed in 0..raw.length) raw.substring(p14LockKeysUsed) else ""
+                return (p14LockSyllables + listOfNotNull(rest.ifEmpty { null })).joinToString(" ")
+            }
             val comp = RimeEngine.showComposition
             if (activeStrokeFilterSequence.isEmpty()) return comp
             val strokeDisplay = activeStrokeFilterSequence.joinToString("") {
@@ -211,7 +219,8 @@ object DictDecoder {
             return emptyList()
         }
         val isT9 = layout == InputModeSwitcher.MASK_SKB_LAYOUT_T9_PINYIN
-        val isLx17 = layout == InputModeSwitcher.MASK_SKB_LAYOUT_LX17
+        val isLx17 = layout == InputModeSwitcher.MASK_SKB_LAYOUT_LX17 ||
+                layout == InputModeSwitcher.MASK_SKB_LAYOUT_PINYIN14
         if (!isT9 && !isLx17) {
             currentUserEnglishItems = emptyList()
             return emptyList()
@@ -320,6 +329,7 @@ object DictDecoder {
         activeCandidate = 0
         activeCandidateBar = 0
         activeStrokeFilterSequence.clear()
+        clearPinyin14LockSyllables()
         RimeEngine.reset()
         updateCandidatesValue(emptyList())
     }
@@ -576,7 +586,55 @@ object DictDecoder {
         isAssociate = showComposition.isBlank()
         var filtered = filterCandidatesByStrokeSequence(candidates, activeStrokeFilterSequence)
         filtered = filterRareCandidates(filtered)
+        filtered = filterCandidatesByPinyin14Lock(filtered)
         updateCandidatesValue(mergeEnglishCandidates(filtered, englishItems) + emailItems)
+    }
+
+    // ---------------- 14 键全拼：已选定的音节（相当于九键 selectPrefix 之后的状态） ----------------
+    /** 已点选的音节，按顺序保存，例如 [bai, du] */
+    private val p14LockSyllables = ArrayList<String>()
+    /** 这些音节一共吃掉了几个按键 */
+    private var p14LockKeysUsed: Int = 0
+    private var p14LockLetters: String = ""
+
+    val pinyin14LockSyllables: List<String>
+        get() = p14LockSyllables
+
+    val pinyin14LockKeysUsed: Int
+        get() = p14LockKeysUsed
+
+    val pinyin14LockLetters: String
+        get() = p14LockLetters
+
+    /** 追加一个已点选的音节 */
+    fun appendPinyin14LockSyllable(syllable: String, keysUsed: Int, refreshCandidates: Boolean = true) {
+        if (syllable.isEmpty()) return
+        p14LockSyllables.add(syllable)
+        p14LockKeysUsed += keysUsed
+        p14LockLetters += syllable
+        if (!refreshCandidates) return
+        var list = filterCandidatesByStrokeSequence(RimeEngine.showCandidates, activeStrokeFilterSequence)
+        list = filterRareCandidates(list)
+        list = filterCandidatesByPinyin14Lock(list)
+        updateCandidatesValue(list)
+    }
+
+    fun clearPinyin14LockSyllables() {
+        if (p14LockSyllables.isEmpty() && p14LockLetters.isEmpty()) return
+        p14LockSyllables.clear()
+        p14LockKeysUsed = 0
+        p14LockLetters = ""
+    }
+
+    fun filterCandidatesByPinyin14Lock(list: List<CandidateListItem>): List<CandidateListItem> {
+        if (p14LockLetters.isEmpty() || list.isEmpty()) return list
+        if (InputModeSwitcher.skbLayout != InputModeSwitcher.MASK_SKB_LAYOUT_PINYIN14) return list
+        val kept = list.filter { item ->
+            val pinyin = com.yuyan.imemodule.utils.PinyinDict.pinyinOfText(item.text)
+            pinyin != null && pinyin.startsWith(p14LockLetters)
+        }
+        // 一条都不剩就别把候选清空，宁可维持原样
+        return kept.ifEmpty { list }
     }
 
     /**

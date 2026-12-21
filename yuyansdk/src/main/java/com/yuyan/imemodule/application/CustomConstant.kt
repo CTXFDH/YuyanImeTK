@@ -17,6 +17,7 @@ object CustomConstant {
         }
     const val SCHEMA_ZH_T9 = "t9_pinyin" // 拼音九键
     const val SCHEMA_ZH_QWERTY = "pinyin" // 拼音全键
+    const val SCHEMA_ZH_PINYIN14 = "pinyin14" // 拼音14键（每格两个字母，走合并键编码，与九键同为词库消歧）
 
     const val SCHEMA_EN = "english"         // 英语方案
     const val SCHEMA_ZH_DOUBLE_FLYPY = "double_pinyin_" // 小鹤双拼

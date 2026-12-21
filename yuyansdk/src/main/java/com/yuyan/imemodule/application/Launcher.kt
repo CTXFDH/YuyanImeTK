@@ -76,8 +76,24 @@ class Launcher {
                 }
             }
         }
-        if (schema == CustomConstant.SCHEMA_ZH_STROKE) {
+        if (schema == CustomConstant.SCHEMA_ZH_PINYIN14) {
+            // 14 键全拼：prism（合并键编码表）+ table（rime-ice 词库编译结果）+ 方案配置，三者必须同一套构建产物，
+            // 否则会出现「键面正常、候选空白」或直接崩溃，所以一起懒拷贝。
             val dictPath = CustomConstant.RIME_DICT_PATH
+            val prism = File(dictPath, "build/pinyin14.prism.bin")
+            val table = File(dictPath, "build/pinyin14.table.bin")
+            if (!prism.exists() || prism.length() == 0L) {
+                copyFileOrDir(context, "rime", "build/pinyin14.prism.bin", dictPath, true)
+            }
+            if (!table.exists() || table.length() == 0L) {
+                copyFileOrDir(context, "rime", "build/pinyin14.table.bin", dictPath, true)
+            }
+            if (!File(dictPath, "build/pinyin14.schema.yaml").exists()) {
+                copyFileOrDir(context, "rime", "pinyin14.schema.yaml", dictPath, true)
+                File(dictPath, "pinyin14.schema.yaml").renameTo(File(dictPath, "build/pinyin14.schema.yaml"))
+            }
+        }
+        if (schema == CustomConstant.SCHEMA_ZH_STROKE) {            val dictPath = CustomConstant.RIME_DICT_PATH
             val strokePrism = File(dictPath, "build/stroke.prism.bin")
             val strokeTable = File(dictPath, "build/stroke.table.bin")
             // 音节表 prism 与词表 table 必须成对来自同一套构建，否则「有字母串、候选空白」。
@@ -144,6 +160,11 @@ class Launcher {
         }
     }
 
+    /**
+     * 14 键全拼方案首次上机时编译一次：方案 yaml + 词库都在 rime 目录里，
+     * 但引擎只在「部署」时才会生成 build/pinyin14.prism.bin、pinyin14.table.bin，
+     * 这里借用 native 侧自带的 deployRimeSchemaFile 触发一次编译。编译产物已经存在就直接跳过。
+     */
     /**
      * 可以在子线程初始化的操作
      */

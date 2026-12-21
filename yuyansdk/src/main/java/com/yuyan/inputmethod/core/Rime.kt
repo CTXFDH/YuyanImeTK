@@ -184,6 +184,13 @@ class Rime(fullCheck: Boolean) {
         @JvmStatic
         external fun exitRime()
 
+        /**
+         * 部署指定配置文件（native 侧自带能力，此前没有 Kotlin 声明）：
+         * 传入相对 rime 用户目录的文件名即可触发该方案/词库的编译。
+         */
+        @JvmStatic
+        external fun deployRimeSchemaFile(schemaFile: String?): Boolean
+
         @JvmStatic
         external fun setRimePageSize(pageSize:Int)
 

@@ -84,6 +84,12 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
     var previewKeyTextSizeOverride = 0
     var previewKeyTextSmallSizeOverride = 0
 
+    /**
+     * 真实键盘使用的高度覆盖：>0 时按这个高度测量。
+     * 14 键全拼顶部要留出 30dp 的筛选胶囊条，键盘本体只能占 skbHeight - 30dp。
+     */
+    var heightOverride = 0
+
     fun setCandidateOverlayBounds(left: Float, bottom: Float, coverLastRow: Boolean = false) {
         if (candidateOverlayLeft != left || candidateOverlayBottom != bottom || candidateOverlayCoverLastRow != coverLastRow) {
             candidateOverlayLeft = left
@@ -267,8 +273,11 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
             // 主题预览在横屏下也要按竖屏尺寸绘制，否则预览图会跟着变成横屏
             measuredWidth = (if (previewWidthOverride > 0) previewWidthOverride else instance.skbWidth) +
                 paddingLeft + paddingRight
-            measuredHeight = (if (previewHeightOverride > 0) previewHeightOverride else instance.skbHeight) +
-                paddingTop + paddingBottom
+            measuredHeight = (when {
+                previewHeightOverride > 0 -> previewHeightOverride
+                heightOverride > 0 -> heightOverride
+                else -> instance.skbHeight
+            }) + paddingTop + paddingBottom
         }
         setMeasuredDimension(measuredWidth, measuredHeight)
     }
