@@ -23,13 +23,33 @@ object Pinyin14Codec {
         for (i in REP_BY_LETTER.indices) arr['a'.code + i] = REP_BY_LETTER[i]
     }
 
-    /** 常用音节排前面，只影响「同一合并码有多种读法时」谁排先，不影响能不能打到 */
-    private const val COMMON =
-        "shi de yi bu you zai ren ta na ni shuo yao hui lai dao zhi wo ge guo he chu " +
-            "shang xia da xiao duo shao hao mei jia xin dian xing ming tian nian yue ri"
+    /**
+     * 汉语 399 个音节按真实使用频次从高到低排列（来源：Jun Da 现代汉语字频表的音节统计）。
+     * 只用来决定「同一个合并码有多种读法时谁排前面」：多个音节的读法按各自名次相加比较，
+     * 相当于用音节频次相乘做粗略打分，用得多的音节自然靠前。
+     */
+    private const val SYLLABLE_FREQ =
+        "de shi yi zhi ji bu you zhe ta ren li zai le zhong wei guo dao qi wo ge di yu he zi xiang da jian " +
+            "men wu xing er shang ke ye chu jing hui xian jiu jin sheng lai jie fa xi gong fu si jia yuan shen " +
+            "yao zheng zhu mei xin tong zuo shuo qu fang dui xiao shu cheng chang na ni hua shou yan guan hai " +
+            "qing yin hou duo xia ti dong huo jiao dan ying yang ming wen nian xie ju ba bei ru neng ci yong " +
+            "liang qian bao suo bian zhan dian hao xue xu fen dang ran wang dou bing ding jiang mian quan dai yue " +
+            "tian me gao hu kan jun fan ling wan she gu ban fei cai gan bi an zhen tai ben mu cong tou kai zui " +
+            "lian ma jue pi ri lu deng nan min liu san bai zu tu zhang gai hen que biao su ting chi wai lao ze " +
+            "chan zhao feng ya chen qie shan ping luo chuan gui shui lv mo zao zong lun kong shao cha du duan qiu " +
+            "sui tiao te zhou lei guang huan qiang nei mi gou bo tan zhuang yun gei zhuan ai kou zou han geng qin " +
+            "gen xuan lin man bie nv huang pin la pai po cun mao xun diao che lie rong chao kuai pian se tui " +
+            "kuang song hong tao sha chong a ceng lan can gang pu mai rang ku meng nong liao kao xiu ce chuang " +
+            "tang tuo suan mou pei zhun zen ne e pan qiao xiong tuan zeng peng pao huai pa hun cuo long nao kang " +
+            "ruo dun bang chou cao hei kuo chun shuang reng qun lang re nai sun miao zha nu kuan mang fou ou piao " +
+            "tie leng shei lue ao ka zan zhui heng pang zang guai luan sai kun niu ha lou juan hang nin zhuo zhai " +
+            "sa wa ken fo cu rou za ning gua shun niang nuo cui en mie die zun zhua kui rao sang chui ruan sen " +
+            "sou niao rui cang sao teng shuai bin qiong qia kua gun run pen ca tun shua nie beng diu ang zuan " +
+            "nuan weng chai zei keng seng nang eng cou pie ga cuan o miu shai chuo jiong pou nen yo shuan nue " +
+            "chuai zhuai cen"
 
     private val commonRank: Map<String, Int> by lazy {
-        COMMON.split(' ').filter { it.isNotEmpty() }
+        SYLLABLE_FREQ.split(' ').filter { it.isNotEmpty() }
             .withIndex().associate { it.value to it.index }
     }
 
@@ -52,7 +72,7 @@ object Pinyin14Codec {
             "pa pai pan pang pao pei pen peng pi pian piao pie pin ping po pou pu " +
             "qi qia qian qiang qiao qie qin qing qiong qiu qu quan que qun " +
             "ran rang rao re ren reng ri rong rou ru rua ruan rui run ruo " +
-            "sa sai san sang sao se sen seng sha shai shan shang shao she shei shen sheng shou shu shua shuai shuan shuang shui shun shuo si song sou su suan sui sun suo " +
+            "sa sai san sang sao se sen seng sha shai shan shang shao she shei shen sheng shi shou shu shua shuai shuan shuang shui shun shuo si song sou su suan sui sun suo nun zhei " +
             "ta tai tan tang tao te teng ti tian tiao tie ting tong tou tu tuan tui tun tuo " +
             "wa wai wan wang wei wen weng wo wu " +
             "xi xia xian xiang xiao xie xin xing xiong xiu xu xuan xue xun " +
@@ -198,7 +218,7 @@ object Pinyin14Codec {
             }
             val next = best[i + 1]
             if (next.size > 1) {
-                next.sortWith(compareBy({ it.foreign }, { it.score }))
+                next.sortWith(PATH_ORDER)
                 if (next.size > max) {
                     val trimmed = ArrayList(next.subList(0, max))
                     next.clear()
@@ -209,15 +229,20 @@ object Pinyin14Codec {
         val out = best[n]
         if (out.isEmpty()) return listOf(Path(null, seg, rank(seg), 0))
         // 单音节（整个段就是一次按键的展开）优先取键盘上写着的那两个字母；
-        // 多音节则纯按常用度排，让词库词频主导（你好 / 不好 这类交给候选合并去分）。
+        // 多音节按常用度排，音节数少的优先——「ni'hao」要压住「ni'ha'o」这种把一个音节拆两半的凑数读法，
+        // 否则它们会把真正的两音节读法挤出候选名额（试/是/体/育这种字就永远轮不到）。
         val single = out.all { it.sylCount <= 1 }
         return out.sortedWith(
-            if (single) compareBy({ it.foreign }, { it.score }) else compareBy { it.score }
+            if (single) compareBy({ it.foreign }, { it.score }, { it.sylCount }) else compareBy({ it.score }, { it.sylCount })
         ).take(max)
     }
+
+    /** 同名次比较：键盘字母更贴合 > 常用度 > 音节更少 */
+    private val PATH_ORDER = compareBy<Path>({ it.foreign }, { it.score }, { it.sylCount })
 
     /** 末段合并码的所有可能读音（含首选），最多 [max] 个 */
     fun tailVariants(tailCode: String, max: Int = 4): List<String> = readings(tailCode, max)
 
-    private fun rank(syllable: String): Int = commonRank[syllable] ?: 1000 + syllable.length
+    /** 音节名次（越小越常用）；表外音节统一排到最后，不影响它能不能被读到 */
+    private fun rank(syllable: String): Int = commonRank[syllable] ?: 400 + syllable.length
 }

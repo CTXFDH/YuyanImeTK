@@ -31,10 +31,18 @@ object RimeEngine {
     const val EXPRESSION_MAX_WINDOW = 4096
     /** 导入词库候选最多补几条，避免整屏被第三方词占满 */
     private const val MAX_IMPORTED_CANDIDATES = 4
-    /** 14 键：一次按键最多向引擎试几条读音（每条都要把整串拼音重打一遍进引擎，是主要开销） */
-    private const val MAX_P14_READINGS = 3
-    /** 14 键：试读音时一页候选条数（只用来取前几条做合并，越小越快） */
+    /**
+     * 14 键：一次按键最多向引擎试几条读音（每条都要把整串拼音重打一遍进引擎，是主要开销）。
+     *
+     * 一个合并码每个音节往往有 2~3 种读法（ti / tu / yi 都是 tu），只试 3 条时，
+     * 「ti'yu → 体育」这种既不含最高频音节的组合永远轮不到，所以放到 9 条把两音节的组合铺满；
+     * 每条读数的取证页同步收窄，总候选拷贝量和原来基本持平。
+     */
+    private const val MAX_P14_READINGS = 8
+    /** 14 键：试读音时一页候选条数（只用来取前几条做合并，越小越快；按读数条数摊薄） */
     private const val P14_PROBE_PAGE = 12
+    /** 14 键：所有读音合计取多少条候选来合并，摊到每条读数上 */
+    private const val P14_PROBE_BUDGET = 36
     /** 14 键：候选栏正式用的页大小（与原版一致，保证翻页够用） */
     private const val P14_UI_PAGE = 100
     private var charCase = 0x0000
@@ -92,14 +100,13 @@ object RimeEngine {
             clearP14()
             Rime.clearComposition()
             return
-        }
-        // 整串都参与多读音展开：每条读数各查一遍候选，再按名次交叉合并，
+        }        // 整串都参与多读音展开：每条读数各查一遍候选，再按名次交叉合并，
         // 于是同一个合并码的几种读法（把/吧 与 拿/那）会一起出现在候选栏里，由词频决定谁靠前。
         val inputs = Pinyin14Codec.readings(code, MAX_P14_READINGS)
         val lists = arrayOfNulls<List<CandidateListItem>>(inputs.size)
-        // 试读音时把一页候选降到 12 条：抓一次上下文就从 native 拷 100 条候选变成 12 条，
-        // 4 种读音乘下来差 30 多倍，这是之前打字卡顿的主因。
-        Rime.setPageSize(P14_PROBE_PAGE)
+        // 试读音时按条数摊薄每页候选：抓一次上下文就从 native 拷 100 条候选变成几条，
+        // 9 种读音 × 每条 4 条候选，总拷贝量和 3 种读音 × 12 条基本持平，不会退回卡顿。
+        Rime.setPageSize((P14_PROBE_BUDGET / inputs.size.coerceAtLeast(1)).coerceIn(4, P14_PROBE_PAGE))
         // 先查其它读音，首选读音留到最后灌：引擎自然停在首选读音上，
         // 省掉「查完再灌一次首选」的额外一次上下文抓取。
         for (v in inputs.indices.reversed()) {
