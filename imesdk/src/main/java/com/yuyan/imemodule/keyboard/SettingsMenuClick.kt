@@ -1,6 +1,5 @@
 package com.yuyan.imemodule.keyboard
 
-import android.widget.Toast
 import com.yuyan.imemodule.R
 import com.yuyan.imemodule.application.CustomConstant
 import com.yuyan.imemodule.application.Launcher
@@ -85,9 +84,9 @@ fun onSettingsMenuClick(inputView: InputView, skbMenuMode: SkbMenuMode) {
             KeyboardManager.instance.switchKeyboardToMain()
             inputView.resetToIdleState()
             inputView.updateCandidateBar()
-            // 回到主界面后再弹提示，且用应用级 context，避免输入法窗口重建时提示被吞掉
-            val toastText = if (wasMuted) R.string.sound_mute_canceled else R.string.sound_mute_started
-            Toast.makeText(Launcher.instance.context, toastText, Toast.LENGTH_SHORT).show()
+            // 回到主界面后再弹提示：直接画在键盘视图上，系统 Toast 在该 ROM 上看不见
+            val tipText = if (wasMuted) R.string.sound_mute_canceled else R.string.sound_mute_started
+            inputView.showTransientTip(inputView.context.getString(tipText))
         }
         SkbMenuMode.Theme -> {
             KeyboardManager.instance.switchKeyboard()

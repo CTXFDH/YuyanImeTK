@@ -372,6 +372,55 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         mComposingTagContainer.visibility = GONE
     }
 
+    private var transientTipView: TextView? = null
+    private var transientTipRunnable: Runnable? = null
+
+    /**
+     * 键盘内的轻提示：直接画在键盘视图中央，到点自动消失。
+     * 不用系统 Toast（部分 ROM 上输入法的 Toast 会被拦掉），也不拦截触摸。
+     */
+    fun showTransientTip(text: String, durationMs: Long = 1600L) {
+        if (text.isBlank()) return
+        val theme = com.yuyan.imemodule.data.theme.ThemeManager.activeTheme
+        val density = resources.displayMetrics.density
+        fun dp2(value: Int): Int = (value * density + 0.5f).toInt()
+
+        val tv = transientTipView ?: TextView(context).apply {
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14f)
+            gravity = android.view.Gravity.CENTER
+            setPadding(dp2(22), dp2(14), dp2(22), dp2(14))
+            isClickable = false
+            isFocusable = false
+            elevation = dp2(8).toFloat()
+        }.also { transientTipView = it }
+
+        tv.setTextColor(theme.keyTextColor)
+        tv.background = android.graphics.drawable.GradientDrawable().apply {
+            cornerRadius = dp2(14).toFloat()
+            setColor(theme.keyboardColor)
+            setStroke(dp2(1), (theme.keyTextColor and 0x00FFFFFF) or 0x33000000)
+        }
+        tv.text = text
+        tv.visibility = VISIBLE
+        if (tv.parent == null) {
+            val lp = RelativeLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { addRule(RelativeLayout.CENTER_IN_PARENT) }
+            mSkbRoot.addView(tv, lp)
+        } else {
+            tv.bringToFront()
+        }
+
+        transientTipRunnable?.let { mSkbRoot.removeCallbacks(it) }
+        val hide = Runnable {
+            transientTipView?.visibility = GONE
+            transientTipRunnable = null
+        }
+        transientTipRunnable = hide
+        mSkbRoot.postDelayed(hide, durationMs)
+    }
+
     override fun onCandidateChanged() {
         updateCandidateBar()
         onCandidateChangedRest()
