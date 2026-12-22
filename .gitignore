@@ -20,3 +20,6 @@ keystore/keystore.properties
 *.dm
 output-metadata.json
 
+# 本地一次性生成脚本，不入库
+/tools/pinyin14/
+
