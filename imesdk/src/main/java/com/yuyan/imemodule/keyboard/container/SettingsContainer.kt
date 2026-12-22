@@ -240,16 +240,16 @@ class SettingsContainer(context: Context, inputView: InputView) : BaseContainer(
         )
         funItems.add(
             SkbFunItem(
-                mContext.getString(R.string.keyboard_name_cn26),
-                R.drawable.selece_input_mode_py26,
-                SkbMenuMode.Pinyin26Jian
+                mContext.getString(R.string.keyboard_name_pinyin_14),
+                R.drawable.selece_input_mode_lx17,
+                SkbMenuMode.Pinyin14
             )
         )
         funItems.add(
             SkbFunItem(
-                "语音输入",
-                R.drawable.ic_menu_voice,
-                SkbMenuMode.VoiceInput
+                mContext.getString(R.string.keyboard_name_cn26),
+                R.drawable.selece_input_mode_py26,
+                SkbMenuMode.Pinyin26Jian
             )
         )
         val doublePYSchemaMode = AppPrefs.getInstance().input.doublePYSchemaMode.getValue()
@@ -285,16 +285,17 @@ class SettingsContainer(context: Context, inputView: InputView) : BaseContainer(
 
         funItems.add(
             SkbFunItem(
-                mContext.getString(R.string.keyboard_name_pinyin_14),
-                R.drawable.selece_input_mode_lx17,
-                SkbMenuMode.Pinyin14
+                mContext.getString(R.string.keyboard_name_stroke),
+                R.drawable.selece_input_mode_stroke,
+                SkbMenuMode.PinyinStroke
             )
         )
         funItems.add(
             SkbFunItem(
-                mContext.getString(R.string.keyboard_name_stroke),
-                R.drawable.selece_input_mode_stroke,
-                SkbMenuMode.PinyinStroke
+                // 面板上叫「语音键盘」，与工具栏菜单里的「语音输入」区分
+                mContext.getString(R.string.keyboard_name_voice),
+                R.drawable.ic_menu_voice,
+                SkbMenuMode.VoiceInput
             )
         )
         funItems.add(
