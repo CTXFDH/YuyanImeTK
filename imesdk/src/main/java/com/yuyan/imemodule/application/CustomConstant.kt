@@ -17,7 +17,9 @@ object CustomConstant {
         }
     const val SCHEMA_ZH_T9 = "t9_pinyin" // 拼音九键
     const val SCHEMA_ZH_QWERTY = "pinyin" // 拼音全键
-    const val SCHEMA_ZH_PINYIN14 = "pinyin14" // 拼音14键（每格两个字母，走合并键编码，与九键同为词库消歧）
+    // 拼音14键：每格两字母，点左/右半区分别上屏两个字母，键码仍然是标准 a-z 单字母，
+    // 因此直接复用原版全拼方案与主词库（pinyin），不再单独存 prism/table。
+    const val SCHEMA_ZH_PINYIN14 = SCHEMA_ZH_QWERTY
 
     const val SCHEMA_EN = "english"         // 英语方案
     const val SCHEMA_ZH_DOUBLE_FLYPY = "double_pinyin_" // 小鹤双拼
@@ -33,7 +35,7 @@ object CustomConstant {
     fun isLx17Schema(schemaId: String?): Boolean =
         schemaId == SCHEMA_ZH_DOUBLE_LX17 || schemaId == SCHEMA_ZH_DOUBLE_GEADAO
 
-    const val CURRENT_RIME_DICT_DATA_VERSIOM = 20261224
+    const val CURRENT_RIME_DICT_DATA_VERSIOM = 20261226
     const val YUYAN_IME_REPO = "https://github.com/kuangru52/YuyanImeK"
     const val ORIGINAL_YUYAN_REPO = "https://github.com/gurecn/YuyanIme"
     const val XIME_REPO = "https://github.com/ximeiorg/Xime"

@@ -28,6 +28,10 @@ class Launcher {
 
     private fun currentInit() {
         AppPrefs.init(PreferenceManager.getDefaultSharedPreferences(context))
+        // 老版本用独立方案 pinyin14 承载 14 键，现已并入 pinyin，迁移掉历史偏好避免空方案
+        if (AppPrefs.getInstance().internal.pinyinModeRime.getValue() == "pinyin14") {
+            AppPrefs.getInstance().internal.pinyinModeRime.setValue(CustomConstant.SCHEMA_ZH_QWERTY)
+        }
         // 内置主题释放必须在 ThemeManager 首次扫描主题目录之前完成
         BundledThemes.prepare(context)
         ThemeManager.init(context.resources.configuration)
@@ -77,29 +81,15 @@ class Launcher {
             }
         }
         if (schema == CustomConstant.SCHEMA_ZH_PINYIN14) {
-            // 14 键用一套精简过的独立码表（prism 约 125KB、table 约 14MB），
-            // prism 决定「合并键码 → 音节编号」，table 按同一套编号存词条，
-            // 两者必须成对同源；体积对不上就整对重放，避免老版本 61MB 旧表
-            // 或半成品组合导致「有编码、候选空白」。
+            // 14 键现在与全拼共用原版 pinyin 方案和主词库，不再需要任何独立码表。
+            // 历史上装过的 pinyin14.* 与误放根目录的方案文件全部清掉，避免引擎读到旧编号表。
             val dictPath = CustomConstant.RIME_DICT_PATH
-            val prism = File(dictPath, "build/pinyin14.prism.bin")
-            val table = File(dictPath, "build/pinyin14.table.bin")
-            // 精确比对体积：prism 的版本头（Rime::Prism/3.0 vs /5.0）决定设备能否加载，
-            // 尺寸只差几十字节区间判断识别不出来，这里必须严格相等，不符就重放。
-            val prismOk = prism.exists() && prism.length() == PINYIN14_PRISM_SIZE
-            if (!prismOk) {
-                prism.delete()
-                copyFileOrDir(context, "rime", "build/pinyin14.prism.bin", dictPath, true)
-            }
-            val tableOk = table.exists() && table.length() == PINYIN14_TABLE_SIZE
-            if (!tableOk) {
-                table.delete()
-                copyFileOrDir(context, "rime", "build/pinyin14.table.bin", dictPath, true)
-            }
-            val schemaFile = File(dictPath, "pinyin14.schema.yaml")
-            if (!schemaFile.exists() || schemaFile.length() == 0L) {
-                copyFileOrDir(context, "rime", "pinyin14.schema.yaml", dictPath, true)
-            }
+            listOf(
+                "build/pinyin14.prism.bin",
+                "build/pinyin14.table.bin",
+                "build/pinyin14.schema.yaml",
+                "pinyin14.schema.yaml"
+            ).forEach { path -> File(dictPath, path).delete() }
         }
         if (schema == CustomConstant.SCHEMA_ZH_STROKE) {            val dictPath = CustomConstant.RIME_DICT_PATH
             val strokePrism = File(dictPath, "build/stroke.prism.bin")
@@ -200,10 +190,6 @@ class Launcher {
         /** 上游原版 stroke.prism.bin 约 11MB；过小是残缺精简版，过大是老版本 40MB 那份，都要重放 */
         private const val STROKE_PRISM_MIN_SIZE = 9L * 1024 * 1024
         private const val STROKE_PRISM_MAX_SIZE = 20L * 1024 * 1024
-
-        /** 14 键精简码表：prism 127,600B（Rime::Prism/3.0）、table 14,279,968B（Rime::Table/4.0），必须成对同源 */
-        private const val PINYIN14_PRISM_SIZE = 127600L
-        private const val PINYIN14_TABLE_SIZE = 14279968L
 
         @SuppressLint("StaticFieldLeak")
         val instance = Launcher()
