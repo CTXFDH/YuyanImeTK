@@ -100,6 +100,35 @@ class Rime(fullCheck: Boolean) {
             updateContext()
         }
 
+        /**
+         * 只把按键送进引擎、不抓上下文。
+         * 每次抓上下文都会把整页候选（默认 100 条）从 native 拷成对象，
+         * 14 键要一次性灌好几条读音，逐键抓会白白造出成百上千个对象、直接卡 UI。
+         */
+        @JvmStatic
+        fun processKeyQuiet(keycode: Int, mask: Int): Boolean {
+            if (keycode <= 0 || keycode == 0xffffff) return false
+            return processRimeKey(keycode, mask)
+        }
+
+        /** 只清组合、不抓上下文 */
+        @JvmStatic
+        fun clearCompositionQuiet() {
+            clearRimeComposition()
+        }
+
+        /** 批量灌完拼音后统一抓一次上下文 */
+        @JvmStatic
+        fun refreshContext() = updateContext()
+
+        /** 调整一页候选条数：14 键试读音时先调小，省掉一次拷上百条候选的开销 */
+        fun setPageSize(size: Int) = setRimePageSize(size)
+
+        /** 最近一次抓到的上下文（不触发 native 调用） */
+        @JvmStatic
+        val cachedContext: RimeContext?
+            get() = mContext
+
         @JvmStatic
         fun selectCandidate(index: Int): Boolean {
             return selectRimeCandidate(index).also {

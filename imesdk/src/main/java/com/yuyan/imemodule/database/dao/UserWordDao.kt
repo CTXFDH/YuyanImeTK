@@ -32,6 +32,10 @@ interface UserWordDao : BaseDao<UserWord> {
     @Query("SELECT * FROM user_word WHERE isEnabled = 1 AND fileName != '' AND (schema = '全部方案' OR schema LIKE '%' || :layoutName || '%') AND (LOWER(REPLACE(pinyin, ' ', '')) = LOWER(:py) OR LOWER(pinyinHead) = LOWER(:py) OR t9 = :py OR word = :py) ORDER BY frequency DESC, time DESC")
     fun queryImportedExactByLayout(py: String, layoutName: String): List<UserWord>
 
+    /** 有没有导入过第三方词库的词；没有的话按键时可直接跳过整张表的 LIKE 扫描 */
+    @Query("SELECT EXISTS(SELECT 1 FROM user_word WHERE isEnabled = 1 AND fileName != '')")
+    fun hasImportedWords(): Boolean
+
     @Query("DELETE FROM user_word WHERE id = :id")
     fun deleteById(id: Long)
 

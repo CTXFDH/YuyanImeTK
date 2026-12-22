@@ -96,6 +96,18 @@ android {
         debug {
             applicationIdSuffix ".yuyankt"
             resValue "string", "app_name", "语燕输入法Kt"
+            // 性能对照用：-PperfProbe 编出来的仍是 debug 变体（debug 签名、可直接装），
+            // 但关掉 debuggable，让 ART 走和正式包一样的编译/优化档位，用来判断"卡"是不是 debug 模式导致的
+            if (project.hasProperty("perfProbe")) {
+                debuggable false
+            }
+            // -PperfFull：和正式包同档位（R8 压缩 + 资源裁剪 + 非 debuggable），但仍用 debug 签名，能直接装
+            if (project.hasProperty("perfFull")) {
+                minifyEnabled true
+                shrinkResources true
+                debuggable false
+                proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard.cfg'
+            }
             if (signingConfigs.release.storeFile != null) {
                 signingConfig signingConfigs.release
             }

@@ -15,23 +15,13 @@ package com.yuyan.inputmethod.util
  */
 object Pinyin14Codec {
 
-    /** 字母 → 所在格的代表字母 */
-    private val REP: Map<Char, Char> = mapOf(
-        'q' to 'q', 'w' to 'q',
-        'e' to 'e', 'r' to 'e',
-        't' to 't', 'y' to 't',
-        'u' to 'u', 'i' to 'u',
-        'o' to 'o', 'p' to 'o',
-        'a' to 'a', 's' to 'a',
-        'd' to 'd', 'f' to 'd',
-        'g' to 'g', 'h' to 'g',
-        'j' to 'j', 'k' to 'j',
-        'l' to 'l',
-        'z' to 'z', 'x' to 'z',
-        'c' to 'c', 'v' to 'c',
-        'b' to 'b', 'n' to 'b',
-        'm' to 'm'
-    )
+    /** 字母 → 所在格的代表字母（按 a..z 顺序写死，查表 O(1)，不建 HashMap） */
+    private const val REP_BY_LETTER = "abcdedggujjlbmboqeatucqztz"
+
+    private val REP: CharArray = CharArray(128).also { arr ->
+        for (i in arr.indices) arr[i] = i.toChar()
+        for (i in REP_BY_LETTER.indices) arr['a'.code + i] = REP_BY_LETTER[i]
+    }
 
     /** 常用音节排前面，只影响「同一合并码有多种读法时」谁排先，不影响能不能打到 */
     private const val COMMON =
@@ -73,19 +63,49 @@ object Pinyin14Codec {
         SYLLABLE_TEXT.split(' ').filter { it.isNotEmpty() }
     }
 
+    /** 与 [syllables] 一一对应的合并码，避免每次都重新算 */
+    private val syllableCodes: List<String> by lazy { syllables.map { merged(it) } }
+
     /** 合并码 → 该码对应的全部音节（一个码本来就有多种读法，比如 ba 就是 ba 与 na） */
     private val codeToSyllables: Map<String, List<String>> by lazy {
-        val map = HashMap<String, MutableList<String>>()
-        for (s in syllables) {
-            map.getOrPut(merged(s)) { ArrayList() }.add(s)
+        val map = HashMap<String, MutableList<String>>(512)
+        syllableCodes.forEachIndexed { idx, code ->
+            map.getOrPut(code) { ArrayList(2) }.add(syllables[idx])
         }
         map
+    }
+
+    /** 合并码前缀 → 该前缀为末段时最合适的一个音节（末位半个音节时用） */
+    private val partialSyllable: Map<String, String> by lazy {
+        val map = HashMap<String, String>(512)
+        syllableCodes.forEachIndexed { idx, code ->
+            for (len in 1..code.length) {
+                val prefix = code.substring(0, len)
+                val old = map[prefix]
+                if (old == null || rank(syllables[idx]) < rank(old)) map[prefix] = syllables[idx]
+            }
+        }
+        map
+    }
+
+    /** 合并码 → 读数结果缓存（打错一位回退、切换布局时能直接命中） */
+    private val readingCache = object : LinkedHashMap<String, List<String>>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<String>>?) = size > 64
+    }
+
+    /** 首次调用会建码表（约几十毫秒），在输入法启动时空跑一次，别让第一下按键承担 */
+    fun prewarm() {
+        codeToSyllables.size
+        partialSyllable.size
     }
 
     /** 音节 → 合并码 */
     fun merged(pinyin: String): String {
         val sb = StringBuilder(pinyin.length)
-        for (c in pinyin) sb.append(REP[c] ?: c)
+        for (c in pinyin) {
+            val i = c.code
+            sb.append(if (i < REP.size) REP[i] else c)
+        }
         return sb.toString()
     }
 
@@ -99,6 +119,8 @@ object Pinyin14Codec {
      */
     fun readings(code: String, max: Int = 6): List<String> {
         if (code.isEmpty()) return listOf("")
+        val cacheKey = "$max|$code"
+        synchronized(readingCache) { readingCache[cacheKey] }?.let { return it }
         var acc: List<Path>? = null
         for (seg in code.split('\'')) {
             val opts = segmentOptions(seg, max * 3)
@@ -108,73 +130,87 @@ object Pinyin14Codec {
                 opts
             } else {
                 prev.flatMap { a ->
+                    val head = a.text
                     opts.map { o ->
-                        val sep = if (a.text.isEmpty() || o.text.isEmpty()) "" else "'"
-                        Path(a.text + sep + o.text, a.score + o.score, a.foreign + o.foreign)
+                        val ot = o.text
+                        val sep = if (head.isEmpty() || ot.isEmpty()) "" else "'"
+                        Path(null, head + sep + ot, a.score + o.score, a.foreign + o.foreign)
                     }
                 }.sortedBy { it.score }
             }
             if (acc.size > max) acc = acc.take(max)
         }
-        return acc?.map { it.text }?.ifEmpty { listOf("") } ?: listOf("")
+        val result = acc?.map { it.text }?.ifEmpty { listOf("") } ?: listOf("")
+        synchronized(readingCache) { readingCache[cacheKey] = result }
+        return result
     }
 
-    private class Path(val text: String, val score: Int, val foreign: Int)
+    /**
+     * 一条读法：用父链挂着音节，只有真正要输出时才拼字符串。
+     * 之前每扩展一步就拼一次整串，7 个字母时要拼上千次，是打字卡顿的大头。
+     */
+    private class Path(val parent: Path?, val syl: String, val score: Int, val foreign: Int) {
+        val sylCount: Int = (parent?.sylCount ?: 0) + 1
+        val letterCount: Int = (parent?.letterCount ?: 0) + syl.length
+        val text: String by lazy {
+            val head = parent?.text ?: ""
+            when {
+                head.isEmpty() -> syl
+                syl.isEmpty() -> head
+                else -> head + "'" + syl
+            }
+        }
+    }
 
     /** 一个分词段的所有可能读数（DP，最多保留 [max] 条；音节之间补 ' 避免引擎切错） */
     private fun segmentOptions(seg: String, max: Int): List<Path> {
-        if (seg.isEmpty()) return listOf(Path("", 0, 0))
+        if (seg.isEmpty()) return listOf(Path(null, "", 0, 0))
         val n = seg.length
-        val best = Array(n + 1) { ArrayList<Path>() }
-        best[0].add(Path("", 0, 0))
+        val best = Array(n + 1) { ArrayList<Path>(max) }
+        best[0].add(Path(null, "", 0, 0))
         for (i in 0 until n) {
-            if (best[i].isEmpty()) continue
+            val here = best[i]
+            if (here.isEmpty()) continue
             val limit = minOf(6, n - i)
             for (len in 1..limit) {
                 val code = seg.substring(i, i + len)
                 val full = codeToSyllables[code]
                 if (full != null) {
                     for (s in full) {
-                        for (p in best[i]) {
-                            best[i + len].add(
-                                Path(
-                                    if (p.text.isEmpty()) s else p.text + "'" + s,
-                                    p.score + rank(s),
-                                    p.foreign + if (s == code) 0 else 1
-                                )
-                            )
+                        val sc = rank(s)
+                        val fo = if (s == code) 0 else 1
+                        for (p in here) {
+                            if (p.sylCount >= max) continue
+                            best[i + len].add(Path(p, s, p.score + sc, p.foreign + fo))
                         }
                     }
                 } else if (i + len == n) {
                     // 末位半个音节：按已打长度截断，字母本身就是代表码，不算外来读音
-                    val partial = syllables.asSequence()
-                        .filter { merged(it).startsWith(code) }
-                        .minByOrNull { rank(it) }
+                    val partial = partialSyllable[code]
                     if (partial != null) {
-                        for (p in best[i]) {
-                            best[i + len].add(
-                                Path(
-                                    if (p.text.isEmpty()) code else p.text + "'" + code,
-                                    p.score + rank(partial),
-                                    p.foreign
-                                )
-                            )
+                        val sc = rank(partial)
+                        for (p in here) {
+                            if (p.sylCount >= max) continue
+                            best[i + len].add(Path(p, code, p.score + sc, p.foreign))
                         }
                     }
                 }
             }
-            best[i + 1].sortWith(compareBy({ it.foreign }, { it.score }))
-            if (best[i + 1].size > max) {
-                val trimmed = ArrayList(best[i + 1].subList(0, max))
-                best[i + 1].clear()
-                best[i + 1].addAll(trimmed)
+            val next = best[i + 1]
+            if (next.size > 1) {
+                next.sortWith(compareBy({ it.foreign }, { it.score }))
+                if (next.size > max) {
+                    val trimmed = ArrayList(next.subList(0, max))
+                    next.clear()
+                    next.addAll(trimmed)
+                }
             }
         }
         val out = best[n]
-        if (out.isEmpty()) return listOf(Path(seg, rank(seg), 0))
+        if (out.isEmpty()) return listOf(Path(null, seg, rank(seg), 0))
         // 单音节（整个段就是一次按键的展开）优先取键盘上写着的那两个字母；
         // 多音节则纯按常用度排，让词库词频主导（你好 / 不好 这类交给候选合并去分）。
-        val single = out.all { it.text.length == seg.length }
+        val single = out.all { it.sylCount <= 1 }
         return out.sortedWith(
             if (single) compareBy({ it.foreign }, { it.score }) else compareBy { it.score }
         ).take(max)

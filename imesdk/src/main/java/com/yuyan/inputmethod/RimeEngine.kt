@@ -31,8 +31,12 @@ object RimeEngine {
     const val EXPRESSION_MAX_WINDOW = 4096
     /** 导入词库候选最多补几条，避免整屏被第三方词占满 */
     private const val MAX_IMPORTED_CANDIDATES = 4
-    /** 14 键：一次按键最多向引擎试几条读音 */
-    private const val MAX_P14_READINGS = 8
+    /** 14 键：一次按键最多向引擎试几条读音（每条都要把整串拼音重打一遍进引擎，是主要开销） */
+    private const val MAX_P14_READINGS = 3
+    /** 14 键：试读音时一页候选条数（只用来取前几条做合并，越小越快） */
+    private const val P14_PROBE_PAGE = 12
+    /** 14 键：候选栏正式用的页大小（与原版一致，保证翻页够用） */
+    private const val P14_UI_PAGE = 100
     private var charCase = 0x0000
 
     // ── 14 键全拼（合并键）状态 ───────────────────────────────────────────
@@ -61,18 +65,21 @@ object RimeEngine {
 
     /** 把整串拼音重新灌进引擎（先清空组合，避免残留编码） */
     private fun setEngineInput(input: String) {
-        Rime.clearComposition()
+        // 逐键灌拼音时不要每键都抓一次上下文：那会把整页候选从 native 拷成对象，
+        // 14 键一次按键要试几条读音，逐键抓就是成百上千个临时对象，打字必然掉帧。
+        Rime.clearCompositionQuiet()
         rawTyped.setLength(0)
         for (ch in input) {
-            Rime.processKey(ch.code, 0)
+            Rime.processKeyQuiet(ch.code, 0)
             rawTyped.append(ch)
         }
+        Rime.refreshContext()
     }
 
     /** 取某个拼音串的引擎候选 */
     private fun queryCandidates(input: String): List<CandidateListItem> {
         setEngineInput(input)
-        return Rime.getRimeContext()?.candidates?.asList() ?: emptyList()
+        return Rime.cachedContext?.candidates?.asList() ?: emptyList()
     }
 
     /**
@@ -89,12 +96,21 @@ object RimeEngine {
         // 整串都参与多读音展开：每条读数各查一遍候选，再按名次交叉合并，
         // 于是同一个合并码的几种读法（把/吧 与 拿/那）会一起出现在候选栏里，由词频决定谁靠前。
         val inputs = Pinyin14Codec.readings(code, MAX_P14_READINGS)
-        val lists = inputs.map { queryCandidates(it) }
+        val lists = arrayOfNulls<List<CandidateListItem>>(inputs.size)
+        // 试读音时把一页候选降到 12 条：抓一次上下文就从 native 拷 100 条候选变成 12 条，
+        // 4 种读音乘下来差 30 多倍，这是之前打字卡顿的主因。
+        Rime.setPageSize(P14_PROBE_PAGE)
+        // 先查其它读音，首选读音留到最后灌：引擎自然停在首选读音上，
+        // 省掉「查完再灌一次首选」的额外一次上下文抓取。
+        for (v in inputs.indices.reversed()) {
+            lists[v] = queryCandidates(inputs[v])
+        }
+        Rime.setPageSize(P14_UI_PAGE)
         val merged = ArrayList<Triple<String, Int, Int>>()
-        val maxRank = lists.maxOfOrNull { it.size } ?: 0
+        val maxRank = lists.maxOfOrNull { it?.size ?: 0 } ?: 0
         for (rank in 0 until maxRank) {
             for (v in lists.indices) {
-                val item = lists[v].getOrNull(rank) ?: continue
+                val item = lists[v]?.getOrNull(rank) ?: continue
                 if (!isP14Candidate(item.text)) continue
                 if (merged.any { it.first == item.text }) continue
                 merged.add(Triple(item.text, v, rank))
@@ -102,9 +118,6 @@ object RimeEngine {
         }
         p14Inputs = inputs
         p14Merged = merged
-        // 引擎最终停在首选读音上，保证「空格/回车上屏首选」与列表第一条一致
-        setEngineInput(inputs.firstOrNull() ?: "")
-        android.util.Log.d("P14", "code=$code inputs=$inputs comp=${Rime.compositionText} cand=${merged.take(8).map { it.first }}")
     }
 
     /** 14 键下过滤掉引擎对「未成音节编码」的英文/符号回显（B、N、🅱️、8️⃣ 这种），只留真候选 */
@@ -120,6 +133,8 @@ object RimeEngine {
     fun init() {
         Rime.getInstance(false)
         syncPrivacyMode()
+        // 14 键的合并码表是懒建的，几十毫秒；放后台先建好，别让第一下按键承担
+        Thread { runCatching { Pinyin14Codec.prewarm() } }.apply { isDaemon = true }.start()
     }
 
     fun selectSchema(mod: String): Boolean {
@@ -475,8 +490,12 @@ object RimeEngine {
                 composition = composition.uppercase(Locale.ENGLISH)
             }
             else -> {
-                for (item in showCandidates) item.text = item.text.lowercase(Locale.ENGLISH)
-                composition = composition.lowercase(Locale.ENGLISH)
+                // 候选一页 100 条，逐条 lowercase 每键要新建上百个字符串（大量临时对象、GC 抖动）。
+                // 拼音候选本来就没有大写，先整体看一眼，没有大写就整段跳过。
+                if (showCandidates.any { c -> c.text.any { it.isUpperCase() } }) {
+                    for (item in showCandidates) item.text = item.text.lowercase(Locale.ENGLISH)
+                }
+                if (composition.any { it.isUpperCase() }) composition = composition.lowercase(Locale.ENGLISH)
             }
         }
         showComposition = composition

@@ -20,10 +20,18 @@ import java.util.concurrent.ConcurrentHashMap
 object CustomEngine {
 
     private val importedWordCache = ConcurrentHashMap<String, List<String>>()
+    /** 有没有导入过第三方词库，null 表示还没查过；没有的话按键时连库都不用碰 */
+    private var hasImportedWords: Boolean? = null
 
     fun clearCache() {
         importedWordCache.clear()
+        hasImportedWords = null
     }
+
+    private fun ensureHasImportedWords(): Boolean =
+        hasImportedWords ?: runCatching {
+            DataBaseKT.instance.userWordDao().hasImportedWords()
+        }.getOrDefault(true).also { hasImportedWords = it }
 
     /**
      * 根据输入拼音文本估计音节数：按元音串出现次数计，9 键的数字串按每 3 位一个音节粗估。
@@ -46,6 +54,9 @@ object CustomEngine {
     }
 
     fun processImportedWords(text: String): MutableList<String> {
+        // 没导入过词库就别查了：这条 SQL 带 LOWER(REPLACE(...)) + LIKE，用不上索引，
+        // 每敲一个键都要全表扫一遍，正是 26 键/9 键打字发涩的来源之一。
+        if (!ensureHasImportedWords()) return mutableListOf()
         val cleanText = text.replace("'", "").replace(" ", "").trim()
         if (cleanText.isEmpty()) return mutableListOf()
 

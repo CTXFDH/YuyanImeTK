@@ -28,13 +28,20 @@ import splitties.dimensions.dp
 class CandidatesBarAdapter(context: Context?) :
     RecyclerView.Adapter<CandidatesBarAdapter.SymbolHolder>() {
     private val inflater: LayoutInflater
+    private val appContext: Context? = context
     private var mOnItemClickListener: OnRecyclerItemClickListener? = null
     private var mActiveCandNo:Int = 0
     private var overrideTheme: Theme? = null
+    /** 样式版本：主题/字体变化时 +1，候选项只有版本变了才重新套样式 */
+    private var styleVersion = 0
+    private var typefaceVersion = -1
+    private var cachedTypeface: android.graphics.Typeface? = null
+    private var styleFontSize = -1f
     var activeTheme: Theme
         get() = overrideTheme ?: ThemeManager.activeTheme
         set(value) {
             overrideTheme = value
+            styleVersion++
         }
     fun setOnItemClickLitener(mOnItemClickLitener: OnRecyclerItemClickListener?) {
         mOnItemClickListener = mOnItemClickLitener
@@ -76,59 +83,45 @@ class CandidatesBarAdapter(context: Context?) :
 
     override fun onBindViewHolder(holder: SymbolHolder, position: Int) {
         if (DictDecoder.isCandidatesEmpty || (position !in DictDecoder.candidates.indices)) return
-        holder.textView.text = DictDecoder.candidates[position].text
-        holder.textView.setTextSize(TypedValue.COMPLEX_UNIT_SP, instance.candidateTextSize)
-        val customTypeface = com.yuyan.imemodule.data.theme.CustomFontManager.getTypeface(holder.textView.context)
-        holder.textView.typeface = customTypeface ?: android.graphics.Typeface.DEFAULT
+        val text = DictDecoder.candidates[position].text
+        // setText 的文本没变就不要重设：TextView 一旦重设就会 invalidate，每键白画一遍
+        if (holder.textView.text.toString() != text) holder.textView.text = text
 
         val view = holder.textView
-        val lp = view.layoutParams as? ViewGroup.MarginLayoutParams
-
         val activePosition = if (mActiveCandNo > 0) mActiveCandNo - 1 else 0
+        val isActive = position == activePosition
 
-        if (position == activePosition) {
-            view.background = getActiveBgDrawable(activeTheme.candidateActiveBackgroundColor, view.dp(6f))
-            view.setPadding(view.dp(12f).toInt(), 0, view.dp(12f).toInt(), 0)
-            lp?.let {
-                val verticalMargin = view.dp(5f).toInt()
-                val sideMargin = view.dp(4f).toInt()
-                it.setMargins(sideMargin, verticalMargin, sideMargin, verticalMargin)
-                view.layoutParams = it
+        // 字号 / 字体 / 内边距 / 外边距这些"样式"以前每个按键、每个可见项都重设一遍，
+        // 每设一次都会触发 requestLayout，于是每敲一下键整条候选栏都要重新测量布局，
+        // 这正是一边打字一边掉帧的主因。样式只在变化时应用一次。
+        if (holder.appliedStyleVersion != styleVersion || holder.appliedActive != isActive) {
+            if (typefaceVersion != styleVersion) {
+                typefaceVersion = styleVersion
+                cachedTypeface = appContext?.let { com.yuyan.imemodule.data.theme.CustomFontManager.getTypeface(it) }
             }
-        } else {
-            view.background = null
-            view.setPadding(view.dp(10f).toInt(), 0, view.dp(10f).toInt(), 0)
-            lp?.let {
-                it.setMargins(0, 0, 0, 0)
-                view.layoutParams = it
+            holder.appliedStyleVersion = styleVersion
+            holder.appliedActive = isActive
+            holder.textView.setTextSize(TypedValue.COMPLEX_UNIT_SP, instance.candidateTextSize)
+            holder.textView.typeface = cachedTypeface ?: android.graphics.Typeface.DEFAULT
+            val lp = view.layoutParams as? ViewGroup.MarginLayoutParams
+            if (isActive) {
+                view.background = getActiveBgDrawable(activeTheme.candidateActiveBackgroundColor, view.dp(6f))
+                view.setPadding(view.dp(12f).toInt(), 0, view.dp(12f).toInt(), 0)
+                lp?.let {
+                    val verticalMargin = view.dp(5f).toInt()
+                    val sideMargin = view.dp(4f).toInt()
+                    it.setMargins(sideMargin, verticalMargin, sideMargin, verticalMargin)
+                    view.layoutParams = it
+                }
+            } else {
+                view.background = null
+                view.setPadding(view.dp(10f).toInt(), 0, view.dp(10f).toInt(), 0)
+                lp?.let {
+                    it.setMargins(0, 0, 0, 0)
+                    view.layoutParams = it
+                }
             }
-        }
-
-        view.setTextColor(activeTheme.candidateTextColor)
-        if (mOnItemClickListener != null) {
-            view.setOnClickListener { v: View? ->
-                mOnItemClickListener!!.onItemClick(this@CandidatesBarAdapter, v, position)
-            }
-        }
-        // 长按删除候选栏词条：按原版语燕的逻辑走——只允许删用户词典里的词
-        view.setOnLongClickListener {
-            val currentPosition = holder.bindingAdapterPosition
-            if (currentPosition == RecyclerView.NO_POSITION || DictDecoder.isAssociate) return@setOnLongClickListener false
-            val word = DictDecoder.getCandidate(currentPosition)?.text.orEmpty().trim()
-            if (word.isBlank()) return@setOnLongClickListener false
-
-            val source = resolveDeletableSource(currentPosition, word)
-            if (source == null) {
-                // 系统词库 / 导入词库里的词，原版就是一句提示，不给删
-                Toast.makeText(view.context, R.string.user_dict_candidate_not_deletable, Toast.LENGTH_SHORT).show()
-                return@setOnLongClickListener true
-            }
-
-            // 确认框和位置都照原版：非聚焦 PopupWindow，以键盘视图为中心弹出
-            UserDictCandidateDeleter.confirmDelete(findKeyboardAnchor(view), word) {
-                performDeleteCandidate(word, source)
-            }
-            true
+            view.setTextColor(activeTheme.candidateTextColor)
         }
     }
 
@@ -224,13 +217,50 @@ class CandidatesBarAdapter(context: Context?) :
     fun notifyChanged() {
         // 候选栏重绘（继续打字、翻页、上屏）时顺手收起确认框，避免它挂在一个已经不存在的候选上
         UserDictCandidateDeleter.dismiss()
+        // 字号在设置里改过时让候选项重新套一次样式（平时不重排）
+        val size = instance.candidateTextSize
+        if (size != styleFontSize) {
+            styleFontSize = size
+            styleVersion++
+        }
         notifyDataSetChanged()
     }
 
     inner class SymbolHolder(view: View) : RecyclerView.ViewHolder(view) {
         var textView: EmojiTextView = view.findViewById(R.id.gv_candidates_bar_item)
+        /** 已经套过的样式版本 / 是否高亮，用来避免每次 bind 都重设样式触发重排 */
+        var appliedStyleVersion: Int = -1
+        var appliedActive: Boolean? = null
+
         init {
             textView.setTextColor(activeTheme.candidateTextColor)
+            // 点击/长按只挂一次，别在每个按键的 bind 里新建闭包
+            textView.setOnClickListener { v ->
+                val pos = bindingAdapterPosition
+                if (pos == RecyclerView.NO_POSITION) return@setOnClickListener
+                mOnItemClickListener?.onItemClick(this@CandidatesBarAdapter, v, pos)
+            }
+            textView.setOnLongClickListener {
+                val currentPosition = bindingAdapterPosition
+                if (currentPosition == RecyclerView.NO_POSITION || DictDecoder.isAssociate) {
+                    return@setOnLongClickListener false
+                }
+                val word = DictDecoder.getCandidate(currentPosition)?.text.orEmpty().trim()
+                if (word.isBlank()) return@setOnLongClickListener false
+
+                val source = resolveDeletableSource(currentPosition, word)
+                if (source == null) {
+                    // 系统词库 / 导入词库里的词，原版就是一句提示，不给删
+                    Toast.makeText(textView.context, R.string.user_dict_candidate_not_deletable, Toast.LENGTH_SHORT).show()
+                    return@setOnLongClickListener true
+                }
+
+                // 确认框和位置都照原版：非聚焦 PopupWindow，以键盘视图为中心弹出
+                UserDictCandidateDeleter.confirmDelete(findKeyboardAnchor(textView), word) {
+                    performDeleteCandidate(word, source)
+                }
+                true
+            }
         }
     }
 }
