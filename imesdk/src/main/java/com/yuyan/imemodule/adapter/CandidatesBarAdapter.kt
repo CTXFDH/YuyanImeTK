@@ -214,7 +214,20 @@ class CandidatesBarAdapter(context: Context?) :
         mActiveCandNo = activeCandNo
     }
 
-    fun notifyChanged() {
+    /** 上一次真正刷给 RecyclerView 的内容快照：文本 + 注释 + 高亮项 */
+    private var lastSnapshot: ArrayList<String>? = null
+    private var lastActive: Int = -1
+    private val snapshotBuffer = ArrayList<String>(32)
+
+    /**
+     * 刷新候选栏。
+     *
+     * 一次按键里 [com.yuyan.imemodule.view.CandidatesBar.showCandidates] 会多次调到这里，
+     * 而候选内容往往是同一个。以前每次都 notifyDataSetChanged，等于每键把可见项全量解绑重绑
+     * 好几遍（实测占到每键 10~25ms），这是「打字发滞」的主要来源。
+     * 现在只有内容/高亮真的变了才刷。
+     */
+    fun notifyChanged(force: Boolean = false) {
         // 候选栏重绘（继续打字、翻页、上屏）时顺手收起确认框，避免它挂在一个已经不存在的候选上
         UserDictCandidateDeleter.dismiss()
         // 字号在设置里改过时让候选项重新套一次样式（平时不重排）
@@ -222,9 +235,33 @@ class CandidatesBarAdapter(context: Context?) :
         if (size != styleFontSize) {
             styleFontSize = size
             styleVersion++
+            forceRefresh = true
+        }
+        if (force) forceRefresh = true
+
+        val count = itemCount
+        val buffer = snapshotBuffer
+        buffer.clear()
+        val candidates = DictDecoder.candidates
+        for (i in 0 until count) {
+            val item = candidates.getOrNull(i)
+            buffer.add(item?.text.orEmpty() + '\u0001' + item?.comment.orEmpty())
+        }
+        val unchanged = !forceRefresh && mActiveCandNo == lastActive && buffer == lastSnapshot
+        if (unchanged) return
+
+        forceRefresh = false
+        lastActive = mActiveCandNo
+        lastSnapshot = if (lastSnapshot == null) ArrayList(buffer) else {
+            lastSnapshot!!.clear()
+            lastSnapshot!!.addAll(buffer)
+            lastSnapshot!!
         }
         notifyDataSetChanged()
     }
+
+    /** 下一次 notifyChanged 必须真刷（主题/字号切换等场景置位） */
+    private var forceRefresh: Boolean = true
 
     inner class SymbolHolder(view: View) : RecyclerView.ViewHolder(view) {
         var textView: EmojiTextView = view.findViewById(R.id.gv_candidates_bar_item)

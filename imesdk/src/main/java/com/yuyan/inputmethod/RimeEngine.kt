@@ -503,11 +503,20 @@ object RimeEngine {
         return null
     }
 
+    /** 上一轮拼音分段的缓存：编码没变就不必再跨 JNI 取一遍（左侧符号/拼音栏每键都会问） */
+    private var cachedPrefixKey: String? = null
+    private var cachedPrefixs: Array<String> = emptyArray()
+
     /**
      * 拿到候选词拼音组合（拼音分段由引擎给出）
      */
     fun getPrefixs(): Array<String> {
-        return runCatching { Rime.pinyins() }.getOrDefault(emptyArray())
+        val key = Rime.compositionText
+        if (key == cachedPrefixKey) return cachedPrefixs
+        val value = runCatching { Rime.pinyins() }.getOrDefault(emptyArray())
+        cachedPrefixKey = key
+        cachedPrefixs = value
+        return value
     }
 
     private fun pinyinsCount(): Int = getPrefixs().size

@@ -223,6 +223,8 @@ class ImeService : InputMethodService(), LifecycleOwner, SavedStateRegistryOwner
             if (finishAccepted) textCache.onFinishComposingText() else textCache.onEditorChanged()
             InputDispatcher.reset()
             mInputView.onStartInputView(editorInfo, restarting)
+            // 键盘一出现就把按键音预加载进 SoundPool，避免首次落键才 openFd+异步 load 导致丢音
+            com.yuyan.imemodule.prefs.InputFeedbacks.preloadCurrentSounds()
             super.onStartInputView(editorInfo, restarting)
         } catch (e: Exception) {
             android.util.Log.e("ImeService", "onStartInputView error: ${e.message}")
@@ -299,6 +301,11 @@ class ImeService : InputMethodService(), LifecycleOwner, SavedStateRegistryOwner
 
     override fun onDestroy() {
         android.util.Log.w("ImeLifecycle", "ImeService onDestroy")
+
+        // 按键音池在服务存活期间常驻，只在这里释放
+        try {
+            com.yuyan.imemodule.prefs.InputFeedbacks.releaseSoundPool()
+        } catch (_: Exception) {}
 
         // Stop producers and detach observers before destroying the service-owned views.
         try {

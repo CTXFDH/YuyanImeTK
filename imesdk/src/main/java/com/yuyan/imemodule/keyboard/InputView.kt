@@ -374,6 +374,10 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
 
     override fun onCandidateChanged() {
         updateCandidateBar()
+        onCandidateChangedRest()
+    }
+
+    private fun onCandidateChangedRest() {
         if (imeService.isSpaceVoiceActive) {
             val text = if (mComposingView.text.isNotBlank()) mComposingView.text.toString() else "正在倾听..."
             showComposingTag(text)
@@ -1246,6 +1250,10 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
     }
 
     override fun responseKeyEvent(sKey: SoftKey) {
+        responseKeyEventInner(sKey)
+    }
+
+    private fun responseKeyEventInner(sKey: SoftKey) {
         val keyCode = sKey.code
         if (keyCode == KeyEvent.KEYCODE_SPACE || sKey.label == "cn" || sKey.label == "En" || sKey.labelSmall == "cn" || sKey.labelSmall == "En") {
             val metaState = InputModeSwitcher.mToggleStates.modifiers
@@ -1791,12 +1799,31 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         }
     }
 
+    /** 上一次真正写给宿主的组合串：内容没变就别再写一次 */
+    private var lastComposingText: String? = null
+
+    /** 宿主自己动过编辑框（切光标、上屏、换输入框）后调用，让下一次写入一定发出去 */
+    fun invalidateComposingCache() {
+        lastComposingText = null
+    }
+
     private fun setComposingText(text: CharSequence) {
-        if (!isAddPhrases) service.setComposingText(text)
+        if (isAddPhrases) {
+            service.setComposingText(text)
+            return
+        }
+        // 每次 setComposingText 都会让宿主的输入框重新排一遍文本（实测单次 10~20ms）。
+        // 一次按键里往往被调好几遍、且内容常常是同一个串，这里只放行真正变化的那次。
+        val value = text.toString()
+        if (value == lastComposingText) return
+        lastComposingText = value
+        service.setComposingText(text)
     }
 
     private fun commitText(text: String) {
         isInternalOperation = true
+        // 上屏后宿主编辑框里的组合串已经没了，缓存要作废，下一次组合必须重新写
+        lastComposingText = null
         if (isAddPhrases) mAddPhrasesLayout.commitText(text)
         else service.commitText(StringUtils.converted2FlowerTypeface(text))
     }
@@ -2015,6 +2042,8 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
     }
 
     override fun onStartInputView(editorInfo: EditorInfo, restarting: Boolean) {
+        // 换了输入框/新会话：宿主的组合串一定是空的，缓存作废
+        lastComposingText = null
         // 输入法窗口可能被重建，导航栏按钮条要重新挂一次
         if (imeNavBarView?.isAttachedToWindow != true) {
             imeNavBarView = null

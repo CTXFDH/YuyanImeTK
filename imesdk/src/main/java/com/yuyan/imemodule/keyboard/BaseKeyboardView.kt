@@ -171,12 +171,13 @@ open class BaseKeyboardView(mContext: Context?) : View(mContext) {
                 val x = me.x
                 val y = me.y
                 pendingDownQueue.offer(PendingDown(me.getPointerId(0), true, x, y))
-                result = onModifiedTouchEvent(me)
+                // 先出声、先震动：触摸落下的这一帧就给出反馈，不再排在状态重置与消息投递之后
                 val keyIndex = getKeyIndices(x.toInt(), y.toInt())
                 if (keyIndex != null) {
                     DevicesUtils.tryPlayKeyDown(keyIndex.code)
                     DevicesUtils.tryVibrate(this)
                 }
+                result = onModifiedTouchEvent(me)
                 showPreview(keyIndex)
             }
             MotionEvent.ACTION_POINTER_DOWN -> {

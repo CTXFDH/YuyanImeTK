@@ -4,14 +4,11 @@ import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.SoundPool
 import android.os.Build
-import android.os.Handler
-import android.os.Looper
 import android.os.VibrationEffect
 import android.view.HapticFeedbackConstants
 import android.view.View
 import com.yuyan.imemodule.application.Launcher
 import com.yuyan.imemodule.utils.audioManager
-import com.yuyan.imemodule.utils.thread.ThreadPoolUtils
 import com.yuyan.imemodule.utils.vibrator
 
 /**
@@ -124,38 +121,35 @@ object InputFeedbacks {
     private val hasAmplitudeControl = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && vibrator.hasAmplitudeControl()
     private val audioManager = Launcher.instance.context.audioManager
 
-    // --- SoundPool 动态生命周期与休眠释放管理 ---
+    // --- SoundPool 常驻：打字过程中绝不重建 ---
+    // 之前是「空闲 45 秒就 release，下次按键再重建 + 异步 load」，
+    // 重建要重新建 AudioTrack 池、load 是异步的，于是下一按键的声音会晚到甚至丢音 ——
+    // 这就是「按键音不跟手」的主因。现在只在输入法隐藏/服务销毁时释放。
     private var soundPoolInstance: SoundPool? = null
     private val soundMap = mutableMapOf<String, Int>()
     private val soundPoolLock = Any()
 
-    private const val SOUND_IDLE_RELEASE_MS = 45_000L
-    private val idleHandler = Handler(Looper.getMainLooper())
-    private val soundReleaseRunnable = Runnable { releaseSoundPool() }
-
     private fun obtainSoundPool(): SoundPool {
         synchronized(soundPoolLock) {
-            idleHandler.removeCallbacks(soundReleaseRunnable)
-            idleHandler.postDelayed(soundReleaseRunnable, SOUND_IDLE_RELEASE_MS)
+            val existing = soundPoolInstance
+            if (existing != null) return existing
 
-            if (soundPoolInstance == null) {
-                val audioAttributes = AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                    .build()
-                soundPoolInstance = SoundPool.Builder()
-                    .setMaxStreams(6)
-                    .setAudioAttributes(audioAttributes)
-                    .build()
-                soundMap.clear()
-            }
-            return soundPoolInstance!!
+            val audioAttributes = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build()
+            val pool = SoundPool.Builder()
+                .setMaxStreams(6)
+                .setAudioAttributes(audioAttributes)
+                .build()
+            soundMap.clear()
+            soundPoolInstance = pool
+            return pool
         }
     }
 
     fun releaseSoundPool() {
         synchronized(soundPoolLock) {
-            idleHandler.removeCallbacks(soundReleaseRunnable)
             soundPoolInstance?.release()
             soundPoolInstance = null
             soundMap.clear()
@@ -184,24 +178,32 @@ object InputFeedbacks {
     }
 
     fun preloadCurrentSounds() {
-        if (soundOnKeyPress < 10) return
+        // 不再按「音效开关」提前 return：默认配置也必须先把文件 load 进池，
+        // 否则第一次按键才去 openFd + 异步 load，那一键必然没声或晚到。
         val pool = obtainSoundPool()
         val choices = listOf(
-            soundEffectStandardPref.getValue(),
-            soundEffectSpaceBarPref.getValue(),
-            soundEffectDeletePref.getValue(),
-            soundEffectReturnPref.getValue()
+            SoundEffect.Standard to soundEffectStandardPref.getValue(),
+            SoundEffect.SpaceBar to soundEffectSpaceBarPref.getValue(),
+            SoundEffect.Delete to soundEffectDeletePref.getValue(),
+            SoundEffect.Return to soundEffectReturnPref.getValue()
         )
-        for (choice in choices) {
-            val customFile = mapChoiceToFileName(choice)
+        for ((effect, choice) in choices) {
+            val customFile = mapChoiceToFileName(choice, effect)
             if (customFile != null) {
                 loadSoundFromAssets(customFile, pool)
             }
         }
     }
 
-    private fun mapChoiceToFileName(choice: String): String? {
+    private fun mapChoiceToFileName(choice: String, effect: SoundEffect? = null): String? {
         return when (choice) {
+            // 默认音效走内置文件：AudioManager.playSoundEffect 要绕 AudioService，
+            // 到手一般晚 20~80ms，还受系统「触摸音」开关影响，是「声音慢半拍」的另一半原因。
+            "默认" -> when (effect) {
+                SoundEffect.Delete -> "wx_delete.wav"
+                SoundEffect.Return -> "wx_action.wav"
+                else -> "bd_device_tap.ogg"
+            }
             "微信点击", "微信默认点击" -> "wx_click.wav"
             "微信空格", "微信空格音效" -> "wx_click.wav"
             "微信删除", "微信删除音效" -> "wx_delete.wav"
@@ -228,42 +230,43 @@ object InputFeedbacks {
             if (amp == 0) {
                 @Suppress("DEPRECATION")
                 val flags = HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING or HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING
+                // 按下用 KEYBOARD_TAP：之前借用 LONG_PRESS，系统会走「长按」触感波形，
+                // 手感又重又慢，是「震动不跟手」的直接原因之一。
                 val hfc = if (isRelease && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
                     HapticFeedbackConstants.KEYBOARD_RELEASE
-                } else if (isRelease) {
-                    HapticFeedbackConstants.KEYBOARD_TAP
                 } else {
-                    HapticFeedbackConstants.LONG_PRESS
+                    HapticFeedbackConstants.KEYBOARD_TAP
                 }
                 view.performHapticFeedback(hfc, flags)
             }
             return
         }
 
-        ThreadPoolUtils.executeSingleton {
-            try {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    val effectId = if (isRelease) {
-                        VibrationEffect.EFFECT_TICK
-                    } else {
-                        VibrationEffect.EFFECT_CLICK
-                    }
-                    vibrator.vibrate(VibrationEffect.createPredefined(effectId))
+        // 同步触发：原来丢进单线程池，池里一旦排着别的任务（取词、导入等），
+        // 震动就晚到几十毫秒，主观就是「不跟手」。Vibrator.vibrate 本身是毫秒级的 Binder 调用，
+        // 放当前线程直接发，延迟最小。
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val effectId = if (isRelease) {
+                    VibrationEffect.EFFECT_TICK
                 } else {
-                    val duration = when (amp) {
-                        2 -> if (isRelease) 6L else 14L
-                        3 -> if (isRelease) 12L else 25L
-                        else -> if (isRelease) 20L else 40L
-                    }
-                    if (hasAmplitudeControl && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                        vibrator.vibrate(VibrationEffect.createOneShot(duration, if (isRelease) 90 else -1))
-                    } else {
-                        @Suppress("DEPRECATION")
-                        vibrator.vibrate(duration)
-                    }
+                    VibrationEffect.EFFECT_CLICK
                 }
-            } catch (_: Throwable) {}
-        }
+                vibrator.vibrate(VibrationEffect.createPredefined(effectId))
+            } else {
+                val duration = when (amp) {
+                    2 -> if (isRelease) 6L else 14L
+                    3 -> if (isRelease) 12L else 25L
+                    else -> if (isRelease) 20L else 40L
+                }
+                if (hasAmplitudeControl && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    vibrator.vibrate(VibrationEffect.createOneShot(duration, if (isRelease) 90 else -1))
+                } else {
+                    @Suppress("DEPRECATION")
+                    vibrator.vibrate(duration)
+                }
+            }
+        } catch (_: Throwable) {}
     }
 
     enum class SoundEffect {
@@ -295,7 +298,7 @@ object InputFeedbacks {
             SoundEffect.Return -> soundEffectReturnPref.getValue()
         }
 
-        val customFile = mapChoiceToFileName(choice)
+        val customFile = mapChoiceToFileName(choice, effect)
 
         if (customFile != null) {
             val pool = obtainSoundPool()

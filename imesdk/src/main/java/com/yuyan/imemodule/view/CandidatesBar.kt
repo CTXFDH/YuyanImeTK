@@ -852,11 +852,23 @@ class CandidatesBar(context: Context?, attrs: AttributeSet?) : RelativeLayout(co
         }
     }
 
+    /** 上一次布局更新用到的入参签名：入参没变就不必每键重新套一遍尺寸与适配器 */
+    private var lastLayoutHeight = -1
+    private var lastLayoutFontScale = -1f
+    private var lastLayoutTextSize = -1f
+
     fun updateLayoutDimensions() {
         val baseHeight = if (height > 0) height else instance.heightForCandidatesArea
         if (baseHeight <= 0) return
 
         val candidateFontScale = (ThemeManager.prefs.candidateTextSize.getValue() / 100f).coerceIn(0.6f, 1.5f)
+        val textSize = instance.candidateTextSize
+        if (baseHeight == lastLayoutHeight && candidateFontScale == lastLayoutFontScale && textSize == lastLayoutTextSize) {
+            return
+        }
+        lastLayoutHeight = baseHeight
+        lastLayoutFontScale = candidateFontScale
+        lastLayoutTextSize = textSize
 
         val logoSize = (baseHeight * 0.78f * candidateFontScale).toInt().coerceIn(dp(16), baseHeight)
         val menuHeight = (baseHeight * 0.82f * candidateFontScale).toInt().coerceIn(dp(18), baseHeight)
