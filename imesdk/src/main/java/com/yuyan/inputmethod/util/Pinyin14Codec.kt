@@ -15,12 +15,24 @@ package com.yuyan.inputmethod.util
  */
 object Pinyin14Codec {
 
-    /** 字母 → 所在格的代表字母（按 a..z 顺序写死，查表 O(1)，不建 HashMap） */
-    private const val REP_BY_LETTER = "abcdedggujjlbmboqeatucqztz"
+    /**
+     * 14 格上的字母组，顺序与 [com.yuyan.imemodule.keyboard.KeyboardData.layoutPinyin14Cn] 一致。
+     * 每组第一个字母就是这一格上报的代表字母，其余字母并入同一格。
+     * 这里按「格」写而不是按 a..z 写 26 个代表字母：只要格内首字母不变，
+     * 就不会出现代表字母串写错一位、把 o/m/n 映射到别的格上、导致部分音节永远打不出来的问题。
+     */
+    private val KEY_GROUPS = arrayOf(
+        "qw", "er", "ty", "ui", "op",
+        "as", "df", "gh", "jk", "l",
+        "zx", "cv", "bn", "m"
+    )
 
     private val REP: CharArray = CharArray(128).also { arr ->
         for (i in arr.indices) arr[i] = i.toChar()
-        for (i in REP_BY_LETTER.indices) arr['a'.code + i] = REP_BY_LETTER[i]
+        for (group in KEY_GROUPS) {
+            val rep = group[0]
+            for (c in group) arr[c.code] = rep
+        }
     }
 
     /**
@@ -243,6 +255,14 @@ object Pinyin14Codec {
     /** 末段合并码的所有可能读音（含首选），最多 [max] 个 */
     fun tailVariants(tailCode: String, max: Int = 4): List<String> = readings(tailCode, max)
 
-    /** 音节名次（越小越常用）；表外音节统一排到最后，不影响它能不能被读到 */
-    private fun rank(syllable: String): Int = commonRank[syllable] ?: 400 + syllable.length
+    /**
+     * 音节名次（越小越常用）；表外音节统一排到最后，不影响它能不能被读到。
+     * 再加上每音节固定成本 [SYLLABLE_COST]：同名次时音节数少的读法优先，
+     * 否则「ni'ha'o」这种把一个音节拆两半的凑数读法会把真正的两音节读法挤出候选名额。
+     */
+    private fun rank(syllable: String): Int =
+        (commonRank[syllable] ?: 400 + syllable.length) + SYLLABLE_COST
+
+    /** 每个音节的固定成本，纯粹用来惩罚多切一刀的读法 */
+    private const val SYLLABLE_COST = 60
 }

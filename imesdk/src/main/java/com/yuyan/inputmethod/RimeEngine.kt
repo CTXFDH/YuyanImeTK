@@ -39,7 +39,7 @@ object RimeEngine {
      * 「ti'yu → 体育」这种既不含最高频音节的组合永远轮不到，所以放到 9 条把两音节的组合铺满；
      * 每条读数的取证页同步收窄，总候选拷贝量和原来基本持平。
      */
-    private const val MAX_P14_READINGS = 8
+    private const val MAX_P14_READINGS = 16
     /** 14 键：试读音时一页候选条数（只用来取前几条做合并，越小越快；按读数条数摊薄） */
     private const val P14_PROBE_PAGE = 12
     /** 14 键：所有读音合计取多少条候选来合并，摊到每条读数上 */
@@ -103,7 +103,18 @@ object RimeEngine {
             return
         }        // 整串都参与多读音展开：每条读数各查一遍候选，再按名次交叉合并，
         // 于是同一个合并码的几种读法（把/吧 与 拿/那）会一起出现在候选栏里，由词频决定谁靠前。
-        val inputs = Pinyin14Codec.readings(code, MAX_P14_READINGS)
+        var inputs = Pinyin14Codec.readings(code, MAX_P14_READINGS)
+        // 三音节以上的码，8 条读数铺不满组合（jin'tian'tian'qi 这种就被挤掉），
+        // 只在「已经切到三音节」时才多花一倍查询，两音节的高频打字不受影响。
+        if (inputs.size >= MAX_P14_READINGS && inputs.last().count { it == '\'' } >= 2) {
+            inputs = Pinyin14Codec.readings(code, MAX_P14_READINGS * 2)
+        }
+        // 三音节以上的码，光按音节频次排会把「今天天气」排到「近缘远期」后面；
+        // 用「相邻两字节是某个高频二字词的首选拼写」加分，把真正的词顶上来。
+        if (inputs.size > 1) {
+            if (!Pinyin14Rank.isReady) runCatching { Pinyin14Rank.ensureLoaded(Launcher.instance.context) }
+            inputs = inputs.sortedByDescending { Pinyin14Rank.pairBonus(it) }
+        }
         val lists = arrayOfNulls<List<CandidateListItem>>(inputs.size)
         // 试读音时按条数摊薄每页候选：抓一次上下文就从 native 拷 100 条候选变成几条，
         // 9 种读音 × 每条 4 条候选，总拷贝量和 3 种读音 × 12 条基本持平，不会退回卡顿。
