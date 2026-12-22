@@ -401,7 +401,7 @@ export JAVA_HOME=/path/to/jdk-17
 基础能力与部分组件来自这些开源项目：
 
 - [语燕输入法 YuyanIme](https://github.com/gurecn/YuyanIme)
-- [语燕输入法 SDK yuyansdk](https://github.com/gurecn/yuyansdk)
+- [语燕输入法 SDK（已内嵌为 imesdk 模块，源自 yuyansdk）](https://github.com/gurecn/YuyanIme-android)
 - [Rime 输入法引擎 librime](https://github.com/rime/librime)
 - [同文输入法](https://github.com/osfans)
 - [小企鹅输入法](https://github.com/fcitx5-android/fcitx5-android)

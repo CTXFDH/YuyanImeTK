@@ -131,7 +131,7 @@ static def versionNameDate() {
 
 dependencies {
     implementation fileTree(include: ['*.jar'], dir: 'libs')
-    implementation project(':yuyansdk')
+    implementation project(':imesdk')
 }
 
 
