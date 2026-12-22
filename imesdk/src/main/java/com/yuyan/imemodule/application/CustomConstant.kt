@@ -17,8 +17,8 @@ object CustomConstant {
         }
     const val SCHEMA_ZH_T9 = "t9_pinyin" // 拼音九键
     const val SCHEMA_ZH_QWERTY = "pinyin" // 拼音全键
-    // 拼音14键：每格两字母，点左/右半区分别上屏两个字母，键码仍然是标准 a-z 单字母，
-    // 因此直接复用原版全拼方案与主词库（pinyin），不再单独存 prism/table。
+    // 拼音14键：每格管两个字母，按一次键只上报该格代表字母，合并码由 Pinyin14Codec 翻成拼音后
+    // 交给原版全拼方案与主词库消歧（多条读音交叉合并候选），因此不单独存 prism/table。
     const val SCHEMA_ZH_PINYIN14 = SCHEMA_ZH_QWERTY
 
     const val SCHEMA_EN = "english"         // 英语方案

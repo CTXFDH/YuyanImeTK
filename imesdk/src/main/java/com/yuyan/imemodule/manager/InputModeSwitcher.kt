@@ -223,6 +223,15 @@ object InputModeSwitcher {
         get() = mInputMode and MASK_SKB_LAYOUT
 
     /**
+     * 中文实际使用的 rime 方案。
+     * 14 键（合并键）走的就是普通全拼方案：按键先由 Pinyin14Codec 把合并码翻成拼音，
+     * 引擎只认拼音，歧义由 RimeEngine 交叉合并多条读音的候选解决，不需要额外方案/词表。
+     */
+    private fun effectivePinyinSchema(): String =
+        if (skbLayout == MASK_SKB_LAYOUT_PINYIN14) CustomConstant.SCHEMA_ZH_QWERTY
+        else getInstance().internal.pinyinModeRime.getValue()
+
+    /**
      * 根据编辑框的 EditorInfo 信息获取软键盘的输入法模式。
      */
     fun requestInputWithSkb(editorInfo: EditorInfo) {
@@ -245,7 +254,7 @@ object InputModeSwitcher {
         mToggleStates.imeAction = if(hasNoEnterAction) 0 else editorInfo.imeOptions and EditorInfo.IME_MASK_ACTION
 
         val currentSchema = InputDispatcher.getCurrentRimeSchema()
-        val targetSchema = if (newInputMode and MASK_LANGUAGE == MASK_LANGUAGE_EN) CustomConstant.SCHEMA_EN else getInstance().internal.pinyinModeRime.getValue()
+        val targetSchema = if (newInputMode and MASK_LANGUAGE == MASK_LANGUAGE_EN) CustomConstant.SCHEMA_EN else effectivePinyinSchema()
 
         if ((newInputMode != mInputMode && MODE_UNSET != newInputMode) || currentSchema.isEmpty() || currentSchema != targetSchema) {
             saveInputMode(newInputMode)
@@ -340,7 +349,7 @@ object InputModeSwitcher {
         if (isEnglish) {
             InputDispatcher.initImeSchema(CustomConstant.SCHEMA_EN)
         } else {
-            InputDispatcher.initImeSchema(getInstance().internal.pinyinModeRime.getValue())
+            InputDispatcher.initImeSchema(effectivePinyinSchema())
         }
         if (isChinese || isEnglish) {
             mRecentLauageInputMode = mInputMode

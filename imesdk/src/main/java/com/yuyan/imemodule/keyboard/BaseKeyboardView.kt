@@ -298,11 +298,7 @@ open class BaseKeyboardView(mContext: Context?) : View(mContext) {
                     mService?.isCursorSwiping = true
                 }
                 if(mCurrentKey != null){
-                    // 14 键全拼：一格两字母，落在键右半边时按 altCode 上屏
-                    val cur = mCurrentKey!!
-                    altKeyLatched = cur.altCode != 0 && cur.mRight > cur.mLeft &&
-                        me.x > (cur.mLeft + cur.mRight) / 2f
-                    if (cur.repeatable()) {
+                    if (mCurrentKey!!.repeatable()) {
                         val msg = mHandler!!.obtainMessage(MSG_REPEAT)
                         mHandler!!.sendMessageDelayed(msg, REPEAT_START_DELAY)
                     }
@@ -327,20 +323,8 @@ open class BaseKeyboardView(mContext: Context?) : View(mContext) {
                 }
 
                 if (!mAbortKey && !mLongPressKey && mCurrentKey != null) {
-                    val key = mCurrentKey!!
-                    // 抬起时仍落在右半边才认作右字母，滑出去就退回左字母
-                    val useAlt = altKeyLatched && key.altCode != 0 && key.mRight > key.mLeft &&
-                        me.x > (key.mLeft + key.mRight) / 2f
-                    if (useAlt) {
-                        val origin = key.code
-                        key.code = key.altCode
-                        mService?.responseKeyEvent(key)
-                        key.code = origin
-                    } else {
-                        mService?.responseKeyEvent(key)
-                    }
+                    mService?.responseKeyEvent(mCurrentKey!!)
                 }
-                altKeyLatched = false
                 currentDistanceX = 0F
                 currentDistanceY = 0F
             }
@@ -361,8 +345,6 @@ open class BaseKeyboardView(mContext: Context?) : View(mContext) {
     }
 
     private var lastEventX:Float = -1f
-    /** 14 键全拼：本次按下是否落在「一格两字母」的右半边 */
-    private var altKeyLatched = false
     private var lastEventY:Float = -1f
     private var currentDistanceY:Float = 0f
     private var currentDistanceX:Float = 0f

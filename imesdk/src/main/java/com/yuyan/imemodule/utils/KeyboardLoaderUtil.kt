@@ -738,8 +738,6 @@ class KeyboardLoaderUtil private constructor() {
             val small = SlideUpSymbolManager.getEffectiveLabelSmall(mSkbValue, code, defaultSmall)
             softKeys.add(SoftKey(code = code, label = labels?.getOrNull(0) ?: "", labelSmall = small).apply {
                 widthF = width
-                // 一格两字母：右半区字母的键码，点击落在键右半边时由 BaseKeyboardView 换成它上屏
-                altCode = KeyPreset.pinyin14AltCode[code] ?: 0
             })
         }
         return softKeys.toTypedArray()

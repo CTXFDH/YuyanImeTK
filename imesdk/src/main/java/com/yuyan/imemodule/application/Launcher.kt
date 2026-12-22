@@ -28,10 +28,6 @@ class Launcher {
 
     private fun currentInit() {
         AppPrefs.init(PreferenceManager.getDefaultSharedPreferences(context))
-        // 老版本用独立方案 pinyin14 承载 14 键，现已并入 pinyin，迁移掉历史偏好避免空方案
-        if (AppPrefs.getInstance().internal.pinyinModeRime.getValue() == "pinyin14") {
-            AppPrefs.getInstance().internal.pinyinModeRime.setValue(CustomConstant.SCHEMA_ZH_QWERTY)
-        }
         // 内置主题释放必须在 ThemeManager 首次扫描主题目录之前完成
         BundledThemes.prepare(context)
         ThemeManager.init(context.resources.configuration)
@@ -81,13 +77,13 @@ class Launcher {
             }
         }
         if (schema == CustomConstant.SCHEMA_ZH_PINYIN14) {
-            // 14 键现在与全拼共用原版 pinyin 方案和主词库，不再需要任何独立码表。
-            // 历史上装过的 pinyin14.* 与误放根目录的方案文件全部清掉，避免引擎读到旧编号表。
+            // 14 键现在直接把拼音喂给普通全拼方案，不再需要独立方案/词表；
+            // 老版本自建的 14 键方案与独立词表全部清掉，避免残留配置抢方案。
             val dictPath = CustomConstant.RIME_DICT_PATH
             listOf(
-                "build/pinyin14.prism.bin",
-                "build/pinyin14.table.bin",
                 "build/pinyin14.schema.yaml",
+                "build/pinyin14.table.bin",
+                "build/pinyin14.prism.bin",
                 "pinyin14.schema.yaml"
             ).forEach { path -> File(dictPath, path).delete() }
         }

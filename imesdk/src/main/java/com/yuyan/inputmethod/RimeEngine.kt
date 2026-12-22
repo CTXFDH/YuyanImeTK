@@ -10,6 +10,7 @@ import com.yuyan.inputmethod.core.Rime
 import com.yuyan.inputmethod.data.InputKey
 import com.yuyan.inputmethod.data.KeyRecordStack
 import com.yuyan.inputmethod.util.DoublePinYinUtils
+import com.yuyan.inputmethod.util.Pinyin14Codec
 import com.yuyan.inputmethod.util.QwertyPinYinUtils
 import com.yuyan.inputmethod.util.T9PinYinUtils
 import java.util.Locale
@@ -30,7 +31,85 @@ object RimeEngine {
     const val EXPRESSION_MAX_WINDOW = 4096
     /** 导入词库候选最多补几条，避免整屏被第三方词占满 */
     private const val MAX_IMPORTED_CANDIDATES = 4
+    /** 14 键：一次按键最多向引擎试几条读音 */
+    private const val MAX_P14_READINGS = 8
     private var charCase = 0x0000
+
+    // ── 14 键全拼（合并键）状态 ───────────────────────────────────────────
+    // 用户按下的是一格两字母里的代表码，引擎只认拼音；
+    // 所以这里保存合并码，每次按键都把它翻成「当前最优读音」再整串送进引擎，
+    // 同时对末音节的所有可能读音各查一遍候选、按名次交叉合并——
+    // 这样按键不用分左右半区，两条读音的候选（b+a 的 把/吧 与 拿/那）会一起出现在候选栏里。
+    /** 合并码，' 为分词 */
+    private val p14Code = StringBuilder()
+    /** 合并候选：(文本, 变体下标, 该变体内的引擎候选下标) */
+    private var p14Merged: List<Triple<String, Int, Int>> = emptyList()
+    /** 各变体实际送进引擎的拼音串 */
+    private var p14Inputs: List<String> = emptyList()
+
+    /** 当前是否走 14 键合并键通路 */
+    private fun isP14Mode(): Boolean =
+        !com.yuyan.imemodule.manager.InputModeSwitcher.isEnglish &&
+            com.yuyan.imemodule.manager.InputModeSwitcher.skbLayout ==
+            com.yuyan.imemodule.manager.InputModeSwitcher.MASK_SKB_LAYOUT_PINYIN14
+
+    private fun clearP14() {
+        p14Code.setLength(0)
+        p14Merged = emptyList()
+        p14Inputs = emptyList()
+    }
+
+    /** 把整串拼音重新灌进引擎（先清空组合，避免残留编码） */
+    private fun setEngineInput(input: String) {
+        Rime.clearComposition()
+        rawTyped.setLength(0)
+        for (ch in input) {
+            Rime.processKey(ch.code, 0)
+            rawTyped.append(ch)
+        }
+    }
+
+    /** 取某个拼音串的引擎候选 */
+    private fun queryCandidates(input: String): List<CandidateListItem> {
+        setEngineInput(input)
+        return Rime.getRimeContext()?.candidates?.asList() ?: emptyList()
+    }
+
+    /**
+     * 合并码 → 引擎状态 + 合并候选。
+     * 前缀段按贪心整段定死，只有末段做多读音展开（这正是 14 键歧义所在）。
+     */
+    private fun syncP14() {
+        val code = p14Code.toString()
+        if (code.isEmpty()) {
+            clearP14()
+            Rime.clearComposition()
+            return
+        }
+        // 整串都参与多读音展开：每条读数各查一遍候选，再按名次交叉合并，
+        // 于是同一个合并码的几种读法（把/吧 与 拿/那）会一起出现在候选栏里，由词频决定谁靠前。
+        val inputs = Pinyin14Codec.readings(code, MAX_P14_READINGS)
+        val lists = inputs.map { queryCandidates(it) }
+        val merged = ArrayList<Triple<String, Int, Int>>()
+        val maxRank = lists.maxOfOrNull { it.size } ?: 0
+        for (rank in 0 until maxRank) {
+            for (v in lists.indices) {
+                val item = lists[v].getOrNull(rank) ?: continue
+                if (!isP14Candidate(item.text)) continue
+                if (merged.any { it.first == item.text }) continue
+                merged.add(Triple(item.text, v, rank))
+            }
+        }
+        p14Inputs = inputs
+        p14Merged = merged
+        // 引擎最终停在首选读音上，保证「空格/回车上屏首选」与列表第一条一致
+        setEngineInput(inputs.firstOrNull() ?: "")
+        android.util.Log.d("P14", "code=$code inputs=$inputs comp=${Rime.compositionText} cand=${merged.take(8).map { it.first }}")
+    }
+
+    /** 14 键下过滤掉引擎对「未成音节编码」的英文/符号回显（B、N、🅱️、8️⃣ 这种），只留真候选 */
+    private fun isP14Candidate(text: String): Boolean =
+        text.any { it in '\u4e00'..'\u9fff' }
 
     /** 引擎算式扫描结果 */
     sealed interface ExpressionResponse {
@@ -62,13 +141,31 @@ object RimeEngine {
      * 只按按键栈判断的话，后续删除会走到 deleteSurroundingText 分支，永远删不掉那段编码。
      */
     fun isFinish(): Boolean {
-        return keyRecordStack.isEmpty() && Rime.compositionText.isBlank()
+        return p14Code.isEmpty() && keyRecordStack.isEmpty() && Rime.compositionText.isBlank()
     }
 
     /** 本次组合真正发给引擎的按键串（T9 是数字、17 键/26 键是键位字母），删除锁死时靠它整串重打 */
     private val rawTyped = StringBuilder()
 
     fun onNormalKey(event: KeyEvent) {
+        // 14 键：按键只上代表码，真正送进引擎的是合并码翻出来的拼音
+        if (isP14Mode()) {
+            val c = event.getEffectiveUnicodeChar()
+            if (event.keyCode == KeyEvent.KEYCODE_APOSTROPHE) {
+                if (p14Code.isNotEmpty() && p14Code.last() != '\'') p14Code.append('\'')
+                syncP14()
+                updateCandidatesOrCommitText()
+                return
+            }
+            if (c in 'a'.code..'z'.code || c in 'A'.code..'Z'.code) {
+                // 一律折成所在格的代表字母：物理键盘/外接键盘直接给 n、i 这类字母时，
+                // 也要并成 BN、UI 两格，后面的读音展开才不会错位。
+                p14Code.append(Pinyin14Codec.merged(Character.toLowerCase(c.toChar()).toString()))
+                syncP14()
+                updateCandidatesOrCommitText()
+                return
+            }
+        }
         val keyCode = event.keyCode
         val keyChar = if(keyCode == KeyEvent.KEYCODE_APOSTROPHE) if(isFinish()) '/'.code else '\''.code
             else event.getEffectiveUnicodeChar()
@@ -81,6 +178,13 @@ object RimeEngine {
     }
 
     fun onDeleteKey() {
+        // 14 键：一个按键记录 = 一个合并字母，退格就退一位合并码
+        if (isP14Mode() && p14Code.isNotEmpty()) {
+            p14Code.deleteCharAt(p14Code.length - 1)
+            syncP14()
+            updateCandidatesOrCommitText()
+            return
+        }
         val before = stripCode(Rime.compositionText)
         if (before.isEmpty()) {
             // 引擎里已经没有组合串了，把残留状态清干净，交给上层去删已上屏的文字
@@ -131,6 +235,16 @@ object RimeEngine {
     }
 
     fun selectCandidate(index: Int): String? {
+        // 14 键：合成候选要按它所属的读音回到引擎上屏
+        if (isP14Mode() && p14Merged.isNotEmpty()) {
+            val entry = p14Merged.getOrNull(index) ?: return null
+            val variant = entry.second
+            val engineIndex = entry.third
+            p14Inputs.getOrNull(variant)?.let { setEngineInput(it) }
+            Rime.selectCandidate(engineIndex)
+            clearP14()
+            return updateCandidatesOrCommitText()
+        }
         // 导入词库候选排在引擎候选之后，选中时直接上屏，不走引擎
         if (importedStart >= 0 && index >= importedStart && index < showCandidates.size) {
             val selectedText = showCandidates.getOrNull(index)?.text ?: ""
@@ -270,6 +384,7 @@ object RimeEngine {
         importedStart = -1
         showComposition = ""
         preCommitText = ""
+        clearP14()
         keyRecordStack.clear()
         rawTyped.setLength(0)
         Rime.clearComposition()
@@ -279,6 +394,20 @@ object RimeEngine {
     fun destroy() = Rime.destroy()
 
     private fun updateCandidatesOrCommitText(): String? {
+        if (isP14Mode() && p14Code.isNotEmpty()) {
+            val commit14 = Rime.getRimeCommit()
+            if (commit14 != null) {
+                clearP14()
+                preCommitText = commit14.commitText
+                showComposition = ""
+                showCandidates = emptyList()
+                return preCommitText
+            }
+            showCandidates = p14Merged.map { CandidateListItem("", it.first) }
+            showComposition = Rime.compositionText.ifBlank { Pinyin14Codec.reading(p14Code.toString()) }
+            preCommitText = ""
+            return null
+        }
         val rimeCommit = Rime.getRimeCommit()
         val currentComposition = Rime.compositionText
 
