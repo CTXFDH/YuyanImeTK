@@ -35,14 +35,29 @@ object EnglishCandidatePredictor {
 
     private val loading = AtomicBoolean(false)
 
-    /** 9 键键位串 → 单词（词表按词频排序，桶内顺序即词频顺序） */
-    private val t9Index = HashMap<String, ArrayList<String>>(12000)
+    /**
+     * 索引存储：排序后的键位串 + 区间偏移 + 词下标。
+     *
+     * 之前是 HashMap<String, ArrayList<String>>，1 万个词在 t9 / 乱序17 / 格道17 三套键位下
+     * 会造出几万个 ArrayList 和 HashMap$Node（实测 Java 堆里光 Node + ArrayList + 词串就占了十几 MB）。
+     * 改成「键位串数组 + int 区间」之后，同样的查询用二分完成，常驻内存降到 1~2MB。
+     * 词表本身按词频排序，同一键位下的词仍保持词频顺序，候选顺序不变。
+     */
+    private var words: Array<String> = emptyArray()
+    private var builtinSorted: Array<String> = emptyArray()
 
-    /** 乱序 17 键键位串 → 单词 */
-    private val lx17Index = HashMap<String, ArrayList<String>>(12000)
+    private var t9Keys: Array<String> = emptyArray()
+    private var t9Starts: IntArray = IntArray(0)
+    private var t9Items: IntArray = IntArray(0)
 
-    /** 内置词表里的全部单词：自动学习时用来跳过"本来就有"的常见词 */
-    private val builtinWords = HashSet<String>(65536)
+    private var lx17Keys: Array<String> = emptyArray()
+    private var lx17Starts: IntArray = IntArray(0)
+    private var lx17Items: IntArray = IntArray(0)
+
+    // 同一个编码连打几个键时会被反复查询，留一份上一次的结果避免重复分配
+    @Volatile private var lastCode: String? = null
+    @Volatile private var lastIsT9: Boolean = false
+    @Volatile private var lastResult: List<String> = emptyList()
 
     /**
      * 根据引擎原始编码查英文单词，按词频从高到低返回。
@@ -62,8 +77,38 @@ object EnglishCandidatePredictor {
         if (code.length < MIN_CODE_LENGTH) return emptyList()
         if (!ready && !ensureLoading()) return emptyList()
         if (!ready) return emptyList()
-        val bucket = (if (isT9) t9Index[code] else lx17Index[code]) ?: return emptyList()
-        return bucket
+        if (code == lastCode && isT9 == lastIsT9) return lastResult
+        val keys = if (isT9) t9Keys else lx17Keys
+        val starts = if (isT9) t9Starts else lx17Starts
+        val items = if (isT9) t9Items else lx17Items
+        val result = lookup(keys, starts, items, code)
+        lastCode = code
+        lastIsT9 = isT9
+        lastResult = result
+        return result
+    }
+
+    /** 二分定位键位串所在的区间，再映射成词 */
+    private fun lookup(keys: Array<String>, starts: IntArray, items: IntArray, code: String): List<String> {
+        var lo = 0
+        var hi = keys.size - 1
+        while (lo <= hi) {
+            val mid = (lo + hi) ushr 1
+            val cmp = keys[mid].compareTo(code)
+            when {
+                cmp < 0 -> lo = mid + 1
+                cmp > 0 -> hi = mid - 1
+                else -> {
+                    val from = starts[mid]
+                    val to = starts[mid + 1]
+                    if (to <= from) return emptyList()
+                    val out = ArrayList<String>(to - from)
+                    for (i in from until to) out.add(words[items[i]])
+                    return out
+                }
+            }
+        }
+        return emptyList()
     }
 
     /**
@@ -101,7 +146,8 @@ object EnglishCandidatePredictor {
     /** 内置词表里是否已经有这个词：有就不用记成自造词 */
     fun isBuiltinWord(word: String): Boolean {
         if (!ready) return false
-        return builtinWords.contains(word.trim().lowercase())
+        val w = word.trim().lowercase()
+        return java.util.Arrays.binarySearch(builtinSorted, w) >= 0
     }
 
     /** 键盘切到 9 键/17 键时提前把索引建好，避免第一次按键时才解码卡顿 */
@@ -127,19 +173,60 @@ object EnglishCandidatePredictor {
 
     private fun loadIndex() {
         val context: Context = Launcher.instance.context
+        val list = ArrayList<String>(12000)
         context.assets.open(WORDS_ASSET_PATH).use { input ->
             BufferedReader(InputStreamReader(input), 16 * 1024).use { reader ->
                 while (true) {
                     val word = reader.readLine()?.trim()?.lowercase() ?: break
                     if (word.isEmpty() || !word.all { it in 'a'..'z' }) continue
-                    builtinWords.add(word)
-                    t9Index.getOrPut(t9CodeOf(word)) { ArrayList(2) }.add(word)
-                    for (code in lx17CodesOf(word)) {
-                        lx17Index.getOrPut(code) { ArrayList(2) }.add(word)
-                    }
+                    list.add(word)
                 }
             }
         }
+        words = list.toTypedArray()
+        builtinSorted = words.copyOf().also { java.util.Arrays.sort(it) }
+
+        val t9 = buildIndex(words) { w -> listOf(t9CodeOf(w)) }
+        t9Keys = t9[0] as Array<String>
+        t9Starts = t9[1] as IntArray
+        t9Items = t9[2] as IntArray
+
+        val lx = buildIndex(words) { w -> lx17CodesOf(w) }
+        lx17Keys = lx[0] as Array<String>
+        lx17Starts = lx[1] as IntArray
+        lx17Items = lx[2] as IntArray
+    }
+
+    /**
+     * 把「词 -> 若干键位串」展开成按键位串升序排列的紧凑索引。
+     * 排序是稳定的（sortedBy），所以同一键位串下的词仍是词表里的词频顺序。
+     */
+    private fun buildIndex(words: Array<String>, codesOf: (String) -> List<String>): Array<Any> {
+        val codes = ArrayList<String>(words.size * 2)
+        val owners = ArrayList<Int>(words.size * 2)
+        for (i in words.indices) {
+            for (c in codesOf(words[i])) {
+                codes.add(c)
+                owners.add(i)
+            }
+        }
+        val order = codes.indices.sortedBy { codes[it] }
+        val keys = ArrayList<String>(order.size)
+        val starts = ArrayList<Int>(order.size + 1)
+        val items = IntArray(order.size)
+        var last: String? = null
+        var n = 0
+        for (pos in order) {
+            val c = codes[pos]
+            if (c != last) {
+                keys.add(c)
+                starts.add(n)
+                last = c
+            }
+            items[n++] = owners[pos]
+        }
+        starts.add(n)
+        return arrayOf(keys.toTypedArray(), starts.toIntArray(), items)
     }
 
     /** 17 键单个键位字母 → 该键能打出的全部单字母（乱序17 与格道17 两套键面合并，与长按弹窗一致） */
