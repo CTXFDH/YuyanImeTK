@@ -51,7 +51,9 @@ engine:
     - uniquifier
 
 speller:
-  alphabet: zyxwvutsrqponmlkjihgfedcba
+  # 合并键码要经过「先转大写、再 xlit 回代表字母」两步派生，
+  # 因此 alphabet 必须同时包含大小写，否则部署阶段派生出的码会被当成非法码丢弃。
+  alphabet: zyxwvutsrqponmlkjihgfedcbaZYXWVUTSRQPONMLKJIHGFEDCBA
   delimiter: " '"
   algebra:
     # 简拼与容错规则，与拼音方案同一套
@@ -71,6 +73,10 @@ speller:
     - xlit/QWERTYUIOPASDFGHJKLZXCVBNM/qqeettuuooaaddggjjlzzccbbm/
 
 translator:
+  # 14 键是一套独立的精简码表：合并键码重码极高，长尾低频词几乎永远翻不到，
+  # 所以本位只保留「单字全量 + 词组词频 >= 500」的词条，码表从 61MB 降到 14MB。
+  # 若与全键拼音共用 pinyin 表则必须重建主表与全部双拼/九键的 prism，代价过大，
+  # 这里保持独立命名，prism 与 table 必须成对同源。
   dictionary: pinyin14
   prism: pinyin14
   spelling_hints: 8

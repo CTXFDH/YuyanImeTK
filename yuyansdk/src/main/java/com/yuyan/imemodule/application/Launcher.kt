@@ -77,20 +77,28 @@ class Launcher {
             }
         }
         if (schema == CustomConstant.SCHEMA_ZH_PINYIN14) {
-            // 14 键全拼：prism（合并键编码表）+ table（rime-ice 词库编译结果）+ 方案配置，三者必须同一套构建产物，
-            // 否则会出现「键面正常、候选空白」或直接崩溃，所以一起懒拷贝。
+            // 14 键用一套精简过的独立码表（prism 约 125KB、table 约 14MB），
+            // prism 决定「合并键码 → 音节编号」，table 按同一套编号存词条，
+            // 两者必须成对同源；体积对不上就整对重放，避免老版本 61MB 旧表
+            // 或半成品组合导致「有编码、候选空白」。
             val dictPath = CustomConstant.RIME_DICT_PATH
             val prism = File(dictPath, "build/pinyin14.prism.bin")
             val table = File(dictPath, "build/pinyin14.table.bin")
-            if (!prism.exists() || prism.length() == 0L) {
+            // 精确比对体积：prism 的版本头（Rime::Prism/3.0 vs /5.0）决定设备能否加载，
+            // 尺寸只差几十字节区间判断识别不出来，这里必须严格相等，不符就重放。
+            val prismOk = prism.exists() && prism.length() == PINYIN14_PRISM_SIZE
+            if (!prismOk) {
+                prism.delete()
                 copyFileOrDir(context, "rime", "build/pinyin14.prism.bin", dictPath, true)
             }
-            if (!table.exists() || table.length() == 0L) {
+            val tableOk = table.exists() && table.length() == PINYIN14_TABLE_SIZE
+            if (!tableOk) {
+                table.delete()
                 copyFileOrDir(context, "rime", "build/pinyin14.table.bin", dictPath, true)
             }
-            if (!File(dictPath, "build/pinyin14.schema.yaml").exists()) {
+            val schemaFile = File(dictPath, "pinyin14.schema.yaml")
+            if (!schemaFile.exists() || schemaFile.length() == 0L) {
                 copyFileOrDir(context, "rime", "pinyin14.schema.yaml", dictPath, true)
-                File(dictPath, "pinyin14.schema.yaml").renameTo(File(dictPath, "build/pinyin14.schema.yaml"))
             }
         }
         if (schema == CustomConstant.SCHEMA_ZH_STROKE) {            val dictPath = CustomConstant.RIME_DICT_PATH
@@ -192,6 +200,10 @@ class Launcher {
         /** 上游原版 stroke.prism.bin 约 11MB；过小是残缺精简版，过大是老版本 40MB 那份，都要重放 */
         private const val STROKE_PRISM_MIN_SIZE = 9L * 1024 * 1024
         private const val STROKE_PRISM_MAX_SIZE = 20L * 1024 * 1024
+
+        /** 14 键精简码表：prism 127,600B（Rime::Prism/3.0）、table 14,279,968B（Rime::Table/4.0），必须成对同源 */
+        private const val PINYIN14_PRISM_SIZE = 127600L
+        private const val PINYIN14_TABLE_SIZE = 14279968L
 
         @SuppressLint("StaticFieldLeak")
         val instance = Launcher()
