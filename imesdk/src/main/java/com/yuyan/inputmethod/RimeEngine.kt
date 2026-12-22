@@ -11,7 +11,6 @@ import com.yuyan.inputmethod.data.InputKey
 import com.yuyan.inputmethod.data.KeyRecordStack
 import com.yuyan.inputmethod.util.DoublePinYinUtils
 import com.yuyan.inputmethod.util.Pinyin14Codec
-import com.yuyan.inputmethod.util.Pinyin14Rank
 import com.yuyan.inputmethod.util.QwertyPinYinUtils
 import com.yuyan.inputmethod.util.T9PinYinUtils
 import java.util.Locale
@@ -92,8 +91,11 @@ object RimeEngine {
     }
 
     /**
-     * 合并码 → 引擎状态 + 合并候选。
-     * 前缀段按贪心整段定死，只有末段做多读音展开（这正是 14 键歧义所在）。
+     * 合并码 → 引擎状态 + 候选。
+     *
+     * 走引擎内的一等方案 pinyin14（与九键同构）：整串合并码原样喂给引擎，
+     * 由 prism 切音节、由主词库词频和组句打分挑读音，一次 processKey 完成，
+     * 不再在 Kotlin 层枚举十几种读音重灌。
      */
     private fun syncP14() {
         val code = p14Code.toString()
@@ -101,62 +103,13 @@ object RimeEngine {
             clearP14()
             Rime.clearComposition()
             return
-        }        // 整串都参与多读音展开：每条读数各查一遍候选，再按名次交叉合并，
-        // 于是同一个合并码的几种读法（把/吧 与 拿/那）会一起出现在候选栏里，由词频决定谁靠前。
-        var inputs = Pinyin14Codec.readings(code, MAX_P14_READINGS)
-        // 三音节以上的码，8 条读数铺不满组合（jin'tian'tian'qi 这种就被挤掉），
-        // 只在「已经切到三音节」时才多花一倍查询，两音节的高频打字不受影响。
-        if (inputs.size >= MAX_P14_READINGS && inputs.last().count { it == '\'' } >= 2) {
-            inputs = Pinyin14Codec.readings(code, MAX_P14_READINGS * 2)
-        }
-        // 三音节以上的码，光按音节频次排会把「今天天气」排到「近缘远期」后面；
-        // 用「相邻两字节是某个高频二字词的首选拼写」加分，把真正的词顶上来。
-        if (inputs.size > 1) {
-            if (!Pinyin14Rank.isReady) runCatching { Pinyin14Rank.ensureLoaded(Launcher.instance.context) }
-            inputs = inputs.sortedByDescending { Pinyin14Rank.pairBonus(it) }
-        }
-        val lists = arrayOfNulls<List<CandidateListItem>>(inputs.size)
-        // 试读音时按条数摊薄每页候选：抓一次上下文就从 native 拷 100 条候选变成几条，
-        // 9 种读音 × 每条 4 条候选，总拷贝量和 3 种读音 × 12 条基本持平，不会退回卡顿。
-        Rime.setPageSize((P14_PROBE_BUDGET / inputs.size.coerceAtLeast(1)).coerceIn(4, P14_PROBE_PAGE))
-        // 先查其它读音，首选读音留到最后灌：引擎自然停在首选读音上，
-        // 省掉「查完再灌一次首选」的额外一次上下文抓取。
-        for (v in inputs.indices.reversed()) {
-            lists[v] = queryCandidates(inputs[v])
         }
         Rime.setPageSize(P14_UI_PAGE)
-        val merged = ArrayList<Triple<String, Int, Int>>()
-        val maxRank = lists.maxOfOrNull { it?.size ?: 0 } ?: 0
-        for (rank in 0 until maxRank) {
-            for (v in lists.indices) {
-                val item = lists[v]?.getOrNull(rank) ?: continue
-                if (!isP14Candidate(item.text)) continue
-                if (merged.any { it.first == item.text }) continue
-                merged.add(Triple(item.text, v, rank))
-            }
+        val list = queryCandidates(code)
+        p14Inputs = listOf(code)
+        p14Merged = list.mapIndexedNotNull { i, item ->
+            if (isP14Candidate(item.text)) Triple(item.text, 0, i) else null
         }
-        p14Inputs = inputs
-        // 重码消歧：同一合并码下十几种读法的候选按名次交叉合并后，顺序其实由「读音次序」决定，
-        // 语燕主词库的词频只有引擎看得见、Kotlin 层拿不到。这里用离线导出的
-        // 「合并码 → 词库高频词」表把该码下的高频词拉到最前面，等价于 CyIME 的「重码交给词库」。
-        if (!Pinyin14Rank.isReady) runCatching { Pinyin14Rank.ensureLoaded(Launcher.instance.context) }
-        val prefer = Pinyin14Rank.words(code)
-        if (!prefer.isNullOrEmpty() && merged.size > 1) {
-            val index = HashMap<String, Int>(merged.size * 2)
-            merged.forEachIndexed { i, t -> index.putIfAbsent(t.first, i) }
-            val ordered = ArrayList<Triple<String, Int, Int>>(merged.size)
-            val taken = BooleanArray(merged.size)
-            for (w in prefer) {
-                val i = index[w] ?: continue
-                if (taken[i]) continue
-                taken[i] = true
-                ordered.add(merged[i])
-            }
-            for (i in merged.indices) if (!taken[i]) ordered.add(merged[i])
-            merged.clear()
-            merged.addAll(ordered)
-        }
-        p14Merged = merged
     }
 
     /** 14 键下过滤掉引擎对「未成音节编码」的英文/符号回显（B、N、🅱️、8️⃣ 这种），只留真候选 */
@@ -174,8 +127,6 @@ object RimeEngine {
         syncPrivacyMode()
         // 14 键的合并码表是懒建的，几十毫秒；放后台先建好，别让第一下按键承担
         Thread { runCatching { Pinyin14Codec.prewarm() } }.apply { isDaemon = true }.start()
-        // 14 键重码词频表（约 1MB）也放后台解析，避免首键卡顿
-        Thread { runCatching { Pinyin14Rank.prewarm(Launcher.instance.context) } }.apply { isDaemon = true }.start()
     }
 
     fun selectSchema(mod: String): Boolean {

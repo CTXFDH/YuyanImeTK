@@ -224,11 +224,11 @@ object InputModeSwitcher {
 
     /**
      * 中文实际使用的 rime 方案。
-     * 14 键（合并键）走的就是普通全拼方案：按键先由 Pinyin14Codec 把合并码翻成拼音，
-     * 引擎只认拼音，歧义由 RimeEngine 交叉合并多条读音的候选解决，不需要额外方案/词表。
+     * 14 键（合并键）走引擎内的一等方案 pinyin14：词库复用 pinyin 主词库，
+     * 只多一份「键位串 → 音节」的 prism，歧义全部交给引擎打分。
      */
     private fun effectivePinyinSchema(): String =
-        if (skbLayout == MASK_SKB_LAYOUT_PINYIN14) CustomConstant.SCHEMA_ZH_QWERTY
+        if (skbLayout == MASK_SKB_LAYOUT_PINYIN14) CustomConstant.SCHEMA_ZH_PINYIN14
         else getInstance().internal.pinyinModeRime.getValue()
 
     /**

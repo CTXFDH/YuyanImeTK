@@ -77,15 +77,9 @@ class Launcher {
             }
         }
         if (schema == CustomConstant.SCHEMA_ZH_PINYIN14) {
-            // 14 键现在直接把拼音喂给普通全拼方案，不再需要独立方案/词表；
-            // 老版本自建的 14 键方案与独立词表全部清掉，避免残留配置抢方案。
-            val dictPath = CustomConstant.RIME_DICT_PATH
-            listOf(
-                "build/pinyin14.schema.yaml",
-                "build/pinyin14.table.bin",
-                "build/pinyin14.prism.bin",
-                "pinyin14.schema.yaml"
-            ).forEach { path -> File(dictPath, path).delete() }
+            // 14 键走自己的方案：词库复用 pinyin，只多一份「键位串 → 音节」的 prism，
+            // 消歧全部交给引擎（等同九键的做法）。这里释放方案文件并触发一次编译。
+            ensurePinyin14Deployed()
         }
         if (schema == CustomConstant.SCHEMA_ZH_STROKE) {            val dictPath = CustomConstant.RIME_DICT_PATH
             val strokePrism = File(dictPath, "build/stroke.prism.bin")
@@ -103,6 +97,26 @@ class Launcher {
                 copyFileOrDir(context, "rime", "build/stroke.table.bin", dictPath, true)
             }
         }
+    }
+
+    /**
+     * 14 键方案：prism 与编译态方案配置都是预置资产（和九键一样），首次切到 14 键时补齐即可。
+     * prism 只有 12KB，和主词库 66MB 无关；方案本身不重新编译，避免动到 pinyin.table.bin。
+     */
+    @Synchronized
+    private fun ensurePinyin14Deployed() {
+        val dictPath = CustomConstant.RIME_DICT_PATH
+        listOf("pinyin14.prism.bin", "pinyin14.schema.yaml").forEach { name ->
+            val target = File(dictPath, "build/$name")
+            if (!target.exists() || target.length() == 0L) {
+                copyFileOrDir(context, "rime", "build/$name", dictPath, true)
+            }
+        }
+        val prism = File(dictPath, "build/pinyin14.prism.bin")
+        android.util.Log.i(
+            "Launcher",
+            "pinyin14 prism=" + (if (prism.exists()) prism.length() else -1L)
+        )
     }
 
     /**
@@ -169,6 +183,8 @@ class Launcher {
             ensureDictCopied()
             // 笔画码表体积大，先在子线程补齐，避免首次切到笔画键盘时在主线程拷 40MB 卡顿
             ensureSchemeCopied(CustomConstant.SCHEMA_ZH_STROKE)
+            // 14 键方案的 prism 也要在这里编一次，否则引擎找不到 prism 会退回普通全拼
+            ensureSchemeCopied(CustomConstant.SCHEMA_ZH_PINYIN14)
             InputDispatcher.resetIme()  // 解决词库复制慢，导致先调用初始化问题
             migratePhrasesToEngine()
             YuyanEmojiCompat.init(context)

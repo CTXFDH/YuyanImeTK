@@ -17,9 +17,10 @@ object CustomConstant {
         }
     const val SCHEMA_ZH_T9 = "t9_pinyin" // 拼音九键
     const val SCHEMA_ZH_QWERTY = "pinyin" // 拼音全键
-    // 拼音14键：每格管两个字母，按一次键只上报该格代表字母，合并码由 Pinyin14Codec 翻成拼音后
-    // 交给原版全拼方案与主词库消歧（多条读音交叉合并候选），因此不单独存 prism/table。
-    const val SCHEMA_ZH_PINYIN14 = SCHEMA_ZH_QWERTY
+    // 拼音14键：每格管两个字母，按一次键只上报该格代表字母。方案 pinyin14 与九键同构——
+    // 词库复用 pinyin 主词库，只多一份 build/pinyin14.prism.bin（键位串 → 音节），
+    // 多出来的键位歧义由引擎按词频/组句打分消解。
+    const val SCHEMA_ZH_PINYIN14 = "pinyin14"
 
     const val SCHEMA_EN = "english"         // 英语方案
     const val SCHEMA_ZH_DOUBLE_FLYPY = "double_pinyin_" // 小鹤双拼
