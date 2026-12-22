@@ -20,9 +20,12 @@ import com.yuyan.imemodule.manager.InputModeSwitcher
 import com.yuyan.imemodule.prefs.AppPrefs
 import com.yuyan.imemodule.prefs.InputFeedbacks
 import com.yuyan.imemodule.prefs.behavior.DoublePinyinSchemaMode
+import com.yuyan.imemodule.prefs.behavior.Lx17SchemaMode
 import com.yuyan.imemodule.prefs.behavior.SkbMenuMode
+import com.yuyan.imemodule.service.SchemePickerPopup
 import com.yuyan.imemodule.utils.AppUtil
 import com.yuyan.imemodule.utils.InputMethodUtil
+import com.yuyan.imemodule.utils.KeyboardLoaderUtil
 import com.yuyan.imemodule.singleton.EnvironmentSingleton
 import com.yuyan.imemodule.keyboard.InputView
 import com.yuyan.imemodule.keyboard.KeyboardManager
@@ -166,6 +169,7 @@ class SettingsContainer(context: Context, inputView: InputView) : BaseContainer(
 
     override fun onDetachedFromWindow() {
         removeCallbacks(muteCountdownRunnable)
+        SchemePickerPopup.dismiss()
         super.onDetachedFromWindow()
     }
 
@@ -230,6 +234,7 @@ class SettingsContainer(context: Context, inputView: InputView) : BaseContainer(
     fun showSkbSelelctModeView() {
         isSelectModeView = true
         isDragEnabled = false
+        SchemePickerPopup.dismiss()
         funItems.clear()
         funItems.add(
             SkbFunItem(
@@ -324,7 +329,83 @@ class SettingsContainer(context: Context, inputView: InputView) : BaseContainer(
         adapter?.setOnItemClickLitener { _: RecyclerView.Adapter<*>?, _: View?, position: Int ->
             onKeyboardMenuClick(funItems[position])
         }
+        // 长按「小鹤双拼 / 17键」就地选方案，弹窗位置与「删除自造词」一致
+        adapter?.setOnItemLongClickListener { _: RecyclerView.Adapter<*>?, _: View?, position: Int ->
+            showSchemePickerFor(funItems[position])
+        }
         mRVMenuLayout!!.setAdapter(adapter)
+    }
+
+    /**
+     * 长按切换面板里的「小鹤双拼」或「17键」时，弹出对应双拼方案的选择框。
+     *
+     * 弹窗沿用「删除自造词」那套（非聚焦 PopupWindow，以键盘视图为中心），
+     * 选完只改偏好并丢掉按旧方案构建的键面，面板原地刷新标签，不打断当前界面。
+     *
+     * @return true 表示这次长按已被消费
+     */
+    private fun showSchemePickerFor(item: SkbFunItem): Boolean {
+        val ctx = inputView.context
+        when (item.skbMenuMode) {
+            SkbMenuMode.Pinyin26Double -> {
+                // 全键双拼：方案决定「键→韵母」映射，键面助记也跟着变
+                val current = AppPrefs.getInstance().input.doublePYSchemaMode.getValue()
+                val modes = listOf(
+                    DoublePinyinSchemaMode.flypy to R.string.double_pinyin_flypy_plus,
+                    DoublePinyinSchemaMode.natural to R.string.double_pinyin_natural,
+                    DoublePinyinSchemaMode.abc to R.string.double_pinyin_abc,
+                    DoublePinyinSchemaMode.mspy to R.string.double_pinyin_mspy,
+                    DoublePinyinSchemaMode.sogou to R.string.double_pinyin_sougou,
+                    DoublePinyinSchemaMode.ziguang to R.string.double_pinyin_ziguang,
+                    DoublePinyinSchemaMode.shoudao to R.string.double_pinyin_shoudao
+                )
+                SchemePickerPopup.show(
+                    anchor = inputView,
+                    title = ctx.getString(R.string.double_pinyin_schema_mode),
+                    options = modes.map { ctx.getString(it.second) },
+                    selectedIndex = modes.indexOfFirst { it.first == current }
+                ) { index ->
+                    val mode = modes.getOrNull(index)?.first ?: return@show
+                    if (mode != current) {
+                        AppPrefs.getInstance().input.doublePYSchemaMode.setValue(mode)
+                        onSchemeChanged()
+                    }
+                }
+                return true
+            }
+            SkbMenuMode.PinyinLx17 -> {
+                // 17 键：乱序17 与格道17 共用同一套格子，只有键位映射不同
+                val current = Lx17Scheme.mode()
+                val modes = listOf(
+                    Lx17SchemaMode.ls17 to R.string.lx17_schema_ls17,
+                    Lx17SchemaMode.gedao to R.string.lx17_schema_gedao
+                )
+                SchemePickerPopup.show(
+                    anchor = inputView,
+                    title = ctx.getString(R.string.lx17_schema_mode_title),
+                    options = modes.map { ctx.getString(it.second) },
+                    selectedIndex = modes.indexOfFirst { it.first == current }
+                ) { index ->
+                    val mode = modes.getOrNull(index)?.first ?: return@show
+                    if (mode != current) {
+                        AppPrefs.getInstance().input.lx17SchemaMode.setValue(mode)
+                        onSchemeChanged()
+                    }
+                }
+                return true
+            }
+            else -> return false
+        }
+    }
+
+    /**
+     * 方案改完后：清掉按旧方案构建的键面缓存（双拼助记、17 键键位表都随方案变），
+     * 只保留当前这个切换面板容器，然后原地刷新面板上的方案标签。
+     */
+    private fun onSchemeChanged() {
+        KeyboardLoaderUtil.instance.clearKeyboardMap()
+        KeyboardManager.instance.clearNonMainKeyboards(KeyboardManager.KeyboardType.SETTINGS)
+        post { if (isSelectModeView) showSkbSelelctModeView() }
     }
 
     private fun onKeyboardMenuClick(data: SkbFunItem) {
