@@ -150,6 +150,17 @@ object RimeEngine {
     }
 
     /**
+     * 当前是不是双拼方案。
+     *
+     * 双拼的显示串是「一两个键位展开成完整拼音」（ni'hao），字母数本来就和键入的键位串不同，
+     * 不能按键入顺序去重排，否则完整拼音会被还原成键位串。
+     */
+    val isDoublePinYinSchema: Boolean
+        get() = runCatching {
+            getCurrentRimeSchema().startsWith(CustomConstant.SCHEMA_ZH_DOUBLE_FLYPY)
+        }.getOrDefault(false)
+
+    /**
      * 是否输入完毕
      * 注意：必须同时看引擎里的组合串。拼音筛选点选过音节后，引擎把那段音节锁成「已确定的段」，
      * BackSpace 一次能退掉好几个按键记录，会出现「按键栈已空、引擎里还留着 ni 的编码」的状态。

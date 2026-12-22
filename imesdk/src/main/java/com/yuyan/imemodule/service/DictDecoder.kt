@@ -54,6 +54,8 @@ object DictDecoder {
      */
     private fun restorePreeditOrder(preedit: String): String {
         if (preedit.isEmpty()) return preedit
+        // 双拼的显示串是一两个键位展开出来的完整拼音，字母数天生和键入串不同，重排只会把它还原成键位串
+        if (RimeEngine.isDoublePinYinSchema) return preedit
         val raw = RimeEngine.rawComposition
         if (raw.isEmpty()) return preedit
         val preeditLetters = preedit.lowercase().filter { it in 'a'..'z' }
