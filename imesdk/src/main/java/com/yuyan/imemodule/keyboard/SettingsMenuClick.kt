@@ -81,16 +81,13 @@ fun onSettingsMenuClick(inputView: InputView, skbMenuMode: SkbMenuMode) {
             } else {
                 InputFeedbacks.startTemporaryMute(30)
             }
-            Toast.makeText(
-                inputView.context,
-                if (wasMuted) R.string.sound_mute_canceled else R.string.sound_mute_started,
-                Toast.LENGTH_SHORT
-            ).show()
+            // 点完直接回到主输入界面，不再停在功能菜单里（下次打开菜单时文案已是新的剩余时间）
+            KeyboardManager.instance.switchKeyboardToMain()
+            inputView.resetToIdleState()
             inputView.updateCandidateBar()
-            (KeyboardManager.instance.currentContainer as? SettingsContainer)?.let {
-                it.showSettingsView()
-                if (it.isDragEnabled) it.enableDragItem(true)
-            }
+            // 回到主界面后再弹提示，且用应用级 context，避免输入法窗口重建时提示被吞掉
+            val toastText = if (wasMuted) R.string.sound_mute_canceled else R.string.sound_mute_started
+            Toast.makeText(Launcher.instance.context, toastText, Toast.LENGTH_SHORT).show()
         }
         SkbMenuMode.Theme -> {
             KeyboardManager.instance.switchKeyboard()
