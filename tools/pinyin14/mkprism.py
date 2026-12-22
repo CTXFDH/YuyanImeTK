@@ -140,18 +140,22 @@ def write_prism(path, keys, spelling_map, dict_cs, n_syl, alphabet):
 if __name__ == '__main__':
     src, dst = sys.argv[1], sys.argv[2]
     r = Reader(src)
-    syl = {}
+    # 一个音节在原版 prism 里可能有多个规范拼写：ü 系音节同时登记了 u 写法与 v 写法
+    # （xu / xv、jue / jve、nve …）。两个 key 都要保留，否则合并后只剩其中一个，
+    # 另一条就永远打不出字——最典型的是 xu 只落在 v 码上，导致「许、需、学、去、雨」按 UI 键全部落空。
+    spelling_of = defaultdict(list)
     for k, kid in r.keys():
         for (sidx, typ, cred) in r.descriptors(kid):
             if typ == 0:
-                syl.setdefault(sidx, k)
-    missing = [i for i in range(r.n_syl) if i not in syl]
-    print('syllables', len(syl), 'missing', len(missing))
+                spelling_of[sidx].append(k)
+    missing = [i for i in range(r.n_syl) if i not in spelling_of]
+    print('syllables', len(spelling_of), 'missing', len(missing))
     if missing:
         print('missing ids sample', missing[:10]); sys.exit(1)
-    groups = defaultdict(list)
+    groups = defaultdict(set)
     for sid in range(r.n_syl):
-        groups[syl[sid].translate(REP)].append(sid)
+        for spelling in spelling_of[sid]:
+            groups[spelling.translate(REP)].add(sid)
     keys = sorted(groups)
     print('merged codes', len(keys), 'max len', max(len(k) for k in keys))
     spells = [[(sid, 0, 0.0) for sid in sorted(groups[k])] for k in keys]

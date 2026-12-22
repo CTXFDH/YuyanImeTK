@@ -56,6 +56,9 @@ object DictDecoder {
         if (preedit.isEmpty()) return preedit
         // 双拼的显示串是一两个键位展开出来的完整拼音，字母数天生和键入串不同，重排只会把它还原成键位串
         if (RimeEngine.isDoublePinYinSchema) return preedit
+        // 14 键同理：showComposition 已经是合并码翻出来的真拼音（xue xi / xu），
+        // 按键入串重排会把它还原成 zce'zu 这种码串，直接原样显示
+        if (InputModeSwitcher.skbLayout == InputModeSwitcher.MASK_SKB_LAYOUT_PINYIN14) return preedit
         val raw = RimeEngine.rawComposition
         if (raw.isEmpty()) return preedit
         val preeditLetters = preedit.lowercase().filter { it in 'a'..'z' }

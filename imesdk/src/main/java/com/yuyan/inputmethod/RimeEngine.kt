@@ -422,7 +422,9 @@ object RimeEngine {
                 return preCommitText
             }
             showCandidates = p14Merged.map { CandidateListItem("", it.first) }
-            showComposition = Rime.compositionText.ifBlank { Pinyin14Codec.reading(p14Code.toString()) }
+            // 引擎只会原样回显合并码（jub tuab、zce…），预编辑里要显示成真拼音
+            showComposition = Pinyin14Codec.reading(p14Code.toString()).replace('\'', ' ')
+                .ifBlank { Rime.compositionText }
             preCommitText = ""
             return null
         }

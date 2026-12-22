@@ -104,7 +104,26 @@ object Pinyin14Codec {
         syllableCodes.forEachIndexed { idx, code ->
             map.getOrPut(code) { ArrayList(2) }.add(syllables[idx])
         }
+        // ü 的 v 写法（xv / xve / xvan / xvn）在引擎里是独立拼写，读音和 u 写法一样。
+        // 这里只补「回显用」的读数，让预编辑显示 xu / xue 而不是 zc / zce。
+        UMLAUT_ALIAS.forEach { (code, pinyin) ->
+            val list = map.getOrPut(code) { ArrayList(1) }
+            if (pinyin !in list) list.add(pinyin)
+        }
         map
+    }
+
+    /**
+     * ü 系音节的 v 写法合并码 → 应显示的拼音。
+     * 只列 j/q/x/y 四组：lü/nü 本来就以 lv/nv 记，不需要另立读数。
+     */
+    private val UMLAUT_ALIAS: Map<String, String> by lazy {
+        listOf(
+            "jv" to "ju", "jve" to "jue", "jvan" to "juan", "jvn" to "jun",
+            "qv" to "qu", "qve" to "que", "qvan" to "quan", "qvn" to "qun",
+            "xv" to "xu", "xve" to "xue", "xvan" to "xuan", "xvn" to "xun",
+            "yv" to "yu", "yve" to "yue", "yvan" to "yuan", "yvn" to "yun"
+        ).associate { merged(it.first) to it.second }
     }
 
     /** 合并码前缀 → 该前缀为末段时最合适的一个音节（末位半个音节时用） */
