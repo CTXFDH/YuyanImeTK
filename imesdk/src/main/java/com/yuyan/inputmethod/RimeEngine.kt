@@ -11,6 +11,7 @@ import com.yuyan.inputmethod.data.InputKey
 import com.yuyan.inputmethod.data.KeyRecordStack
 import com.yuyan.inputmethod.util.DoublePinYinUtils
 import com.yuyan.inputmethod.util.Pinyin14Codec
+import com.yuyan.inputmethod.util.Pinyin14Rank
 import com.yuyan.inputmethod.util.QwertyPinYinUtils
 import com.yuyan.inputmethod.util.T9PinYinUtils
 import java.util.Locale
@@ -124,6 +125,26 @@ object RimeEngine {
             }
         }
         p14Inputs = inputs
+        // 重码消歧：同一合并码下十几种读法的候选按名次交叉合并后，顺序其实由「读音次序」决定，
+        // 语燕主词库的词频只有引擎看得见、Kotlin 层拿不到。这里用离线导出的
+        // 「合并码 → 词库高频词」表把该码下的高频词拉到最前面，等价于 CyIME 的「重码交给词库」。
+        if (!Pinyin14Rank.isReady) runCatching { Pinyin14Rank.ensureLoaded(Launcher.instance.context) }
+        val prefer = Pinyin14Rank.words(code)
+        if (!prefer.isNullOrEmpty() && merged.size > 1) {
+            val index = HashMap<String, Int>(merged.size * 2)
+            merged.forEachIndexed { i, t -> index.putIfAbsent(t.first, i) }
+            val ordered = ArrayList<Triple<String, Int, Int>>(merged.size)
+            val taken = BooleanArray(merged.size)
+            for (w in prefer) {
+                val i = index[w] ?: continue
+                if (taken[i]) continue
+                taken[i] = true
+                ordered.add(merged[i])
+            }
+            for (i in merged.indices) if (!taken[i]) ordered.add(merged[i])
+            merged.clear()
+            merged.addAll(ordered)
+        }
         p14Merged = merged
     }
 
@@ -142,6 +163,8 @@ object RimeEngine {
         syncPrivacyMode()
         // 14 键的合并码表是懒建的，几十毫秒；放后台先建好，别让第一下按键承担
         Thread { runCatching { Pinyin14Codec.prewarm() } }.apply { isDaemon = true }.start()
+        // 14 键重码词频表（约 1MB）也放后台解析，避免首键卡顿
+        Thread { runCatching { Pinyin14Rank.prewarm(Launcher.instance.context) } }.apply { isDaemon = true }.start()
     }
 
     fun selectSchema(mod: String): Boolean {
