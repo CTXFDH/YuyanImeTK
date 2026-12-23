@@ -58,6 +58,8 @@ object RimeEngine {
     private var p14Merged: List<Triple<String, Int, Int>> = emptyList()
     /** 各变体实际送进引擎的拼音串 */
     private var p14Inputs: List<String> = emptyList()
+    /** 预编辑显示的拼音串（首选候选读音按键入段截断，写法与九键一致） */
+    private var p14Composition: String = ""
 
     /** 当前是否走 14 键合并键通路 */
     private fun isP14Mode(): Boolean =
@@ -69,6 +71,7 @@ object RimeEngine {
         p14Code.setLength(0)
         p14Merged = emptyList()
         p14Inputs = emptyList()
+        p14Composition = ""
     }
 
     /** 把整串拼音重新灌进引擎（先清空组合，避免残留编码） */
@@ -107,6 +110,7 @@ object RimeEngine {
         Rime.setPageSize(P14_UI_PAGE)
         val list = queryCandidates(code)
         p14Inputs = listOf(code)
+        p14Composition = Pinyin14Codec.composition(code, list.firstOrNull()?.comment ?: "")
         p14Merged = list.mapIndexedNotNull { i, item ->
             if (isP14Candidate(item.text)) Triple(item.text, 0, i) else null
         }
@@ -422,9 +426,8 @@ object RimeEngine {
                 return preCommitText
             }
             showCandidates = p14Merged.map { CandidateListItem("", it.first) }
-            // 引擎只会原样回显合并码（jub tuab、zce…），预编辑里要显示成真拼音
-            showComposition = Pinyin14Codec.reading(p14Code.toString()).replace('\'', ' ')
-                .ifBlank { Rime.compositionText }
+            // 引擎只会原样回显合并码（jub tuab、zce…），预编辑里要显示成真拼音，且段间分隔与九键一致
+            showComposition = p14Composition.ifBlank { Rime.compositionText }
             preCommitText = ""
             return null
         }

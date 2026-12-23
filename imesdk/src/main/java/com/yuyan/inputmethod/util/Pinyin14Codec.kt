@@ -164,6 +164,19 @@ object Pinyin14Codec {
     fun reading(code: String): String = readings(code, 1).firstOrNull() ?: ""
 
     /**
+     * 预编辑里显示的拼音串，和九键同一种写法：
+     * 取首选候选的读音（引擎给的 comment，段间用 '），按每段实际打了几格做截断，
+     * 例：code "t'm" + 首选「他们」comment "ta'men" → "t'm"。
+     * 段数对不上（比如整串一口气打 bugao，候选是 bu'gao 两段）时退回按合并码展开的读数。
+     */
+    fun composition(code: String, comment: String): String {
+        val codes = code.split('\'')
+        val parts = comment.split(' ', '\'').filter { it.isNotEmpty() }
+        if (comment.isEmpty() || parts.size != codes.size) return reading(code)
+        return codes.indices.joinToString("'") { parts[it].take(codes[it].length) }
+    }
+
+    /**
      * 合并码 → 若干条可能的拼音串，越常用的排越前。
      * 例："ba" → [ba, na]；"bugao" → [bu'gao, bu'hao, ni'gao, ni'hao …]；
      * 末位只打了半个音节时按已打长度截断（"b" → [b, n]）。
