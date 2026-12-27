@@ -871,9 +871,17 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         val actualCustomBg = customBackground ?: if (hasWallpaper) activeTheme.backgroundDrawable() else null
         val isBdsSkin = BdsSkinRepository.hasSkin(activeTheme.name)
 
-        // 键盘贴到屏幕底边时，屏幕两个下角是半径很大的物理圆角，会把卡片自带的圆弧整个裁在屏幕外，
-        // 只剩中间一条光秃秃的底边线。这里把卡片下两角放大到紧随屏幕物理圆角：
-        // 半径 = 屏幕圆角 - 卡片底边到屏幕底的间距 + 2dp，圆弧与屏幕弧度相切，细线就能顺着拐上去连成一整圈。
+        // 上两角圆角固定；只有贴住屏幕边缘的那个下角描边跟随屏幕物理圆角实时放大，
+        // 让细线顺着屏幕 R 角拐出来，避免被屏幕圆角裁掉而看不见；另一侧下角保持上边那样的小 r。
+        // 底色仍铺满到屏幕边缘（贴屏侧下角直角），模糊窗圆角保持统一不变。
+        val oneHanded = appPrefs.keyboardSetting.oneHandedModSwitch.getValue()
+        val oneHandedMod = appPrefs.keyboardSetting.oneHandedMod.getValue()
+        // 贴屏下角索引：贴右→右下(BR,4,5)；贴左→左下(BL,6,7)；整宽居中→两角都贴底
+        val edgeCornerIdx = when {
+            !oneHanded -> intArrayOf(4, 5, 6, 7)
+            oneHandedMod == KeyboardOneHandedMod.LEFT -> intArrayOf(6, 7)
+            else -> intArrayOf(4, 5)
+        }
         val cardRadii = floatArrayOf(
             radiusPx, radiusPx, radiusPx, radiusPx,
             radiusPx, radiusPx, radiusPx, radiusPx
@@ -884,11 +892,7 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
             val targetRadius = screenBottomRadiusPx - lastKeyboardBottomGapPx + dp(2)
             if (targetRadius > radiusPx + 0.5f) {
                 bottomCornerRadiusPx = targetRadius
-                // 顺序：左上、右上、右下、左下（每角两个分量）
-                cardRadii[4] = bottomCornerRadiusPx
-                cardRadii[5] = bottomCornerRadiusPx
-                cardRadii[6] = bottomCornerRadiusPx
-                cardRadii[7] = bottomCornerRadiusPx
+                edgeCornerIdx.forEach { cardRadii[it] = targetRadius }
             }
         }
         // 底色仍然铺满到屏幕边缘（下两角直角，超出屏幕圆角的部分由系统黑边盖住），
@@ -907,10 +911,7 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         }
         val fillRadii = cardRadii.copyOf()
         if (bottomCornerRadiusPx > radiusPx + 0.5f) {
-            fillRadii[4] = 0f
-            fillRadii[5] = 0f
-            fillRadii[6] = 0f
-            fillRadii[7] = 0f
+            edgeCornerIdx.forEach { fillRadii[it] = 0f }
         }
 
         val bg: Drawable = if (isBdsSkin) {
@@ -989,8 +990,9 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
                     // 否则底色跟着缩进去，屏幕圆角那一圈会漏出底下的应用界面。
                     val clipRadii = floatArrayOf(
                         radiusPx, radiusPx, radiusPx, radiusPx,
-                        0f, 0f, 0f, 0f
+                        radiusPx, radiusPx, radiusPx, radiusPx
                     )
+                    edgeCornerIdx.forEach { clipRadii[it] = 0f }
                     val path = android.graphics.Path().apply {
                         addRoundRect(
                             android.graphics.RectF(0f, 0f, w.toFloat(), h.toFloat()),

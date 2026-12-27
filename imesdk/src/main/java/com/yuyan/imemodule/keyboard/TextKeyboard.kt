@@ -37,6 +37,7 @@ import com.yuyan.imemodule.entity.keyboard.SoftKeyToggle
 import com.yuyan.imemodule.entity.keyboard.SoftKeyboard
 import com.yuyan.imemodule.manager.InputModeSwitcher
 import com.yuyan.imemodule.prefs.AppPrefs
+import com.yuyan.imemodule.prefs.behavior.KeyboardOneHandedMod
 import com.yuyan.imemodule.singleton.EnvironmentSingleton.Companion.instance
 import com.yuyan.imemodule.utils.DevicesUtils
 import kotlin.math.max
@@ -656,8 +657,16 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
         val env = EnvironmentSingleton.instance
         val isFloat = env.keyboardModeFloat
 
-        val isBottomLeftKey = (!isFloat && isBottomRow && isLeftEdge)
-        val isBottomRightKey = (!isFloat && isBottomRow && isRightEdge)
+        val kbSetting = AppPrefs.getInstance().keyboardSetting
+        val oneHanded = kbSetting.oneHandedModSwitch.getValue()
+        val oneHandedLeft = oneHanded && kbSetting.oneHandedMod.getValue() == KeyboardOneHandedMod.LEFT
+        val oneHandedRight = oneHanded && kbSetting.oneHandedMod.getValue() == KeyboardOneHandedMod.RIGHT
+        // 整宽居中：左右底角键都自适应；单手贴左：只左侧符号键自适应；单手贴右：只右侧回车键自适应
+        val adaptLeft = !oneHanded || oneHandedLeft
+        val adaptRight = !oneHanded || oneHandedRight
+
+        val isBottomLeftKey = (!isFloat && isBottomRow && isLeftEdge && adaptLeft)
+        val isBottomRightKey = (!isFloat && isBottomRow && isRightEdge && adaptRight)
 
         // 统一以标准单行按键高度 (standardRowHeight) 为基准计算自适应圆角，
         // 避免 T9/中文9键 等跨行大按键 (如右侧 2 行高的“完成”键) 因键体过高而导致左右圆角半径不一致。

@@ -115,9 +115,8 @@ object DevicesUtils {
         val env = com.yuyan.imemodule.singleton.EnvironmentSingleton.instance
         val appPrefs = com.yuyan.imemodule.prefs.AppPrefs.getInstance()
 
-        // 1. 悬浮键盘、横屏模式、单手模式 -> 不接触物理底部
+        // 1. 悬浮键盘、横屏模式 -> 不接触物理底部；单手模式底边同样贴底，贴屏侧底角键仍需自适应
         if (env.keyboardModeFloat || env.isLandscape) return false
-        if (appPrefs.keyboardSetting.oneHandedModSwitch.getValue()) return false
 
         // 2. 检查底部 NavigationBar Insets (三大金刚键 / 系统导航栏)
         if (view != null && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
