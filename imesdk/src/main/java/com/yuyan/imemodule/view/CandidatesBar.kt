@@ -100,7 +100,7 @@ class CandidatesBar(context: Context?, attrs: AttributeSet?) : RelativeLayout(co
         }
         if (::mCandidatesMenuAdapter.isInitialized) {
             mCandidatesMenuAdapter.activeTheme = activeTheme
-            mCandidatesMenuAdapter.notifyChanged()
+            mCandidatesMenuAdapter.notifyThemeChanged()
         }
         updateTheme(theme.keyTextColor)
     }
@@ -1028,7 +1028,7 @@ class CandidatesBar(context: Context?, attrs: AttributeSet?) : RelativeLayout(co
         }
 
         mCandidatesAdapter.notifyChanged()
-        mCandidatesMenuAdapter.notifyChanged()
+        mCandidatesMenuAdapter.notifyThemeChanged()
         invalidate()
     }
 

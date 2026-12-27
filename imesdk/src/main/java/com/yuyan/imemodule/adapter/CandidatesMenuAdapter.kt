@@ -280,6 +280,14 @@ class CandidatesMenuAdapter(context: Context?) : RecyclerView.Adapter<Candidates
     }
 
     /**
+     * 主题切换后强制重绑条目：仅尺寸变化时才刷新的 [notifyChanged] 会在尺寸未变时早退，
+     * 导致菜单图标沿用旧主题 tint；主题刷新必须无条件重绑以套用新主题配色。
+     */
+    fun notifyThemeChanged() {
+        notifyDataSetChanged()
+    }
+
+    /**
      * 语音聆听态切换后单独刷新语音条目：DiffUtil 按条目内容相等会跳过该 ViewHolder 的重新绑定，
      * 而“变红 + 呼吸动画”是由 [isVoiceListening] 的实时状态决定的，不走条目数据差异，
      * 这里显式通知一次，保证聆听态/结束态都能重新套用颜色与动画。
