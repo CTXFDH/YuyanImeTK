@@ -100,7 +100,7 @@ class SpeechRecognitionManager(private val context: Context) {
                     val ok = preload()
                     if (!ok || synchronized(preloadLock) { backend } == null) {
                         mainHandler.post {
-                            errorCallback?.invoke("未导入离线语音模型：请在【设置-方案与数据-语音识别设置】中导入模型包", true)
+                            errorCallback?.invoke("未导入离线语音模型：请在【设置-方案与数据-语音转文字】中导入模型包", true)
                             setState(RecognitionState.ERROR)
                         }
                         return@Thread

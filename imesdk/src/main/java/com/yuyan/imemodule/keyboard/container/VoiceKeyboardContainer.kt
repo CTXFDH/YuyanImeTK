@@ -46,7 +46,7 @@ class VoiceKeyboardContainer(context: Context, inputView: InputView) : BaseConta
                     isVoiceActive = false
                 }
                 val isModelReady = com.yuyan.imemodule.speech.AsrModelManager(context).isModelReady()
-                val msg = if (isModelReady) "语音引擎启动异常，请重试" else "未导入离线语音模型：请在【设置-方案与数据-语音识别设置】中导入模型包"
+                val msg = if (isModelReady) "语音引擎启动异常，请重试" else "未导入离线语音模型：请在【设置-方案与数据-语音转文字】中导入模型包"
                 Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
             }
         },

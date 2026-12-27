@@ -19,4 +19,9 @@
     <color name="settings_divider">#E5E7EB</color>
     <color name="settings_segment_bg">#F2F2F7</color>
     <color name="settings_category_title">#07C160</color>
+
+    <!-- 开关按钮 (原生胶囊样式，强调绿) -->
+    <color name="settings_switch_on">@color/settings_icon_tint</color>
+    <color name="settings_switch_off">#E5E5EA</color>
+    <color name="settings_switch_thumb">#FFFFFF</color>
 </resources>

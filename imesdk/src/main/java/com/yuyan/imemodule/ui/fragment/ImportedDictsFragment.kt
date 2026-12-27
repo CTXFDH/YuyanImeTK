@@ -35,6 +35,7 @@ import com.yuyan.imemodule.manager.UserWordManager
 import com.yuyan.imemodule.ui.fragment.base.CsPreferenceFragment
 import com.yuyan.imemodule.utils.CardPreferenceStyler
 import com.yuyan.imemodule.utils.DialogStyleUtils
+import com.yuyan.imemodule.utils.applySettingsSwitch
 import com.yuyan.imemodule.utils.addCategory
 import com.yuyan.imemodule.utils.addPreference
 import com.yuyan.imemodule.view.widget.withLoadingDialog
@@ -403,6 +404,7 @@ class XimeDictCardPreference(
         }
 
         val switchBtn = SwitchCompat(context).apply {
+            applySettingsSwitch(this)
             isChecked = isDictActive
             setOnCheckedChangeListener { _, checked ->
                 isDictActive = checked

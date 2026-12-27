@@ -28,7 +28,7 @@ val menuSkbFunsPreset: Map<SkbMenuMode, SkbFunItem> = hashMapOf(
     SkbMenuMode.LockClipBoard to SkbFunItem(Launcher.instance.context.getString(R.string.lock_view), R.drawable.icon_symbol_lock, SkbMenuMode.LockClipBoard),
     SkbMenuMode.TextEdit to SkbFunItem(Launcher.instance.context.getString(R.string.menu_text_edit), R.drawable.ic_menu_cursor_icon, SkbMenuMode.TextEdit),
     SkbMenuMode.SwitchIME to SkbFunItem("切换输入法", R.drawable.ic_menu_language, SkbMenuMode.SwitchIME),
-    SkbMenuMode.VoiceInput to SkbFunItem("语音输入", R.drawable.ic_menu_voice, SkbMenuMode.VoiceInput),
+    SkbMenuMode.VoiceInput to SkbFunItem("语音转文字", R.drawable.ic_menu_voice, SkbMenuMode.VoiceInput),
     )
 
 /** 功能栏「静音30分」按钮的当前文案：未静音时提示可点，静音中显示剩余分钟数 */

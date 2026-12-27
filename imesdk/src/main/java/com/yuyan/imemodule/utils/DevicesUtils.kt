@@ -1,5 +1,7 @@
 package com.yuyan.imemodule.utils
 
+import android.app.Activity
+import android.content.pm.ActivityInfo
 import android.util.TypedValue
 import android.view.KeyEvent
 import android.view.View
@@ -12,6 +14,28 @@ import com.yuyan.imemodule.prefs.InputFeedbacks.soundEffect
  * 设备相关工具类
  */
 object DevicesUtils {
+    /**
+     * 是否为平板（最小宽度 >= 600dp）。手机返回 false。
+     */
+    @JvmStatic
+    fun isTablet(): Boolean {
+        val smallestWidth = Launcher.instance.context.resources.configuration.smallestScreenWidthDp
+        return smallestWidth >= 600
+    }
+
+    /**
+     * 设置界面方向：手机强制竖屏；平板保持可横竖屏切换。
+     * 输入法键盘是 Service 内的视图，不经过 Activity 的方向设置，因此天然不受此规则影响。
+     */
+    @JvmStatic
+    fun applySettingsOrientation(activity: Activity) {
+        activity.requestedOrientation = if (isTablet()) {
+            ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        } else {
+            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        }
+    }
+
     /**
      * 根据手机的分辨率从 dp 的单位 转成为 px(像素)
      */

@@ -6,13 +6,11 @@ import android.graphics.Rect
 import android.os.Handler
 import android.os.Looper
 import android.os.Message
-import android.text.TextUtils
 import android.view.GestureDetector
 import android.view.GestureDetector.SimpleOnGestureListener
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
-import com.yuyan.imemodule.data.theme.ThemeManager
 import com.yuyan.imemodule.entity.keyboard.SoftKey
 import com.yuyan.imemodule.entity.keyboard.SoftKeyboard
 import com.yuyan.imemodule.manager.InputModeSwitcher
@@ -593,7 +591,6 @@ open class BaseKeyboardView(mContext: Context?) : View(mContext) {
         }
         if (key != null) {
             key.onPressed()
-            showBalloonText(key)
             invalidateKey(key)
         } else {
             popupComponent.dismissPopup()
@@ -626,14 +623,6 @@ open class BaseKeyboardView(mContext: Context?) : View(mContext) {
         edgeCursorGesture = false
         edgeCursorMover.cancel()
         removeMessages()
-    }
-
-    private fun showBalloonText(key: SoftKey) {
-        val keyboardBalloonShow = ThemeManager.prefs.keyboardBalloonShow.getValue()
-        if (keyboardBalloonShow && !TextUtils.isEmpty(key.getkeyLabel())) {
-            val bounds = Rect(key.mLeft, key.mTop, key.mRight, key.mBottom)
-            popupComponent.showPopup(key.getkeyLabel(), bounds)
-        }
     }
 
     protected open fun isSpaceKey(key: SoftKey?): Boolean {

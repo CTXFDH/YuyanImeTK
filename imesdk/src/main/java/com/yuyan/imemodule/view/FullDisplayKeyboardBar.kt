@@ -9,6 +9,7 @@ import android.view.View
 import android.widget.ImageView
 import android.widget.LinearLayout
 import com.yuyan.imemodule.R
+import com.yuyan.imemodule.application.CustomConstant
 import com.yuyan.imemodule.entity.keyboard.SoftKey
 import com.yuyan.imemodule.manager.InputModeSwitcher
 import com.yuyan.imemodule.prefs.AppPrefs
@@ -75,9 +76,10 @@ class FullDisplayKeyboardBar(context: Context?, inputView: InputView) : LinearLa
        return when(keyMode){
             FullDisplayKeyMode.SwitchIme -> R.drawable.ic_menu_language
             FullDisplayKeyMode.SwitchLanguage -> R.drawable.ic_menu_keyboard_switcher
-           FullDisplayKeyMode.Clipboard -> R.drawable.ic_menu_clipboard
-           FullDisplayKeyMode.Phrases -> R.drawable.ic_menu_phrases
-           else -> 0
+            FullDisplayKeyMode.Clipboard -> R.drawable.ic_menu_clipboard
+            FullDisplayKeyMode.Phrases -> R.drawable.ic_menu_phrases
+            FullDisplayKeyMode.VoiceInput -> R.drawable.ic_menu_voice
+            else -> 0
        }
     }
     private fun onClick(keyMode:FullDisplayKeyMode){
@@ -94,6 +96,14 @@ class FullDisplayKeyboardBar(context: Context?, inputView: InputView) : LinearLa
                     )
                     mInputView.updateCandidateBar()
                 }
+            }
+            FullDisplayKeyMode.VoiceInput -> {
+                InputModeSwitcher.switchModeForSetting(
+                    Pair(InputModeSwitcher.MASK_SKB_LAYOUT_VOICE, CustomConstant.SCHEMA_ZH_T9)
+                )
+                KeyboardManager.instance.clearNonMainKeyboards(KeyboardManager.KeyboardType.VOICE)
+                KeyboardManager.instance.switchKeyboard()
+                mInputView.resetToIdleState()
             }
             else -> {}
         }

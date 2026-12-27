@@ -95,9 +95,9 @@ class FloatCandidatesBarAdapter(context: Context?) :
             textViewCandidate.setTextColor(activeTheme.keyTextColor)
             textViewIndex.setTextSize(TypedValue.COMPLEX_UNIT_SP, instance.candidateTextSize * 0.75f)
             textViewCandidate.setTextSize(TypedValue.COMPLEX_UNIT_SP, instance.candidateTextSize)
-            val customTypeface = com.yuyan.imemodule.data.theme.CustomFontManager.getTypeface(view.context)
-            textViewIndex.typeface = customTypeface ?: android.graphics.Typeface.DEFAULT
-            textViewCandidate.typeface = customTypeface ?: android.graphics.Typeface.DEFAULT
+            // 候选词始终保持系统原生字体，不套用导入的自定义字体（自定义字体仅作用于按键区）
+            textViewIndex.typeface = android.graphics.Typeface.DEFAULT
+            textViewCandidate.typeface = android.graphics.Typeface.DEFAULT
         }
     }
 }

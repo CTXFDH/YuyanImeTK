@@ -28,6 +28,7 @@ import com.yuyan.imemodule.prefs.InputFeedbacks
 import com.yuyan.imemodule.prefs.SoundQuietHours
 import com.yuyan.imemodule.utils.DevicesUtils
 import com.yuyan.imemodule.utils.DialogStyleUtils
+import com.yuyan.imemodule.utils.applySettingsSwitch
 import com.yuyan.imemodule.view.widget.seekbar.SignSeekBar
 import splitties.dimensions.dp
 import splitties.views.dsl.appcompat.switch
@@ -343,6 +344,7 @@ class KeyboardFeedbacksFragment : Fragment() {
         val soundQuietSwitch = switch {
             isChecked = soundQuietEnablePref.getValue()
         }
+        applySettingsSwitch(soundQuietSwitch)
 
         val startTimeLabel = textView {
             setText(R.string.sound_start_time)
@@ -456,6 +458,7 @@ class KeyboardFeedbacksFragment : Fragment() {
         }
 
         fun switchRow(title: String, summary: String, s: android.widget.CompoundButton): LinearLayout = horizontalLayout {
+            applySettingsSwitch(s)
             setPadding(0, dp(8), 0, dp(8))
             gravity = gravityVerticalCenter
             add(verticalLayout {

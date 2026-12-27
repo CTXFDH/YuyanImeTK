@@ -28,14 +28,11 @@ import splitties.dimensions.dp
 class CandidatesBarAdapter(context: Context?) :
     RecyclerView.Adapter<CandidatesBarAdapter.SymbolHolder>() {
     private val inflater: LayoutInflater
-    private val appContext: Context? = context
     private var mOnItemClickListener: OnRecyclerItemClickListener? = null
     private var mActiveCandNo:Int = 0
     private var overrideTheme: Theme? = null
     /** 样式版本：主题/字体变化时 +1，候选项只有版本变了才重新套样式 */
     private var styleVersion = 0
-    private var typefaceVersion = -1
-    private var cachedTypeface: android.graphics.Typeface? = null
     private var styleFontSize = -1f
     var activeTheme: Theme
         get() = overrideTheme ?: ThemeManager.activeTheme
@@ -95,14 +92,11 @@ class CandidatesBarAdapter(context: Context?) :
         // 每设一次都会触发 requestLayout，于是每敲一下键整条候选栏都要重新测量布局，
         // 这正是一边打字一边掉帧的主因。样式只在变化时应用一次。
         if (holder.appliedStyleVersion != styleVersion || holder.appliedActive != isActive) {
-            if (typefaceVersion != styleVersion) {
-                typefaceVersion = styleVersion
-                cachedTypeface = appContext?.let { com.yuyan.imemodule.data.theme.CustomFontManager.getTypeface(it) }
-            }
             holder.appliedStyleVersion = styleVersion
             holder.appliedActive = isActive
             holder.textView.setTextSize(TypedValue.COMPLEX_UNIT_SP, instance.candidateTextSize)
-            holder.textView.typeface = cachedTypeface ?: android.graphics.Typeface.DEFAULT
+            // 候选词始终保持系统原生字体，不套用导入的自定义字体（自定义字体仅作用于按键区）
+            holder.textView.typeface = android.graphics.Typeface.DEFAULT
             val lp = view.layoutParams as? ViewGroup.MarginLayoutParams
             if (isActive) {
                 view.background = getActiveBgDrawable(activeTheme.candidateActiveBackgroundColor, view.dp(6f))

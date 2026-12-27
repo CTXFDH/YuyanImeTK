@@ -5,6 +5,7 @@ import androidx.viewpager2.widget.ViewPager2
 import android.annotation.SuppressLint
 import com.yuyan.imemodule.utils.DevicesUtils
 import com.yuyan.imemodule.utils.DialogStyleUtils
+import com.yuyan.imemodule.utils.applySettingsSwitch
 import com.yuyan.imemodule.view.CandidatesBar
 import androidx.appcompat.app.AlertDialog
 import android.content.Context
@@ -169,6 +170,7 @@ class CustomThemeActivity : AppCompatActivity() {
     private val variantSwitch by lazy {
         switch {
             isChecked = false
+            applySettingsSwitch(this)
         }
     }
     private val brightnessLabel by lazy {
@@ -1275,6 +1277,7 @@ class CustomThemeActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        DevicesUtils.applySettingsOrientation(this)
         // recover from bundle
         val originTheme = intent?.parcelable<Theme.Custom>(ORIGIN_THEME)?.also { t ->
             customTheme = t

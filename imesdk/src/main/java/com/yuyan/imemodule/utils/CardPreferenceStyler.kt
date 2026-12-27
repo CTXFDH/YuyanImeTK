@@ -15,6 +15,7 @@ import androidx.core.content.edit
 import androidx.core.view.children
 import androidx.core.view.isNotEmpty
 import androidx.core.view.isVisible
+import androidx.appcompat.widget.SwitchCompat
 import androidx.preference.ListPreference
 import androidx.preference.Preference
 import androidx.preference.PreferenceCategory
@@ -493,10 +494,11 @@ open class CardSwitchListPreference @JvmOverloads constructor(
             widgetFrame.isVisible = true
             val switchView = (0 until widgetFrame.childCount)
                 .mapNotNull { widgetFrame.getChildAt(it) as? androidx.appcompat.widget.SwitchCompat }
-                .firstOrNull() ?: androidx.appcompat.widget.SwitchCompat(context).also {
+                .firstOrNull() ?: SwitchCompat(context).also {
                 widgetFrame.removeAllViews()
                 widgetFrame.addView(it)
             }
+            applySettingsSwitch(switchView)
             switchView.isChecked = isSwitchChecked
             switchView.setOnClickListener {
                 val newChecked = switchView.isChecked
@@ -702,10 +704,11 @@ open class CardSwitchSeekBarPreference @JvmOverloads constructor(
             widgetFrame.isVisible = true
             val switchView = (0 until widgetFrame.childCount)
                 .mapNotNull { widgetFrame.getChildAt(it) as? androidx.appcompat.widget.SwitchCompat }
-                .firstOrNull() ?: androidx.appcompat.widget.SwitchCompat(context).also {
+                .firstOrNull() ?: SwitchCompat(context).also {
                 widgetFrame.removeAllViews()
                 widgetFrame.addView(it)
             }
+            applySettingsSwitch(switchView)
             switchView.isChecked = isSwitchChecked
             switchView.setOnClickListener {
                 val newChecked = switchView.isChecked

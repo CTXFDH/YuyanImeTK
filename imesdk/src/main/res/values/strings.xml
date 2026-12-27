@@ -12,7 +12,6 @@
     <string name="window_corner_radius">窗口圆角半径</string>
     <string name="bottom_key_corner_adapt">底部按键圆角自适应</string>
     <string name="setting_ime_keyboard_height">键盘调节</string>
-    <string name="keypopup_input_settings">按键气泡</string>
     <string name="long_press_timeout">按键长按灵敏度</string>
     <string name="keyboard_mnemonic_show">双拼提示</string>
     <string name="keyboard_double_input_key">双拼显示完整拼音</string>
@@ -26,7 +25,7 @@
     <string name="qwerty_pinyin_lowercase_title">拼音全键键盘小写</string>
     <string name="qwerty_pinyin_lowercase_summary">拼音全键键盘按键显示为小写字母，并将 V 键显示为 ü</string>
     <string name="cn_en_input">中英混输</string>
-    <string name="cn_en_input_summary">拼音全键、中文9键、17键（乱序17/格道17）都可直接出英文候选</string>
+    <string name="cn_en_input_summary">拼音全键、中文9键、17键都可直接出英文候选</string>
     <string name="chinese_char_filter_mode_title">规范汉字过滤</string>
     <string name="chinese_char_filter_all">全部字库（不限制，例：笔、铋、畀、𪚥）</string>
     <string name="chinese_char_filter_level_1_2_3">一二三级字表（约 8105 字，例：笔、铋、畀）</string>
@@ -69,7 +68,8 @@
     <!--设置输入法高度-->
     <string name="setting_ime_keyboard_height_reset">重置</string>
     <string name="setting_ime_keyboard_height_sure">确认</string>
-    <string name="keyboard_menu_lock_english">锁定英语键盘(下次弹出保持英语模式)</string>
+    <string name="keyboard_menu_lock_english">锁定英语键盘</string>
+    <string name="keyboard_menu_lock_english_summary">下次弹出保持英语模式</string>
     <string name="input_methods">输入法</string>
     <string name="button_vibration_amplitude">触感强度</string>
     <string name="clipboard_listening">记录剪切板历史</string>
@@ -184,7 +184,7 @@
     <string name="light_mode_theme">亮色模式主题</string>
     <string name="dark_mode_theme">暗色模式主题</string>
     <string name="key_radius">按键圆角半径</string>
-    <string name="key_border">启用按键边框</string>
+    <string name="key_border">按键边框</string>
     <string name="keyboard_key_shadow">按键阴影</string>
     <string name="keyboard_key_margin">按键间距</string>
     <string name="key_horizontal_margin">按键横向间距</string>
@@ -313,7 +313,8 @@
     <string name="restart_channel">应用重启</string>
     <string name="restart_notify_msg">应用已被重启，点击此处打开</string>
 
-    <string name="show_virtual_keyboard_with_external">物理键盘显示软键盘（插拔键盘生效）</string>
+    <string name="show_virtual_keyboard_with_external">物理键盘显示软键盘</string>
+    <string name="show_virtual_keyboard_with_external_summary">插拔键盘生效</string>
 
     <!-- 键盘设置分类标题 -->
     <string name="category_layout_habit">布局与习惯</string>

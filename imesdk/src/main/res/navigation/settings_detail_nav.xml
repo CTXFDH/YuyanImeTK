@@ -60,7 +60,7 @@
     <fragment
         android:id="@+id/voiceSettingsFragment"
         android:name="com.yuyan.imemodule.ui.fragment.VoiceSettingsFragment"
-        android:label="语音识别设置" />
+        android:label="语音转文字" />
     <fragment
         android:id="@+id/otherSettingsFragment"
         android:name="com.yuyan.imemodule.ui.fragment.OtherSettingsFragment"

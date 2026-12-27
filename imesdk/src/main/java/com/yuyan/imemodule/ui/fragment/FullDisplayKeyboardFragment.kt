@@ -3,10 +3,8 @@ package com.yuyan.imemodule.ui.fragment
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Rect
-import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
-import android.util.TypedValue
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.MotionEvent
@@ -29,6 +27,7 @@ import com.yuyan.imemodule.manager.InputModeSwitcher
 import com.yuyan.imemodule.prefs.AppPrefs
 import com.yuyan.imemodule.prefs.behavior.FullDisplayCenterMode
 import com.yuyan.imemodule.prefs.behavior.FullDisplayKeyMode
+import com.yuyan.imemodule.utils.CapsuleSegmentUi
 import com.yuyan.imemodule.utils.DevicesUtils
 import com.yuyan.imemodule.utils.PortraitMetrics
 import splitties.dimensions.dp
@@ -67,6 +66,7 @@ class FullDisplayKeyboardFragment : Fragment() {
         FullDisplayKeyMode.SwitchLanguage,
         FullDisplayKeyMode.Clipboard,
         FullDisplayKeyMode.Phrases,
+        FullDisplayKeyMode.VoiceInput,
         FullDisplayKeyMode.None
     )
     private val centerModes = arrayOf(FullDisplayCenterMode.MoveCursor, FullDisplayCenterMode.None)
@@ -271,6 +271,7 @@ class FullDisplayKeyboardFragment : Fragment() {
         FullDisplayKeyMode.SwitchLanguage -> R.drawable.ic_menu_keyboard_switcher
         FullDisplayKeyMode.Clipboard -> R.drawable.ic_menu_clipboard
         FullDisplayKeyMode.Phrases -> R.drawable.ic_menu_phrases
+        FullDisplayKeyMode.VoiceInput -> R.drawable.ic_menu_voice
         else -> 0
     }
 
@@ -382,34 +383,19 @@ class FullDisplayKeyboardFragment : Fragment() {
         fun renderOptions() {
             inline.removeAllViews()
             val selected = current()
-            labels.forEachIndexed { index, label ->
-                val isSelected = index == selected
-                val item = TextView(ctx).apply {
-                    text = if (isSelected) "✓  $label" else "    $label"
-                    textSize = 14f
-                    typeface = if (isSelected) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
-                    setTextColor(ContextCompat.getColor(
-                        ctx,
-                        if (isSelected) R.color.settings_icon_tint else R.color.settings_title_text
-                    ))
-                    setPadding(0, ctx.dp(14), 0, ctx.dp(14))
-                    isClickable = true
-                    isFocusable = true
-                    val typedValue = TypedValue()
-                    if (ctx.theme.resolveAttribute(
-                            android.R.attr.selectableItemBackground, typedValue, true
-                        ) && typedValue.resourceId != 0
-                    ) {
-                        background = ContextCompat.getDrawable(ctx, typedValue.resourceId)
-                    }
-                    setOnClickListener {
+            inline.addView(
+                CapsuleSegmentUi.build(
+                    context = ctx,
+                    labels = labels.toList(),
+                    selectedIndex = selected,
+                    enabled = true,
+                    onSelect = { index ->
                         onPick(index)
-                        summary.text = label
+                        summary.text = labels[index]
                         collapse()
                     }
-                }
-                inline.addView(item)
-            }
+                )
+            )
         }
 
         content.setOnClickListener {

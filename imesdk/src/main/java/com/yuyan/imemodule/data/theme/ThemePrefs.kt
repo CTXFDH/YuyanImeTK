@@ -71,12 +71,6 @@ class ThemePrefs(sharedPreferences: SharedPreferences) :
         true
     )
 
-    val keyboardBalloonShow = switch(
-        R.string.keypopup_input_settings,
-        "keyboard_balloon_show_enable",
-        false
-    )
-
     val keyBorder = switch(R.string.key_border, "key_border", true)
 
     val keyShadow = switch(
@@ -102,7 +96,6 @@ class ThemePrefs(sharedPreferences: SharedPreferences) :
             0,
             100,
             "",
-            defaultLabel = R.string.system_default
         ) {
             keyBorder.getValue()
         }

@@ -123,7 +123,7 @@ class ImeSettingsFragment : CsPreferenceFragment() {
                     R.id.inputSettingsFragment,
                 )
                 addDestinationPreference(
-                    "语音识别设置",
+                    "语音转文字",
                     "离线语音识别引擎与模型设置",
                     R.drawable.ic_menu_voice,
                     R.id.voiceSettingsFragment,

@@ -222,7 +222,7 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
         val titleEnglish = category(R.string.EnglishInput)
 
         // 锁定英语键盘:锁定后，切换到英语键盘，下次弹出键盘使用英语模式
-        val keyboardLockEnglish = switch(R.string.keyboard_menu_lock_english, "keyboard_menu_lock_english_enable", false)
+        val keyboardLockEnglish = switch(R.string.keyboard_menu_lock_english, "keyboard_menu_lock_english_enable", false, R.string.keyboard_menu_lock_english_summary)
 
         //输出英文单词:英文补全
         val abcSearchEnglishCell = switch(
@@ -262,7 +262,7 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
         )
 
         val categoryPeripherals = category(R.string.category_symbols_peripherals)
-        val showVirtualKeyboardOnPhysicalKeyboard = switch(R.string.show_virtual_keyboard_with_external, "show_virtual_keyboard_with_external", false)
+        val showVirtualKeyboardOnPhysicalKeyboard = switch(R.string.show_virtual_keyboard_with_external, "show_virtual_keyboard_with_external", false, R.string.show_virtual_keyboard_with_external_summary)
     }
 
     @Suppress("unused")

@@ -38,6 +38,7 @@ open class SettingsActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        com.yuyan.imemodule.utils.DevicesUtils.applySettingsOrientation(this)
         enableEdgeToEdge()
         binding = ActivitySettingsBinding.inflate(layoutInflater)
         ViewCompat.setOnApplyWindowInsetsListener(binding.root) { _, windowInsets ->
