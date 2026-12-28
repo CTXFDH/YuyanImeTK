@@ -55,7 +55,7 @@ import splitties.views.dsl.core.wrapContent
 /**
  * 候选词键盘容器
  *
- * 选择候选词界面分两种效果：九宫格（[InputModeSwitcher.isChineseT9])情况下显示左侧拼音选择栏；全键,手写等情况下不显示拼音选择栏。
+ * 选择候选词界面分两种效果：九宫格（[InputModeSwitcher.isChineseT9])情况下显示左侧拼音选择栏；全键等情况下不显示拼音选择栏。
  * @see InputModeSwitcher.isChineseT9
  */
 @SuppressLint("ViewConstructor")

@@ -33,6 +33,8 @@ object CapsuleSegmentUi {
     /**
      * 生成整块胶囊区：按每行格数切行，行内等宽，最后一行不足时用透明占位补齐，
      * 保证所有胶囊一样宽、边缘对齐。
+     *
+     * [wrapContentWidth] 为 true 时胶囊宽度随文字内容自适应（不等宽），文字保持统一字号、不自动缩放。
      */
     fun build(
         context: Context,
@@ -40,6 +42,7 @@ object CapsuleSegmentUi {
         selectedIndex: Int,
         enabled: Boolean,
         maxColumns: Int = 0,
+        wrapContentWidth: Boolean = false,
         onSelect: ((Int) -> Unit)? = null
     ): LinearLayout {
         val columnCount = columnsOf(labels.size, maxColumns)
@@ -78,16 +81,25 @@ object CapsuleSegmentUi {
                         DevicesUtils.dip2px(CHIP_PADDING_H_DP),
                         0
                     )
-                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply {
-                        if (indexInRow > 0) marginStart = gap
+                    layoutParams = if (wrapContentWidth) {
+                        LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.WRAP_CONTENT,
+                            LinearLayout.LayoutParams.MATCH_PARENT
+                        ).apply { if (indexInRow > 0) marginStart = gap }
+                    } else {
+                        LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply {
+                            if (indexInRow > 0) marginStart = gap
+                        }
                     }
                     isClickable = onSelect != null && enabled
                     isFocusable = onSelect != null && enabled
                 }
-                // 字数多的胶囊（智能ABC、清透磨砂……）自动缩一点字，别被裁成省略号
-                androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
-                    chip, 9, CHIP_TEXT_SIZE.toInt() + 1, 1, android.util.TypedValue.COMPLEX_UNIT_SP
-                )
+                // 等宽模式下字数多的胶囊自动缩一点字，别被裁成省略号；自适应模式字号统一不缩
+                if (!wrapContentWidth) {
+                    androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
+                        chip, 9, CHIP_TEXT_SIZE.toInt() + 1, 1, android.util.TypedValue.COMPLEX_UNIT_SP
+                    )
+                }
                 if (onSelect != null) {
                     chip.setOnClickListener { if (enabled) onSelect(index) }
                 }
@@ -168,6 +180,9 @@ open class CardSegmentedListPreference @JvmOverloads constructor(
     /** 每行最多几个胶囊，0 = 按档位数量自动排 */
     var maxChipsPerRow: Int = 0
 
+    /** 胶囊宽度随文字内容自适应（不等宽），文字保持统一字号；默认等宽 */
+    var wrapChips: Boolean = false
+
     private val prefKey: String get() = key ?: title?.toString() ?: ""
 
     /** 档位是否展开：默认收起，点整行展开；选完值保持展开，方便接着比 */
@@ -227,6 +242,7 @@ open class CardSegmentedListPreference @JvmOverloads constructor(
                 selectedIndex = selectedIndex,
                 enabled = isEnabled,
                 maxColumns = maxChipsPerRow,
+                wrapContentWidth = wrapChips,
                 onSelect = { index ->
                     values.getOrNull(index)?.toString()?.let { newValue ->
                         if (callChangeListener(newValue)) value = newValue

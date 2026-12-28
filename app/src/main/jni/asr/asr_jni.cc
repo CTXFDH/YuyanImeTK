@@ -13,18 +13,62 @@
 #include <vector>
 
 #include "streaming_recognizer.h"
+#include "sensevoice_recognizer.h"
 
 #define LOG_TAG "AsrJNI"
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, __VA_ARGS__)
 
 using yuyan_asr::AsrModelPaths;
 using yuyan_asr::StreamingRecognizer;
+using yuyan_asr::SenseVoiceRecognizer;
 
 namespace {
 
 struct RecognizerHolder {
   std::unique_ptr<StreamingRecognizer> rec;
 };
+
+struct OfflineHolder {
+  std::unique_ptr<SenseVoiceRecognizer> rec;
+};
+
+// Convert little-endian int16 PCM bytes to normalized [-1,1] float with the
+// same AGC used by the streaming path, so the refinement pass sees the same
+// loudness as the first pass.
+void PcmToFloat(const jbyte *bytes, jsize n, std::vector<float> &out) {
+  constexpr double kTargetRms = 0.008;    // 目标 RMS（约 -42dBFS，float 域）
+  constexpr double kMaxGain = 20.0;       // 增益上限，防止噪音被过度放大
+  constexpr double kSilenceRms = 1000.0;  // 静音门限（int16 域）
+
+  out.resize(static_cast<size_t>(n / 2));
+  double sum_sq = 0.0;
+  for (jsize i = 0; i + 1 < n; i += 2) {
+    int16_t s = static_cast<int16_t>(static_cast<uint8_t>(bytes[i]) |
+                                     (static_cast<uint8_t>(bytes[i + 1]) << 8));
+    out[static_cast<size_t>(i / 2)] = static_cast<float>(s);
+    double v = static_cast<double>(s);
+    sum_sq += v * v;
+  }
+
+  const size_t cnt = out.size();
+  double rms = (cnt > 0) ? std::sqrt(sum_sq / static_cast<double>(cnt)) : 0.0;
+
+  double agc = 1.0;
+  if (rms > kSilenceRms) {
+    double target_int16 = kTargetRms * 32768.0;
+    agc = target_int16 / rms;
+    if (agc > kMaxGain) agc = kMaxGain;
+    if (agc < 1.0) agc = 1.0;
+  }
+
+  const float gain = static_cast<float>(agc);
+  for (size_t i = 0; i < cnt; ++i) {
+    float v = out[i] * gain;
+    if (v > 32767.0f) v = 32767.0f;
+    else if (v < -32767.0f) v = -32767.0f;
+    out[i] = v / 32768.0f;
+  }
+}
 
 }  // namespace
 
@@ -91,39 +135,9 @@ Java_com_yuyan_imemodule_speech_AsrNative_nativeAcceptPcm(JNIEnv *env,
   jbyte *bytes = static_cast<jbyte *>(env->GetPrimitiveArrayCritical(pcm, nullptr));
   if (!bytes) return;
 
-  constexpr double kTargetRms = 0.008;    // 目标 RMS（约 -42dBFS，float 域）
-  constexpr double kMaxGain = 20.0;       // 增益上限，防止噪音被过度放大
-  constexpr double kSilenceRms = 1000.0;  // 静音门限（int16 域）
-
-  std::vector<float> samples(static_cast<size_t>(n / 2));
-  double sum_sq = 0.0;
-  for (jsize i = 0; i + 1 < n; i += 2) {
-    int16_t s = static_cast<int16_t>(static_cast<uint8_t>(bytes[i]) |
-                                     (static_cast<uint8_t>(bytes[i + 1]) << 8));
-    samples[static_cast<size_t>(i / 2)] = static_cast<float>(s);
-    double v = static_cast<double>(s);
-    sum_sq += v * v;
-  }
+  std::vector<float> samples;
+  PcmToFloat(bytes, n, samples);
   env->ReleasePrimitiveArrayCritical(pcm, bytes, JNI_ABORT);
-
-  const size_t cnt = samples.size();
-  double rms = (cnt > 0) ? std::sqrt(sum_sq / static_cast<double>(cnt)) : 0.0;
-
-  double agc = 1.0;
-  if (rms > kSilenceRms) {
-    double target_int16 = kTargetRms * 32768.0;
-    agc = target_int16 / rms;
-    if (agc > kMaxGain) agc = kMaxGain;
-    if (agc < 1.0) agc = 1.0;
-  }
-
-  const float gain = static_cast<float>(agc);
-  for (size_t i = 0; i < cnt; ++i) {
-    float v = samples[i] * gain;
-    if (v > 32767.0f) v = 32767.0f;
-    else if (v < -32767.0f) v = -32767.0f;
-    samples[i] = v / 32768.0f;
-  }
 
   holder->rec->AcceptPcm(samples.data(), static_cast<int32_t>(samples.size()));
 }
@@ -151,6 +165,64 @@ JNIEXPORT void JNICALL
 Java_com_yuyan_imemodule_speech_AsrNative_nativeRelease(JNIEnv * /*env*/,
                                                          jclass, jlong handle) {
   auto *holder = reinterpret_cast<RecognizerHolder *>(handle);
+  if (holder) delete holder;
+}
+
+// ---- Offline (whole-utterance) SenseVoice CTC refiner --------------------
+
+JNIEXPORT jlong JNICALL
+Java_com_yuyan_imemodule_speech_AsrNative_nativeCreateOffline(JNIEnv *env,
+                                                                jclass,
+                                                                jstring jModel,
+                                                                jstring jTokens) {
+  const char *model = env->GetStringUTFChars(jModel, nullptr);
+  const char *tok = env->GetStringUTFChars(jTokens, nullptr);
+
+  std::string model_path = model;
+  std::string tokens = tok;
+
+  env->ReleaseStringUTFChars(jModel, model);
+  env->ReleaseStringUTFChars(jTokens, tok);
+
+  auto *holder = new (std::nothrow) OfflineHolder();
+  if (!holder) return 0;
+  holder->rec = std::make_unique<SenseVoiceRecognizer>(model_path, tokens);
+  if (!holder->rec->LoadOk()) {
+    LOGE("nativeCreateOffline: failed to load SenseVoice model");
+    delete holder;
+    return 0;
+  }
+  return reinterpret_cast<jlong>(holder);
+}
+
+JNIEXPORT jstring JNICALL
+Java_com_yuyan_imemodule_speech_AsrNative_nativeDecodeWhole(JNIEnv *env,
+                                                              jclass,
+                                                              jlong handle,
+                                                              jbyteArray pcm) {
+  auto *holder = reinterpret_cast<OfflineHolder *>(handle);
+  std::string text;
+  if (!holder || !holder->rec) return env->NewStringUTF(text.c_str());
+
+  jsize n = env->GetArrayLength(pcm);
+  if (n <= 0) return env->NewStringUTF(text.c_str());
+  jbyte *bytes = static_cast<jbyte *>(env->GetPrimitiveArrayCritical(pcm, nullptr));
+  if (!bytes) return env->NewStringUTF(text.c_str());
+
+  std::vector<float> samples;
+  PcmToFloat(bytes, n, samples);
+  env->ReleasePrimitiveArrayCritical(pcm, bytes, JNI_ABORT);
+
+  text = holder->rec->DecodeWhole(samples.data(),
+                                  static_cast<int32_t>(samples.size()));
+  return env->NewStringUTF(text.c_str());
+}
+
+JNIEXPORT void JNICALL
+Java_com_yuyan_imemodule_speech_AsrNative_nativeReleaseRefine(JNIEnv * /*env*/,
+                                                               jclass,
+                                                               jlong handle) {
+  auto *holder = reinterpret_cast<OfflineHolder *>(handle);
   if (holder) delete holder;
 }
 

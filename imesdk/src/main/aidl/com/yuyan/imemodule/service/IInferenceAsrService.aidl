@@ -9,6 +9,8 @@ interface IInferenceAsrService {
     void pushAsrAudio(in byte[] audioData);
     /** 结束识别，返回最终识别文本 */
     String stopAsr();
+    /** 用整段 PCM 调用非流式定稿模型重听，返回定稿文本；未安装/失败返回空串 */
+    String refineAsr(String refinerDir, in byte[] wholePcm);
     /** 取消当前识别会话 */
     void cancelAsr();
     /** 释放 ASR 模型 */

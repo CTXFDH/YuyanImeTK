@@ -26,4 +26,15 @@ object AsrNative {
 
     @JvmStatic
     external fun nativeRelease(handle: Long)
+
+    // ---- Offline (whole-utterance) SenseVoice CTC refiner ----
+
+    @JvmStatic
+    external fun nativeCreateOffline(model: String, tokens: String): Long
+
+    @JvmStatic
+    external fun nativeDecodeWhole(handle: Long, pcm: ByteArray): String
+
+    @JvmStatic
+    external fun nativeReleaseRefine(handle: Long)
 }

@@ -59,7 +59,7 @@ object InputModeSwitcher {
     const val USER_KEYCODE_CURSOR_DIRECTION = -9
 
     /**
-     * User defined key code, used by soft keyboard. 语言键的code,九宫格、手写符号侧栏占位符。
+     * User defined key code, used by soft keyboard. 语言键的code,九宫格符号侧栏占位符。
      */
     const val USER_KEYCODE_LEFT_SYMBOL = -12
 

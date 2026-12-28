@@ -2,12 +2,21 @@ package com.yuyan.imemodule.ui.fragment
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
+import android.text.TextUtils
+import android.view.Gravity
+import android.view.View
+import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
+import androidx.core.content.ContextCompat
+import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
 import androidx.preference.ListPreference
 import androidx.preference.Preference
@@ -16,6 +25,10 @@ import androidx.preference.PreferenceViewHolder
 import com.yuyan.imemodule.R
 import com.yuyan.imemodule.speech.AsrModelManager
 import com.yuyan.imemodule.speech.AsrSupport
+import com.yuyan.imemodule.speech.models.AsrModelRegistry
+import com.yuyan.imemodule.prefs.behavior.RecognitionMode
+import com.yuyan.imemodule.utils.CardPreference
+import com.yuyan.imemodule.utils.DevicesUtils
 import com.yuyan.imemodule.utils.addCategory
 import com.yuyan.imemodule.utils.addPreference
 import com.yuyan.imemodule.utils.addSwitchPreference
@@ -48,19 +61,99 @@ class VoiceSettingsFragment : PreferenceFragmentCompat() {
         }
     }
 
+    /** 左右双列模型下载入口：左 X-ASR，右 SenseVoice，各自独立点击下载。 */
+    class ModelDownloadPairPreference(context: Context) : CardPreference(context) {
+
+        data class Slot(val title: String, val status: String, val onClick: () -> Unit)
+
+        var left: Slot? = null
+        var right: Slot? = null
+
+        override fun onBindViewHolder(holder: PreferenceViewHolder) {
+            super.onBindViewHolder(holder)
+
+            holder.findViewById(R.id.icon_box)?.isVisible = false
+            (holder.findViewById(android.R.id.title)?.parent as? View)?.isVisible = false
+            holder.findViewById(R.id.arrow_right)?.isVisible = false
+            holder.findViewById(R.id.card_item_content)?.minimumHeight = 0
+
+            val inline = holder.findViewById(R.id.inline_expand_container) as? LinearLayout ?: return
+            inline.removeAllViews()
+            inline.isVisible = true
+
+            val row = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+            }
+            listOfNotNull(left, right).forEachIndexed { index, slot ->
+                row.addView(
+                    buildCell(slot),
+                    LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        if (index > 0) marginStart = DevicesUtils.dip2px(12)
+                    }
+                )
+            }
+            inline.addView(row)
+        }
+
+        private fun buildCell(slot: Slot): View {
+            val ctx = context
+            val pad = DevicesUtils.dip2px(14)
+            val box = LinearLayout(ctx).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.TOP
+                setPadding(pad, pad, pad, pad)
+                minimumHeight = DevicesUtils.dip2px(84)
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = DevicesUtils.dip2px(14).toFloat()
+                    setColor(ContextCompat.getColor(ctx, R.color.settings_segment_bg))
+                }
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { slot.onClick() }
+            }
+            val titleTv = TextView(ctx).apply {
+                text = slot.title
+                textSize = 14f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(ContextCompat.getColor(ctx, R.color.settings_title_text))
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+            }
+            val statusTv = TextView(ctx).apply {
+                text = slot.status
+                textSize = 12.5f
+                setTextColor(ContextCompat.getColor(ctx, R.color.settings_summary_text))
+                maxLines = 2
+                ellipsize = TextUtils.TruncateAt.END
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = DevicesUtils.dip2px(4) }
+            }
+            box.addView(titleTv)
+            box.addView(statusTv)
+            return box
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        importModelLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-            if (uri == null) return@registerForActivityResult
+        importModelLauncher = registerForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
+            if (uris.isEmpty()) return@registerForActivityResult
             val ctx = requireContext()
             progressPreference?.isVisible = true
             lifecycleScope.launch {
-                val ok = withContext(Dispatchers.IO) {
-                    AsrModelManager(ctx).importModelFromArchive(uri)
+                val result = withContext(Dispatchers.IO) {
+                    AsrModelManager(ctx).importArchives(uris)
                 }
                 progressPreference?.isVisible = false
-                if (ok) {
-                    Toast.makeText(ctx, "离线语音识别模型导入并就绪成功！", Toast.LENGTH_LONG).show()
+                if (result.ok > 0) {
+                    Toast.makeText(ctx, "成功导入 ${result.ok} 个模型", Toast.LENGTH_LONG).show()
                     onCreatePreferences(null, null)
                 } else {
                     Toast.makeText(ctx, "模型导入失败，请检查压缩包中是否包含 onnx 模型文件", Toast.LENGTH_LONG).show()
@@ -94,34 +187,91 @@ class VoiceSettingsFragment : PreferenceFragmentCompat() {
                 isIconSpaceReserved = false
 
                 val modelManager = AsrModelManager(requireContext())
-                val selectedInfo = modelManager.getSelectedModelInfo()
-                val isInstalled = selectedInfo != null
 
-                addPreference(
-                    "语音识别模型",
-                    if (isInstalled) "当前使用模型：${selectedInfo.name}" else "未导入离线语音模型（点击下方链接下载与导入）",
-                    R.drawable.ic_menu_language
-                ) {
-                    Toast.makeText(requireContext(), if (isInstalled) "模型已就绪：${selectedInfo.name}" else "请导入 Zipformer 离线语音模型包 (.zip)", Toast.LENGTH_SHORT).show()
+                val xReady = modelManager.isModelReady()
+                val sReady = modelManager.isRefinerInstalled()
+
+                // 可见档位：装哪个显示哪个；两个都装才显示「X-ASR+SenseVoice」，且相加档排第一位
+                val slots = mutableListOf<Pair<String, RecognitionMode>>()
+                if (xReady && sReady) slots.add(Pair("X-ASR+SenseVoice", RecognitionMode.TWO_PASS))
+                if (xReady) slots.add(Pair("X-ASR", RecognitionMode.STREAMING_ONLY))
+                if (sReady) slots.add(Pair("SenseVoice", RecognitionMode.OFFLINE_ONLY))
+
+                val availableModes = slots.map { it.second }
+                val currentRaw = preferenceManager.sharedPreferences
+                    ?.getString("voice_recognition_mode", RecognitionMode.TWO_PASS.name)
+                    ?: RecognitionMode.TWO_PASS.name
+                val currentMode = RecognitionMode.decode(currentRaw)
+                val effectiveMode = if (currentMode in availableModes) currentMode else availableModes.firstOrNull()
+
+                val recognitionModePref = com.yuyan.imemodule.utils.CardSegmentedListPreference(requireContext()).apply {
+                    key = "voice_recognition_mode"
+                    setTitle("语音识别模型")
+                    isSingleLineTitle = false
+                    wrapChips = true
+                    summaryProvider = Preference.SummaryProvider<ListPreference> { pref ->
+                        if (!xReady && !sReady) {
+                            "未导入模型"
+                        } else when (RecognitionMode.decode((pref as ListPreference).value)) {
+                            RecognitionMode.STREAMING_ONLY -> "X-ASR 边说边录"
+                            RecognitionMode.OFFLINE_ONLY -> "SenseVoice 说后识别"
+                            RecognitionMode.TWO_PASS -> "X-ASR+SenseVoice 边说边录，说完校验"
+                        }
+                    }
+                    entries = slots.map { it.first }.toTypedArray()
+                    chipLabels = slots.map { it.first }.toTypedArray()
+                    entryValues = slots.map { it.second.name }.toTypedArray()
+                    effectiveMode?.let { setDefaultValue(it.name) }
+                    if (effectiveMode != null) value = effectiveMode.name
+                    setIcon(requireContext().drawable(R.drawable.ic_menu_language))
                 }
+                addPreference(recognitionModePref)
 
-                addPreference(
-                    "下载首选模型：X-ASR 中英文+标点模型",
-                    "点击直接下载 X-ASR 离线语音模型包 (.tar.bz2，133.9MB，中英文混合+自动标点)",
-                    R.drawable.ic_download_arrow
-                ) {
+                val openUrl = { url: String ->
                     try {
-                        val url = "https://www.modelscope.cn/models/adaada88/sherpa-onnx-x-asr-480ms-streaming-zipformer-transducer-zh-en-punct-int8/resolve/master/sherpa-onnx-x-asr-480ms-streaming-zipformer-transducer-zh-en-punct-int8-2026-06-05.tar.bz2"
-                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
-                        startActivity(intent)
+                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                     } catch (_: Exception) {
-                        Toast.makeText(requireContext(), "无法唤起浏览器下载，请在电脑或手机浏览器中打开下载", Toast.LENGTH_LONG).show()
+                        Toast.makeText(requireContext(), "无法唤起浏览器下载", Toast.LENGTH_LONG).show()
                     }
                 }
 
+                val firstPassProfile = AsrModelRegistry.streamingProfiles
+                    .firstOrNull { it.id == "x-asr-480ms-zh-en-punct-int8" }
+                    ?: AsrModelRegistry.streamingProfiles.firstOrNull()
+                val refinerProfile = AsrModelRegistry.refinerProfile
+
+                val downloadPair = ModelDownloadPairPreference(requireContext())
+                downloadPair.left = firstPassProfile?.let { prof ->
+                    ModelDownloadPairPreference.Slot(
+                        "X-ASR",
+                        if (modelManager.isModelReady()) "已安装" else "未下载"
+                    ) { openUrl(prof.downloadUrl) }
+                }
+                downloadPair.right = refinerProfile?.let { prof ->
+                    ModelDownloadPairPreference.Slot(
+                        "SenseVoice",
+                        if (modelManager.isRefinerInstalled()) "已安装" else "未下载；模型与词表分别下载后一起导入"
+                    ) {
+                        if (prof.tokenDownloadUrl.isNotBlank()) {
+                            AlertDialog.Builder(requireContext())
+                                .setTitle(prof.name)
+                                .setItems(arrayOf("下载模型本体（228.5MB）", "下载词表 tokens.txt")) { _, which ->
+                                    openUrl(
+                                        if (which == 0) prof.downloadUrl
+                                        else prof.tokenDownloadUrl
+                                    )
+                                }
+                                .show()
+                        } else {
+                            openUrl(prof.downloadUrl)
+                        }
+                    }
+                }
+                addPreference(downloadPair)
+
                 addPreference(
-                    "导入离线语音模型 (.tar.bz2 / .zip)",
-                    "选择并解压导入本地下载的 Sherpa-onnx 语音模型包 (.tar.bz2 / .zip)",
+                    "导入模型",
+                    "可一次选择多个模型包导入",
                     R.drawable.ic_menu_edit
                 ) {
                     importModelLauncher.launch("*/*")

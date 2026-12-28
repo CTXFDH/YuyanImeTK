@@ -37,6 +37,10 @@ class AsrInferenceService : Service() {
 
     private var loadedModelDir: String? = null
 
+    // 非流式定稿（第二遍）识别器，与第一遍流式句柄相互独立。
+    private var refineHandle: Long = 0L
+    private var loadedRefinerDir: String? = null
+
     @Volatile
     private var keepModelAlive = false
 
@@ -48,6 +52,11 @@ class AsrInferenceService : Service() {
                 asrHandle = 0L
                 asrCallback = null
                 loadedModelDir = null
+            }
+            if (refineHandle != 0L) {
+                AsrNative.nativeReleaseRefine(refineHandle)
+                refineHandle = 0L
+                loadedRefinerDir = null
             }
         }
     }
@@ -130,6 +139,29 @@ class AsrInferenceService : Service() {
             return text
         }
 
+        override fun refineAsr(refinerDir: String, wholePcm: ByteArray): String {
+            if (refinerDir.isBlank() || wholePcm.isEmpty()) return ""
+            return try {
+                synchronized(asrLock) {
+                    if (shouldReloadHandle(refineHandle, loadedRefinerDir, refinerDir)) {
+                        val newHandle = createRefinerHandle(refinerDir)
+                        if (newHandle == 0L) {
+                            Log.e(TAG, "Failed to create refiner from $refinerDir")
+                            return ""
+                        }
+                        if (refineHandle != 0L) AsrNative.nativeReleaseRefine(refineHandle)
+                        refineHandle = newHandle
+                        loadedRefinerDir = refinerDir
+                    }
+                    if (refineHandle == 0L) return ""
+                    AsrNative.nativeDecodeWhole(refineHandle, wholePcm)
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "refineAsr failed", e)
+                ""
+            }
+        }
+
         override fun cancelAsr() {
             synchronized(asrLock) {
                 if (asrHandle != 0L) AsrNative.nativeReset(asrHandle)
@@ -145,8 +177,13 @@ class AsrInferenceService : Service() {
                     AsrNative.nativeRelease(asrHandle)
                     asrHandle = 0L
                 }
+                if (refineHandle != 0L) {
+                    AsrNative.nativeReleaseRefine(refineHandle)
+                    refineHandle = 0L
+                }
                 asrCallback = null
                 loadedModelDir = null
+                loadedRefinerDir = null
             }
         }
 
@@ -192,6 +229,32 @@ class AsrInferenceService : Service() {
         }
     }
 
+    private fun createRefinerHandle(modelDir: String): Long {
+        return try {
+            val dir = File(modelDir)
+            val manager = AsrModelManager(this)
+            manager.flattenModelDirectory(dir)
+
+            val model = manager.findModelFile(dir)
+            val tokens = manager.findTokensFile(dir)
+
+            Log.i(TAG, "createRefinerHandle dir=${dir.absolutePath}, model=$model, tok=$tokens")
+
+            if (model == null || tokens == null) {
+                Log.e(TAG, "Refiner model files incomplete in $modelDir")
+                return 0L
+            }
+
+            AsrNative.nativeCreateOffline(
+                model.absolutePath,
+                tokens.absolutePath
+            )
+        } catch (e: Throwable) {
+            Log.e(TAG, "createRefinerHandle failed", e)
+            0L
+        }
+    }
+
     override fun onBind(intent: Intent): IBinder = binder
 
     override fun onDestroy() {
@@ -201,8 +264,13 @@ class AsrInferenceService : Service() {
                 AsrNative.nativeRelease(asrHandle)
                 asrHandle = 0L
             }
+            if (refineHandle != 0L) {
+                AsrNative.nativeReleaseRefine(refineHandle)
+                refineHandle = 0L
+            }
             asrCallback = null
             loadedModelDir = null
+            loadedRefinerDir = null
         }
         super.onDestroy()
     }

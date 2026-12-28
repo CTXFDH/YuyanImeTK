@@ -5,7 +5,6 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import android.view.inputmethod.InputConnection
-import android.widget.Toast
 import com.yuyan.imemodule.speech.AsrBackendFactory
 import com.yuyan.imemodule.speech.RecognitionState
 import com.yuyan.imemodule.speech.SpeechRecognitionManager
@@ -26,6 +25,7 @@ class VoiceRecognitionHandler(
     private val onAmplitudeChanged: (Float) -> Unit = {},
     private val onSpectrumChanged: (FloatArray) -> Unit = {},
     private val onComposingWritten: () -> Unit = {},
+    private val onShowTip: (String) -> Unit = {},
     private val managerFactory: (Context) -> SpeechRecognitionManager = { SpeechRecognitionManager(it) },
     private val mainHandler: Handler = Handler(Looper.getMainLooper())
 ) {
@@ -99,6 +99,15 @@ class VoiceRecognitionHandler(
             return
         }
 
+        if (!com.yuyan.imemodule.speech.AsrModelManager(context).isAnyModelInstalled()) {
+            onStateChanged(getState().copy(
+                isVoiceMode = false,
+                voiceRecognitionState = RecognitionState.ERROR
+            ))
+            onShowTip("未导入模型")
+            return
+        }
+
         finishing = false
         mainHandler.removeCallbacks(finishTimeoutRunnable)
         suppressDuplicateFinal = false
@@ -144,7 +153,6 @@ class VoiceRecognitionHandler(
     @Volatile
     private var finishing = false
     private var sessionAbandoned = false
-    private var errorToast: Toast? = null
 
     private val finishTimeoutRunnable = Runnable { onFinishTimeout() }
 
@@ -425,9 +433,7 @@ class VoiceRecognitionHandler(
                 }
             }
             if (userVisible && error.isNotBlank()) {
-                errorToast?.cancel()
-                errorToast = Toast.makeText(context, error, Toast.LENGTH_LONG)
-                errorToast?.show()
+                onShowTip(error)
             }
             onVoiceComplete()
         }

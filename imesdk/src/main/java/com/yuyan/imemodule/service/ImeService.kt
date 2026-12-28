@@ -374,6 +374,7 @@ class ImeService : InputMethodService(), LifecycleOwner, SavedStateRegistryOwner
             },
             onAmplitudeChanged = {},
             onSpectrumChanged = {},
+            onShowTip = { (mInputView as? InputView)?.showTransientTip(it) },
         ).apply { initialize() }
     }
 
@@ -381,6 +382,10 @@ class ImeService : InputMethodService(), LifecycleOwner, SavedStateRegistryOwner
 
     fun startSpaceVoiceRecognition() {
         if (isSpaceVoiceActive) return
+        if (!com.yuyan.imemodule.speech.AsrModelManager(this).isAnyModelInstalled()) {
+            (mInputView as? InputView)?.showTransientTip("未导入模型")
+            return
+        }
         val permission = com.hjq.permissions.Permission.RECORD_AUDIO
         DictDecoder.reset()
         InputDispatcher.reset()

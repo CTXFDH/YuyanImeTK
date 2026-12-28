@@ -12,6 +12,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,12 +41,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -177,6 +180,13 @@ fun VoiceKeyboardLayout(
                         isActive = true,
                         amplitude = amplitude,
                         spectrum = spectrum
+                    )
+                } else {
+                    CursorHintSweep(
+                        baseColor = keyTextColor,
+                        highlightColor = normalAccentBgColor,
+                        fontFamily = fontFamily,
+                        english = AppPrefs.getInstance().internal.functionKeyEnglishEnable.getValue()
                     )
                 }
             }
@@ -392,4 +402,41 @@ fun AudioSpectrumAnimation(
             )
         }
     }
+}
+
+/** 空闲提示：文案跟随功能键英文开关，一道高光从左向右循环扫过文字。 */
+@Composable
+private fun CursorHintSweep(
+    baseColor: Color,
+    highlightColor: Color,
+    fontFamily: FontFamily,
+    english: Boolean
+) {
+    val transition = rememberInfiniteTransition(label = "cursorHintSweep")
+    val sweep by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(2200, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "sweep"
+    )
+    val brush = Brush.linearGradient(
+        colorStops = arrayOf(
+            (sweep - 0.35f).coerceIn(0f, 1f) to baseColor,
+            sweep.coerceIn(0f, 1f) to highlightColor,
+            (sweep + 0.35f).coerceIn(0f, 1f) to baseColor
+        )
+    )
+    BasicText(
+        text = if (english) "Slide to Move Cursor" else "滑动移动光标",
+        style = TextStyle(
+            brush = brush,
+            fontSize = 18.sp,
+            fontWeight = FontWeight.Bold,
+            fontFamily = fontFamily,
+            textAlign = TextAlign.Center
+        )
+    )
 }

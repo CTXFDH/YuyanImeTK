@@ -45,9 +45,9 @@ class VoiceKeyboardContainer(context: Context, inputView: InputView) : BaseConta
                 } else {
                     isVoiceActive = false
                 }
-                val isModelReady = com.yuyan.imemodule.speech.AsrModelManager(context).isModelReady()
-                val msg = if (isModelReady) "语音引擎启动异常，请重试" else "未导入离线语音模型：请在【设置-方案与数据-语音转文字】中导入模型包"
-                Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                val isModelReady = com.yuyan.imemodule.speech.AsrModelManager(context).isAnyModelInstalled()
+                val msg = if (isModelReady) "语音引擎启动异常，请重试" else "未导入模型"
+                inputView.showTransientTip(msg)
             }
         },
         getState = { com.yuyan.imemodule.service.VoiceState(voiceRecognitionState = voiceState) },
@@ -58,7 +58,8 @@ class VoiceKeyboardContainer(context: Context, inputView: InputView) : BaseConta
             isVoiceActive = false
         },
         onAmplitudeChanged = { amp -> voiceAmplitude = amp },
-        onSpectrumChanged = { spec -> voiceSpectrum = spec }
+        onSpectrumChanged = { spec -> voiceSpectrum = spec },
+        onShowTip = { inputView.showTransientTip(it) }
     )
 
     init {
@@ -142,6 +143,10 @@ class VoiceKeyboardContainer(context: Context, inputView: InputView) : BaseConta
     }
 
     private fun checkAndStartVoice() {
+        if (!com.yuyan.imemodule.speech.AsrModelManager(context).isAnyModelInstalled()) {
+            inputView.showTransientTip("未导入模型")
+            return
+        }
         val permission = Permission.RECORD_AUDIO
         if (XXPermissions.isGranted(context, permission)) {
             isVoiceActive = true

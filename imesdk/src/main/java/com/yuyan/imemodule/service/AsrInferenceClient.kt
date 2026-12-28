@@ -132,6 +132,14 @@ class AsrInferenceClient(private val context: Context) {
         }
     }
 
+    suspend fun refineAsr(refinerDir: String, wholePcm: ByteArray): String = withContext(Dispatchers.IO) {
+        try {
+            requireService().refineAsr(refinerDir, wholePcm)
+        } catch (_: Exception) {
+            ""
+        }
+    }
+
     fun cancelAsr() {
         try {
             requireService().cancelAsr()
