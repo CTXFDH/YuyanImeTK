@@ -370,18 +370,6 @@ class VoiceSettingsFragment : PreferenceFragmentCompat() {
                             onClick = {
                                 if (sReady) {
                                     confirmDeleteModel("SenseVoice", prof.id)
-                                } else if (prof.tokenDownloadUrl.isNotBlank()) {
-                                    val dlDialog = AlertDialog.Builder(ctx)
-                                        .setTitle(prof.name)
-                                        .setItems(arrayOf("下载模型本体（228.5MB）", "下载词表 tokens.txt")) { _, which ->
-                                            openUrl(
-                                                if (which == 0) prof.downloadUrl
-                                                else prof.tokenDownloadUrl
-                                            )
-                                        }
-                                        .create()
-                                    DialogStyleUtils.styleDialog(dlDialog, ctx)
-                                    dlDialog.show()
                                 } else {
                                     openUrl(prof.downloadUrl)
                                 }
