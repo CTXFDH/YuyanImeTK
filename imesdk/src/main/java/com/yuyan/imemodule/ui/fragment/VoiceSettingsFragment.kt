@@ -225,7 +225,12 @@ class VoiceSettingsFragment : PreferenceFragmentCompat() {
 
                 val ctx = requireContext()
                 val modelManager = AsrModelManager(ctx)
-                val xReady = modelManager.isModelReady()
+                val firstPassProfile = AsrModelRegistry.streamingProfiles
+                    .firstOrNull { it.id == "x-asr-480ms-zh-en-punct-int8" }
+                    ?: AsrModelRegistry.streamingProfiles.firstOrNull()
+                // X-ASR 卡片只判定对应第一遍 onnx 模型是否齐备，不把内置 TinyASR 或其它模型计入。
+                val xReady = firstPassProfile != null &&
+                    modelManager.isModelInstalled(firstPassProfile.id)
                 val sReady = modelManager.isRefinerInstalled()
                 val engine = AsrEngine.read(ctx)
 
@@ -256,8 +261,8 @@ class VoiceSettingsFragment : PreferenceFragmentCompat() {
                     AsrEngine.ONNX -> offSlots.firstOrNull { it.mode == currentMode }?.value
                         ?: offSlots.firstOrNull()?.value ?: AsrEngine.TINYASR.name
                 }
-
-                // 写引擎/模式配置 → 释放旧链路句柄 → 重建页面。
+                var combinedPref: com.yuyan.imemodule.utils.CardSegmentedListPreference? = null
+                // 写引擎/模式配置 → 释放旧链路句柄 → 只刷新胶囊选中态与摘要，不重建整屏（避免整列表重绑闪烁）。
                 fun applySelection(value: String) {
                     val editor = preferenceManager.sharedPreferences!!.edit()
                     if (value == AsrEngine.TINYASR.name) {
@@ -269,11 +274,13 @@ class VoiceSettingsFragment : PreferenceFragmentCompat() {
                     }
                     editor.apply()
                     AsrSupport.releaseModel()
-                    onCreatePreferences(null, null)
+                    combinedPref?.value = value
                 }
 
-                val combinedPref = com.yuyan.imemodule.utils.CardSegmentedListPreference(ctx).apply {
-                    key = "asr_engine_combined"
+                combinedPref = com.yuyan.imemodule.utils.CardSegmentedListPreference(ctx).apply {
+                    // 不绑定持久化 key：引擎/模式由 asr_engine、voice_recognition_mode 两个 SP 承载，
+                    // 避免历史残留的合并值回填导致摘要与真实引擎不一致。
+                    key = null
                     setTitle("语音引擎")
                     isSingleLineTitle = false
                     wrapChips = false
@@ -287,7 +294,7 @@ class VoiceSettingsFragment : PreferenceFragmentCompat() {
                     setIcon(ctx.drawable(R.drawable.ic_menu_language))
                     summaryProvider = Preference.SummaryProvider<ListPreference> { pref ->
                         when (pref.value) {
-                            AsrEngine.TINYASR.name -> "内置离线识别，开箱即用"
+                            AsrEngine.TINYASR.name -> "TinyASR 首选推荐，开箱即用"
                             "${AsrEngine.ONNX.name}:${RecognitionMode.TWO_PASS.name}" -> "X-ASR+SenseVoice 边说边录，说完校验"
                             "${AsrEngine.ONNX.name}:${RecognitionMode.STREAMING_ONLY.name}" -> "X-ASR 边说边录"
                             "${AsrEngine.ONNX.name}:${RecognitionMode.OFFLINE_ONLY.name}" -> "SenseVoice 说后识别"
@@ -300,11 +307,8 @@ class VoiceSettingsFragment : PreferenceFragmentCompat() {
                         true
                     }
                 }
-                addPreference(combinedPref)
+                addPreference(combinedPref!!)
 
-                val firstPassProfile = AsrModelRegistry.streamingProfiles
-                    .firstOrNull { it.id == "x-asr-480ms-zh-en-punct-int8" }
-                    ?: AsrModelRegistry.streamingProfiles.firstOrNull()
                 val refinerProfile = AsrModelRegistry.refinerProfile
 
                 val cardRow = ModelCardRowPreference(ctx)

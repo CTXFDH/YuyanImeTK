@@ -491,6 +491,16 @@ class CandidatesBar(context: Context?, attrs: AttributeSet?) : RelativeLayout(co
     }
 
     /**
+     * 无条件强制重绑工具栏语音条目：结束聆听时即使候选栏处于非空闲态、或被防抖/上次状态早退跳过，
+     * 也直接刷新语音条目的颜色与动画，避免冷启动竞态下呼吸动画/红色残留。
+     */
+    fun refreshVoiceToolbarItem() {
+        if (::mCandidatesMenuAdapter.isInitialized) {
+            mCandidatesMenuAdapter.notifyVoiceItemChanged()
+        }
+    }
+
+    /**
      * 非输入状态下的单手模式手势：
      * - 左上 Logo 从左上往右下滑动 → 左手单手模式
      * - 右侧折叠键盘按钮从右上往左下滑动 → 右手单手模式

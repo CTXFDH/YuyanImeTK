@@ -199,7 +199,8 @@ class AsrModelManager(private val context: Context) {
         val modelsRoot = File(context.filesDir, "models")
         if (modelsRoot.isDirectory) {
             modelsRoot.listFiles()?.forEach { sub ->
-                if (sub.isDirectory && isModelInstalled(sub.name)) {
+                // 独立 TinyASR 目录不计入第一遍 onnx 模型。
+                if (sub.isDirectory && sub.name != TINYASR_ID && isModelInstalled(sub.name)) {
                     return sub
                 }
             }
@@ -231,7 +232,8 @@ class AsrModelManager(private val context: Context) {
         val modelsRoot = File(context.filesDir, "models")
         if (modelsRoot.isDirectory) {
             modelsRoot.listFiles()?.forEach { dir ->
-                if (dir.isDirectory && isModelInstalled(dir.name)) {
+                // 独立 TinyASR 目录不计入第一遍 onnx 模型。
+                if (dir.isDirectory && dir.name != TINYASR_ID && isModelInstalled(dir.name)) {
                     val prof = AsrModelRegistry.findById(dir.name)
                     if (prof == null || prof.role != AsrModelProfile.ROLE_REFINER) {
                         return getModelInfo(dir.name)
@@ -327,7 +329,9 @@ class AsrModelManager(private val context: Context) {
             val installed = isModelInstalled(profileId)
             val tinyPartial = profileId == TINYASR_ID && hasTinyAsrFile(targetDir)
             if (installed || tinyPartial) {
-                if (installed && AsrModelRegistry.findById(profileId)?.role != AsrModelProfile.ROLE_REFINER) {
+                if (installed && profileId != TINYASR_ID &&
+                    AsrModelRegistry.findById(profileId)?.role != AsrModelProfile.ROLE_REFINER
+                ) {
                     setModel(profileId)
                 }
                 android.util.Log.i("AsrModelManager", "importSingle: $uri -> $profileId OK (installed=$installed, tinyPartial=$tinyPartial)")

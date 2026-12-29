@@ -370,6 +370,7 @@ class ImeService : InputMethodService(), LifecycleOwner, SavedStateRegistryOwner
                 InputDispatcher.reset()
                 inputViewInstance?.resetToIdleState()
                 inputViewInstance?.updateCandidateBar()
+                (mInputView as? InputView)?.mSkbCandidatesBarView?.refreshVoiceToolbarItem()
                 (KeyboardManager.instance.currentContainer as? com.yuyan.imemodule.keyboard.container.InputBaseContainer)?.updateSymbolListView()
             },
             onAmplitudeChanged = {},
@@ -433,6 +434,7 @@ class ImeService : InputMethodService(), LifecycleOwner, SavedStateRegistryOwner
                 InputDispatcher.reset()
                 inputViewInstance?.resetToIdleState()
                 inputViewInstance?.updateCandidateBar()
+                (mInputView as? InputView)?.mSkbCandidatesBarView?.refreshVoiceToolbarItem()
                 (KeyboardManager.instance.currentContainer as? com.yuyan.imemodule.keyboard.container.InputBaseContainer)?.updateSymbolListView()
             } else {
                 spaceVoiceRecognitionHandler.finishRecognition()
