@@ -81,11 +81,17 @@ class VoiceSettingsFragment : PreferenceFragmentCompat() {
             holder.findViewById(R.id.icon_box)?.isVisible = false
             (holder.findViewById(android.R.id.title)?.parent as? View)?.isVisible = false
             holder.findViewById(R.id.arrow_right)?.isVisible = false
-            holder.findViewById(R.id.card_item_content)?.minimumHeight = 0
+            val content = holder.findViewById(R.id.card_item_content)
+            content?.minimumHeight = 0
+            content?.setPadding(0, 0, 0, 0)
 
             val inline = holder.findViewById(R.id.inline_expand_container) as? LinearLayout ?: return
             inline.removeAllViews()
             inline.isVisible = true
+            inline.setPadding(
+                DevicesUtils.dip2px(16), DevicesUtils.dip2px(12),
+                DevicesUtils.dip2px(16), DevicesUtils.dip2px(12)
+            )
 
             val row = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -356,7 +362,7 @@ class VoiceSettingsFragment : PreferenceFragmentCompat() {
                     firstPassProfile?.let { prof ->
                         ModelCardRowPreference.Slot(
                             "X-ASR",
-                            if (xReady) "已安装" else "未下载",
+                            if (xReady) "已安装" else "点击下载",
                             onClick = {
                                 if (xReady) confirmDeleteModel("X-ASR", prof.id)
                                 else openUrl(prof.downloadUrl)
@@ -366,7 +372,7 @@ class VoiceSettingsFragment : PreferenceFragmentCompat() {
                     refinerProfile?.let { prof ->
                         ModelCardRowPreference.Slot(
                             "SenseVoice",
-                            if (sReady) "已安装" else "未下载",
+                            if (sReady) "已安装" else "点击下载",
                             onClick = {
                                 if (sReady) {
                                     confirmDeleteModel("SenseVoice", prof.id)
