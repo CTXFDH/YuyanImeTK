@@ -285,13 +285,15 @@ class VoiceSettingsFragment : PreferenceFragmentCompat() {
                     isSingleLineTitle = false
                     wrapChips = false
                     maxChipsPerRow = 2
-                    persistentExpanded = true
+                    // 默认展开，点标题行可收起/再展开（非常驻）。
+                    persistentExpanded = false
+                    isExpanded = true
                     entries = allSlots.map { it.label }.toTypedArray()
                     chipLabels = allSlots.map { it.label }.toTypedArray()
                     entryValues = allSlots.map { it.value }.toTypedArray()
                     setDefaultValue(currentValue)
                     value = currentValue
-                    setIcon(ctx.drawable(R.drawable.ic_menu_language))
+                    setIcon(ctx.drawable(R.drawable.ic_menu_voice))
                     summaryProvider = Preference.SummaryProvider<ListPreference> { pref ->
                         when (pref.value) {
                             AsrEngine.TINYASR.name -> "TinyASR 首选推荐，开箱即用"
@@ -410,19 +412,6 @@ class VoiceSettingsFragment : PreferenceFragmentCompat() {
                     setIcon(requireContext().drawable(R.drawable.ic_menu_touch))
                 }
                 addPreference(triggerModePref)
-            }
-
-            addCategory("鸣谢") {
-                isIconSpaceReserved = false
-
-                val credits = listOf(
-                    Triple("TinyASR", "github.com/dkaraush/tinyasr", "https://github.com/dkaraush/tinyasr"),
-                    Triple("X-ASR（sherpa-onnx）", "github.com/k2-fsa/sherpa-onnx", "https://github.com/k2-fsa/sherpa-onnx"),
-                    Triple("SenseVoice", "github.com/QwenAudio/SenseVoice", "https://github.com/QwenAudio/SenseVoice"),
-                )
-                credits.forEach { (title, sub, url) ->
-                    addPreference(title, sub, R.drawable.ic_menu_language) { openUrl(url) }
-                }
             }
 
             com.yuyan.imemodule.utils.CardPreferenceStyler.stylePreferenceScreen(this)

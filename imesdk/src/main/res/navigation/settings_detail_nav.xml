@@ -40,11 +40,18 @@
         <action
             android:id="@+id/action_aboutFragment_to_privacyPolicyFragment"
             app:destination="@id/privacyPolicyFragment" />
+        <action
+            android:id="@+id/action_aboutFragment_to_creditsFragment"
+            app:destination="@id/creditsFragment" />
     </fragment>
     <fragment
         android:id="@+id/privacyPolicyFragment"
         android:name="com.yuyan.imemodule.ui.fragment.PrivacyPolicyFragment"
         android:label="@string/privacy_policy" />
+    <fragment
+        android:id="@+id/creditsFragment"
+        android:name="com.yuyan.imemodule.ui.fragment.CreditsFragment"
+        android:label="鸣谢" />
     <fragment
         android:id="@+id/keyboardSettingFragment"
         android:name="com.yuyan.imemodule.ui.fragment.KeyboardSettingFragment"
