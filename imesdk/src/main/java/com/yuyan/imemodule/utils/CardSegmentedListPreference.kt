@@ -183,11 +183,14 @@ open class CardSegmentedListPreference @JvmOverloads constructor(
     /** 胶囊宽度随文字内容自适应（不等宽），文字保持统一字号；默认等宽 */
     var wrapChips: Boolean = false
 
+    /** 常驻展开：胶囊常显，整行点击不再收起；点哪个胶囊一次切换到位 */
+    var persistentExpanded: Boolean = false
+
     private val prefKey: String get() = key ?: title?.toString() ?: ""
 
     /** 档位是否展开：默认收起，点整行展开；选完值保持展开，方便接着比 */
     var isExpanded: Boolean
-        get() = CardPreferenceStyler.expandedStates[prefKey] ?: false
+        get() = persistentExpanded || (CardPreferenceStyler.expandedStates[prefKey] ?: false)
         set(value) { CardPreferenceStyler.expandedStates[prefKey] = value }
 
     init {
@@ -198,6 +201,7 @@ open class CardSegmentedListPreference @JvmOverloads constructor(
 
     /** 点整行 = 展开 / 收起；改值只认展开后的胶囊 */
     override fun onClick() {
+        if (persistentExpanded) return
         isExpanded = !isExpanded
         notifyChanged()
     }
@@ -205,6 +209,12 @@ open class CardSegmentedListPreference @JvmOverloads constructor(
     override fun onBindViewHolder(holder: PreferenceViewHolder) {
         super.onBindViewHolder(holder)
         bindCardViewHolder(holder, this)
+
+        // 常驻展开模式：整行不响应点击，点击只归下面的胶囊，避免整行 performClick 与胶囊竞争导致要点两次。
+        if (persistentExpanded) {
+            holder.findViewById(R.id.card_item_root)?.setOnClickListener(null)
+            holder.findViewById(R.id.card_item_content)?.setOnClickListener(null)
+        }
 
         val labels = chipLabels?.toList() ?: entries?.toList().orEmpty()
         val values = entryValues?.toList().orEmpty()
@@ -222,8 +232,12 @@ open class CardSegmentedListPreference @JvmOverloads constructor(
 
         val arrowRight = holder.findViewById(R.id.arrow_right) as? android.widget.ImageView
         if (arrowRight != null) {
-            arrowRight.isVisible = true
-            arrowRight.animate().rotation(if (isExpanded) 90f else 0f).setDuration(150).start()
+            if (persistentExpanded) {
+                arrowRight.isVisible = false
+            } else {
+                arrowRight.isVisible = true
+                arrowRight.animate().rotation(if (isExpanded) 90f else 0f).setDuration(150).start()
+            }
         }
 
         val inline = holder.findViewById(R.id.inline_expand_container) as? LinearLayout ?: return

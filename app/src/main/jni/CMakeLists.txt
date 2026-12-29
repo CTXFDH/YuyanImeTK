@@ -68,3 +68,33 @@ target_link_options(asr_jni PRIVATE
     "-Wl,--allow-shlib-undefined"
     "-Wl,-z,max-page-size=16384"
 )
+
+# ---- TinyASR (Rust staticlib, GPL-3.0-or-later) ----
+# 独立第三套离线语音后端，与上方 onnxruntime/sherpa-onnx 链路互不引用。
+set(TINYASR_DIR "${JNI_DIR}/tinyasr")
+
+add_library(tinyasr_static STATIC IMPORTED)
+set_target_properties(tinyasr_static PROPERTIES
+    IMPORTED_LOCATION "${TINYASR_DIR}/lib/${ANDROID_ABI}/libtinyasr.a"
+    INTERFACE_INCLUDE_DIRECTORIES "${TINYASR_DIR}/include"
+)
+
+add_library(tinyasr_jni SHARED
+    ${TINYASR_DIR}/tinyasr_jni.cc
+)
+
+target_include_directories(tinyasr_jni PRIVATE
+    ${TINYASR_DIR}/include
+)
+
+target_link_libraries(tinyasr_jni
+    tinyasr_static
+    log
+    dl
+    m
+)
+
+target_link_options(tinyasr_jni PRIVATE
+    "-Wl,--allow-shlib-undefined"
+    "-Wl,-z,max-page-size=16384"
+)

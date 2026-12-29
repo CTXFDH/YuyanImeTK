@@ -20,6 +20,9 @@ class AsrModelManager(private val context: Context) {
         private const val KEY_SELECTED_MODEL = "selected_model"
         private const val TOKENS_FILE = "tokens.txt"
 
+        /** 独立 TinyASR 模型目录标识，文件为 .tzf / .tpar / silero_vad.onnx。 */
+        const val TINYASR_ID = "tinyasr"
+
         private fun AsrModelProfile.toAsrModelInfo(): AsrModelInfo = AsrModelInfo(
             id = id,
             name = name,
@@ -68,8 +71,9 @@ class AsrModelManager(private val context: Context) {
         return getSelectedModelInfo() != null
     }
 
-    /** 第一遍或定稿模型任一已安装即视为可用。 */
-    fun isAnyModelInstalled(): Boolean = isModelReady() || isRefinerInstalled()
+    /** 第一遍、定稿模型或独立 TinyASR 任一已安装即视为可用。 */
+    fun isAnyModelInstalled(): Boolean =
+        isModelReady() || isRefinerInstalled() || TinyAsrModelManager(context).isReady()
 
     fun ensureAssetsModelInstalled(modelId: String = "zipformer-zh-int8") {
         // 已解除内置模型自动安装，由用户手动导入模型包
@@ -165,6 +169,7 @@ class AsrModelManager(private val context: Context) {
     }
 
     fun isModelInstalled(modelId: String): Boolean {
+        if (modelId == TINYASR_ID) return TinyAsrModelManager(context).isReady()
         val dir = getModelDir(modelId)
         if (!dir.isDirectory) {
             android.util.Log.d("AsrModelManager", "isModelInstalled: $modelId dir does not exist (${dir.absolutePath})")
@@ -183,6 +188,7 @@ class AsrModelManager(private val context: Context) {
     }
 
     fun getModelDir(modelId: String): File {
+        if (modelId == TINYASR_ID) return TinyAsrModelManager(context).modelDir
         return File(context.filesDir, "models/$modelId")
     }
 
@@ -250,6 +256,20 @@ class AsrModelManager(private val context: Context) {
         sharedPrefs.edit().putString(KEY_SELECTED_MODEL, modelId).apply()
     }
 
+    /**
+     * 删除指定模型的整个落盘目录；若删掉的是当前选中的第一遍模型，同时清除选中记录。
+     * refiner（第二遍）与 TinyASR 不写入选中记录，无需清理 SP。
+     * 返回目录是否存在且被删除。
+     */
+    fun deleteModel(modelId: String): Boolean {
+        val dir = getModelDir(modelId)
+        val sharedPrefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        if (sharedPrefs.getString(KEY_SELECTED_MODEL, null) == modelId) {
+            sharedPrefs.edit().remove(KEY_SELECTED_MODEL).apply()
+        }
+        return dir.deleteRecursively()
+    }
+
     /** 多选导入结果：成功 / 失败的包个数。 */
     data class ImportResult(val ok: Int, val failed: Int)
 
@@ -284,7 +304,7 @@ class AsrModelManager(private val context: Context) {
                     (header[0] == 'B'.code.toByte() && header[1] == 'Z'.code.toByte()) || fileName.contains(".bz2") ->
                         extractTarBz2(bufferedStream, tempDir)
                     (header[0] == 0x1F.toByte() && header[1] == 0x8B.toByte()) || fileName.contains(".gz") ->
-                        extractTarGz(bufferedStream, tempDir)
+                        extractGzip(uri, cr, fileName, tempDir)
                     (header[0] == 'P'.code.toByte() && header[1] == 'K'.code.toByte()) || fileName.endsWith(".zip") ->
                         extractZip(bufferedStream, tempDir)
                     else ->
@@ -299,13 +319,18 @@ class AsrModelManager(private val context: Context) {
             // 这里做合并而不是清空目录，避免后一次导入把前一次的模型文件删掉。
             if (!targetDir.exists()) targetDir.mkdirs()
             moveFiles(tempDir, targetDir)
-            flattenModelDirectory(targetDir)
+            // TinyASR 保留 .tzf/.tpar/silero_vad.onnx 原名，不走 onnx 三件套归整。
+            if (profileId != TINYASR_ID) flattenModelDirectory(targetDir)
 
-            if (isModelInstalled(profileId)) {
-                if (AsrModelRegistry.findById(profileId)?.role != AsrModelProfile.ROLE_REFINER) {
+            // TinyASR 散件允许分多次导入：当次只要落进任一归属文件即视为导入成功，
+            // 模型是否齐备由卡片/引擎层的 isReady() 判定，不因本次缺 vad 就把已落盘文件判失败。
+            val installed = isModelInstalled(profileId)
+            val tinyPartial = profileId == TINYASR_ID && hasTinyAsrFile(targetDir)
+            if (installed || tinyPartial) {
+                if (installed && AsrModelRegistry.findById(profileId)?.role != AsrModelProfile.ROLE_REFINER) {
                     setModel(profileId)
                 }
-                android.util.Log.i("AsrModelManager", "importSingle: $uri -> $profileId OK")
+                android.util.Log.i("AsrModelManager", "importSingle: $uri -> $profileId OK (installed=$installed, tinyPartial=$tinyPartial)")
                 true
             } else {
                 android.util.Log.e("AsrModelManager", "importSingle: incomplete model in $uri")
@@ -319,7 +344,7 @@ class AsrModelManager(private val context: Context) {
         }
     }
 
-    /** 递归遍历临时目录，按 onnx 文件名特征判断属于第一遍还是第二遍模型。 */
+    /** 递归遍历临时目录，按模型文件特征判断归属：独立 TinyASR 优先，其次第一遍/第二遍 onnx。 */
     private fun detectRoleId(dir: File): String {
         var hasSenseVoice = false
         var hasThreePiece = false
@@ -327,6 +352,7 @@ class AsrModelManager(private val context: Context) {
         collectFiles(dir, all)
         for (f in all) {
             val n = f.name.lowercase()
+            if (n.endsWith(".tzf") || n.endsWith(".tpar") || n.endsWith(".bin") || n.contains("silero_vad")) return TINYASR_ID
             if (n.contains("sensevoice")) hasSenseVoice = true
             if (n.contains("encoder") || n.contains("decoder") || n.contains("joiner")) hasThreePiece = true
         }
@@ -345,6 +371,13 @@ class AsrModelManager(private val context: Context) {
             if (child.isDirectory) collectFiles(child, out) else out.add(child)
         }
     }
+
+    /** 目录内是否已有任一 TinyASR 归属文件（.tzf/.tpar/.onnx/.bin）。 */
+    private fun hasTinyAsrFile(dir: File): Boolean =
+        dir.listFiles()?.any { f ->
+            val n = f.name.lowercase()
+            n.endsWith(".tzf") || n.endsWith(".tpar") || n.endsWith(".onnx") || n.endsWith(".bin")
+        } == true
 
     private fun moveFiles(from: File, to: File) {
         val all = ArrayList<File>()
@@ -419,6 +452,58 @@ class AsrModelManager(private val context: Context) {
         } catch (_: Exception) {
             false
         }
+    }
+
+    /**
+     * gzip 兼容两种形态：
+     * 1. 传统 onnx 模型包（tar.gz）；
+     * 2. 非 tar 的单层 gzip 单文件（TinyASR 的 .tzf/.tpar/.onnx/.bin，或散件 .onnx/.txt）。
+     * 先按外层文件名后缀确定性分流，避免 TarArchiveInputStream 把非 tar 数据误判成条目。
+     */
+    private fun extractGzip(
+        uri: android.net.Uri,
+        cr: android.content.ContentResolver,
+        fileName: String,
+        targetDir: File
+    ): Boolean {
+        val stripped = File(fileName).name.removeSuffix(".gz").lowercase()
+        val ext = stripped.substringAfterLast('.', "")
+        val plainSingle = ext in listOf("tzf", "tpar", "onnx", "bin", "txt")
+        if (plainSingle) return gunzipSingle(uri, cr, fileName, targetDir)
+
+        // 其余按 tar.gz 模型包尝试；失败再回退为单层 gzip 单文件。
+        val tarOk = cr.openInputStream(uri)?.use { raw ->
+            extractTarGz(raw, targetDir)
+        } ?: false
+        if (tarOk) return true
+        targetDir.listFiles()?.forEach { it.deleteRecursively() }
+        return gunzipSingle(uri, cr, fileName, targetDir)
+    }
+
+    /** 单层 gzip 单文件解压落盘，去掉末尾 .gz 作为文件名。 */
+    private fun gunzipSingle(
+        uri: android.net.Uri,
+        cr: android.content.ContentResolver,
+        fileName: String,
+        targetDir: File
+    ): Boolean {
+        val outName = File(fileName).nameWithoutExtension.ifBlank { "model.bin" }
+        return cr.openInputStream(uri)?.use { raw ->
+            try {
+                val gzIn = GzipCompressorInputStream(raw, true)
+                val dest = File(targetDir, outName)
+                BufferedOutputStream(dest.outputStream(), 64 * 1024).use { out ->
+                    val buffer = ByteArray(64 * 1024)
+                    var len: Int
+                    while (gzIn.read(buffer).also { len = it } != -1) {
+                        out.write(buffer, 0, len)
+                    }
+                }
+                true
+            } catch (_: Exception) {
+                false
+            }
+        } ?: false
     }
 
     private fun extractTarStream(tarIn: TarArchiveInputStream, targetDir: File): Boolean {

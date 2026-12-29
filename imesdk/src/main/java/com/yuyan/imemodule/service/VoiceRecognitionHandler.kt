@@ -139,7 +139,11 @@ class VoiceRecognitionHandler(
 
     fun isInitialized(): Boolean = ::speechRecognitionManager.isInitialized
 
-    private fun resolveProviderName(): String = "X-ASR"
+    private fun resolveProviderName(): String =
+        when (com.yuyan.imemodule.speech.AsrEngine.read(context)) {
+            com.yuyan.imemodule.speech.AsrEngine.TINYASR -> "TinyASR"
+            com.yuyan.imemodule.speech.AsrEngine.ONNX -> "X-ASR"
+        }
 
     private var lastPartialText = ""
     private var lastWrittenText = ""

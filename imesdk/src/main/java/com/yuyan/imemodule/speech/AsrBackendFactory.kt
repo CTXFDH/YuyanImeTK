@@ -11,5 +11,7 @@ object AsrBackendFactory {
 
     fun setKeepModelAlive(keepAlive: Boolean) = AsrSupport.setKeepModelAlive(keepAlive)
 
+    fun releaseIfNotKeptAlive(context: Context): Boolean = AsrSupport.releaseIfNotKeptAlive(context)
+
     fun releaseModel() = AsrSupport.releaseModel()
 }

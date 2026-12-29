@@ -440,6 +440,10 @@ class SpeechRecognitionManager(private val context: Context) {
                         Log.w(TAG, "ASR backend stop failed", e)
                     }
                 }
+                // 未开启常驻：说完即释放后端句柄，下次识别重新加载，不在内存常驻。
+                if (AsrBackendFactory.releaseIfNotKeptAlive(context)) {
+                    synchronized(preloadLock) { backend = null }
+                }
                 onRecordingThreadFinished(this)
             }
         }

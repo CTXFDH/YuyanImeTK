@@ -23,12 +23,15 @@ import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
 import androidx.preference.PreferenceViewHolder
 import com.yuyan.imemodule.R
+import com.yuyan.imemodule.speech.AsrEngine
 import com.yuyan.imemodule.speech.AsrModelManager
 import com.yuyan.imemodule.speech.AsrSupport
+import com.yuyan.imemodule.speech.TinyAsrModelManager
 import com.yuyan.imemodule.speech.models.AsrModelRegistry
 import com.yuyan.imemodule.prefs.behavior.RecognitionMode
 import com.yuyan.imemodule.utils.CardPreference
 import com.yuyan.imemodule.utils.DevicesUtils
+import com.yuyan.imemodule.utils.DialogStyleUtils
 import com.yuyan.imemodule.utils.addCategory
 import com.yuyan.imemodule.utils.addPreference
 import com.yuyan.imemodule.utils.addSwitchPreference
@@ -61,13 +64,16 @@ class VoiceSettingsFragment : PreferenceFragmentCompat() {
         }
     }
 
-    /** 左右双列模型下载入口：左 X-ASR，右 SenseVoice，各自独立点击下载。 */
-    class ModelDownloadPairPreference(context: Context) : CardPreference(context) {
+    /** 三列模型卡片行：TinyASR（已内置）/ X-ASR / SenseVoice，各列展示状态与点击动作。 */
+    class ModelCardRowPreference(context: Context) : CardPreference(context) {
 
-        data class Slot(val title: String, val status: String, val onClick: () -> Unit)
+        data class Slot(
+            val title: String,
+            val status: String,
+            val onClick: (() -> Unit)? = null
+        )
 
-        var left: Slot? = null
-        var right: Slot? = null
+        var slots: List<Slot> = emptyList()
 
         override fun onBindViewHolder(holder: PreferenceViewHolder) {
             super.onBindViewHolder(holder)
@@ -88,11 +94,11 @@ class VoiceSettingsFragment : PreferenceFragmentCompat() {
                     LinearLayout.LayoutParams.WRAP_CONTENT
                 )
             }
-            listOfNotNull(left, right).forEachIndexed { index, slot ->
+            slots.forEachIndexed { index, slot ->
                 row.addView(
                     buildCell(slot),
                     LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                        if (index > 0) marginStart = DevicesUtils.dip2px(12)
+                        if (index > 0) marginStart = DevicesUtils.dip2px(10)
                     }
                 )
             }
@@ -101,7 +107,7 @@ class VoiceSettingsFragment : PreferenceFragmentCompat() {
 
         private fun buildCell(slot: Slot): View {
             val ctx = context
-            val pad = DevicesUtils.dip2px(14)
+            val pad = DevicesUtils.dip2px(12)
             val box = LinearLayout(ctx).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.TOP
@@ -114,7 +120,7 @@ class VoiceSettingsFragment : PreferenceFragmentCompat() {
                 }
                 isClickable = true
                 isFocusable = true
-                setOnClickListener { slot.onClick() }
+                setOnClickListener { slot.onClick?.invoke() }
             }
             val titleTv = TextView(ctx).apply {
                 text = slot.title
@@ -156,7 +162,7 @@ class VoiceSettingsFragment : PreferenceFragmentCompat() {
                     Toast.makeText(ctx, "成功导入 ${result.ok} 个模型", Toast.LENGTH_LONG).show()
                     onCreatePreferences(null, null)
                 } else {
-                    Toast.makeText(ctx, "模型导入失败，请检查压缩包中是否包含 onnx 模型文件", Toast.LENGTH_LONG).show()
+                    Toast.makeText(ctx, "模型导入失败，请检查文件是否完整", Toast.LENGTH_LONG).show()
                 }
             }
         }
@@ -180,94 +186,169 @@ class VoiceSettingsFragment : PreferenceFragmentCompat() {
         }
     }
 
+    /** 已安装模型点击：先释放常驻引擎，确认后删除模型目录并刷新页面。 */
+    private fun confirmDeleteModel(title: String, modelId: String) {
+        val ctx = requireContext()
+        val dialog = AlertDialog.Builder(ctx)
+            .setTitle("删除模型")
+            .setMessage("确定删除已安装的 $title 吗？删除后需重新导入才能使用语音识别。")
+            .setNegativeButton("取消", null)
+            .setPositiveButton("删除") { _, _ ->
+                lifecycleScope.launch {
+                    withContext(Dispatchers.IO) {
+                        AsrSupport.releaseModel()
+                        AsrModelManager(ctx).deleteModel(modelId)
+                    }
+                    Toast.makeText(ctx, "已删除 $title", Toast.LENGTH_LONG).show()
+                    onCreatePreferences(null, null)
+                }
+            }
+            .create()
+        DialogStyleUtils.styleDialog(dialog, ctx)
+        dialog.show()
+    }
+
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
+        val rootCtx = requireContext()
+        val openUrl: (String) -> Unit = { url ->
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+            } catch (_: Exception) {
+                Toast.makeText(rootCtx, "无法唤起浏览器打开链接", Toast.LENGTH_LONG).show()
+            }
+        }
+
         preferenceScreen = preferenceManager.createPreferenceScreen(requireContext()).apply {
 
             addCategory("离线语音引擎") {
                 isIconSpaceReserved = false
 
-                val modelManager = AsrModelManager(requireContext())
-
+                val ctx = requireContext()
+                val modelManager = AsrModelManager(ctx)
                 val xReady = modelManager.isModelReady()
                 val sReady = modelManager.isRefinerInstalled()
+                val engine = AsrEngine.read(ctx)
 
-                // 可见档位：装哪个显示哪个；两个都装才显示「X-ASR+SenseVoice」，且相加档排第一位
-                val slots = mutableListOf<Pair<String, RecognitionMode>>()
-                if (xReady && sReady) slots.add(Pair("X-ASR+SenseVoice", RecognitionMode.TWO_PASS))
-                if (xReady) slots.add(Pair("X-ASR", RecognitionMode.STREAMING_ONLY))
-                if (sReady) slots.add(Pair("SenseVoice", RecognitionMode.OFFLINE_ONLY))
+                // 内置 TinyASR 模型后台释放（幂等），完成后刷新卡片状态。
+                val tinyManager = TinyAsrModelManager(ctx)
+                if (!tinyManager.isReady()) {
+                    lifecycleScope.launch {
+                        withContext(Dispatchers.IO) { tinyManager.ensureAssetsInstalled() }
+                        onCreatePreferences(null, null)
+                    }
+                }
 
-                val availableModes = slots.map { it.second }
-                val currentRaw = preferenceManager.sharedPreferences
-                    ?.getString("voice_recognition_mode", RecognitionMode.TWO_PASS.name)
-                    ?: RecognitionMode.TWO_PASS.name
-                val currentMode = RecognitionMode.decode(currentRaw)
-                val effectiveMode = if (currentMode in availableModes) currentMode else availableModes.firstOrNull()
+                // 离线档条目：装了哪个显示哪个；两个都装才给「X-ASR+SenseVoice」合并档，排第一。
+                data class EngineSlot(val label: String, val value: String, val mode: RecognitionMode?)
+                val offSlots = mutableListOf<EngineSlot>()
+                if (xReady && sReady) offSlots.add(EngineSlot("X-ASR+SenseVoice", "${AsrEngine.ONNX.name}:${RecognitionMode.TWO_PASS.name}", RecognitionMode.TWO_PASS))
+                if (xReady) offSlots.add(EngineSlot("X-ASR", "${AsrEngine.ONNX.name}:${RecognitionMode.STREAMING_ONLY.name}", RecognitionMode.STREAMING_ONLY))
+                if (sReady) offSlots.add(EngineSlot("SenseVoice", "${AsrEngine.ONNX.name}:${RecognitionMode.OFFLINE_ONLY.name}", RecognitionMode.OFFLINE_ONLY))
+                val allSlots = listOf(EngineSlot("TinyASR", AsrEngine.TINYASR.name, null)) + offSlots
 
-                val recognitionModePref = com.yuyan.imemodule.utils.CardSegmentedListPreference(requireContext()).apply {
-                    key = "voice_recognition_mode"
-                    setTitle("语音识别模型")
+                val currentMode = RecognitionMode.decode(
+                    preferenceManager.sharedPreferences
+                        ?.getString("voice_recognition_mode", RecognitionMode.TWO_PASS.name)
+                        ?: RecognitionMode.TWO_PASS.name
+                )
+                val currentValue = when (engine) {
+                    AsrEngine.TINYASR -> AsrEngine.TINYASR.name
+                    AsrEngine.ONNX -> offSlots.firstOrNull { it.mode == currentMode }?.value
+                        ?: offSlots.firstOrNull()?.value ?: AsrEngine.TINYASR.name
+                }
+
+                // 写引擎/模式配置 → 释放旧链路句柄 → 重建页面。
+                fun applySelection(value: String) {
+                    val editor = preferenceManager.sharedPreferences!!.edit()
+                    if (value == AsrEngine.TINYASR.name) {
+                        editor.putString(AsrEngine.PREF, AsrEngine.TINYASR.name)
+                    } else {
+                        val parts = value.split(":")
+                        editor.putString(AsrEngine.PREF, parts[0])
+                        if (parts.size > 1) editor.putString("voice_recognition_mode", parts[1])
+                    }
+                    editor.apply()
+                    AsrSupport.releaseModel()
+                    onCreatePreferences(null, null)
+                }
+
+                val combinedPref = com.yuyan.imemodule.utils.CardSegmentedListPreference(ctx).apply {
+                    key = "asr_engine_combined"
+                    setTitle("语音引擎")
                     isSingleLineTitle = false
-                    wrapChips = true
+                    wrapChips = false
+                    maxChipsPerRow = 2
+                    persistentExpanded = true
+                    entries = allSlots.map { it.label }.toTypedArray()
+                    chipLabels = allSlots.map { it.label }.toTypedArray()
+                    entryValues = allSlots.map { it.value }.toTypedArray()
+                    setDefaultValue(currentValue)
+                    value = currentValue
+                    setIcon(ctx.drawable(R.drawable.ic_menu_language))
                     summaryProvider = Preference.SummaryProvider<ListPreference> { pref ->
-                        if (!xReady && !sReady) {
-                            "未导入模型"
-                        } else when (RecognitionMode.decode((pref as ListPreference).value)) {
-                            RecognitionMode.STREAMING_ONLY -> "X-ASR 边说边录"
-                            RecognitionMode.OFFLINE_ONLY -> "SenseVoice 说后识别"
-                            RecognitionMode.TWO_PASS -> "X-ASR+SenseVoice 边说边录，说完校验"
+                        when (pref.value) {
+                            AsrEngine.TINYASR.name -> "内置离线识别，开箱即用"
+                            "${AsrEngine.ONNX.name}:${RecognitionMode.TWO_PASS.name}" -> "X-ASR+SenseVoice 边说边录，说完校验"
+                            "${AsrEngine.ONNX.name}:${RecognitionMode.STREAMING_ONLY.name}" -> "X-ASR 边说边录"
+                            "${AsrEngine.ONNX.name}:${RecognitionMode.OFFLINE_ONLY.name}" -> "SenseVoice 说后识别"
+                            else -> "选择语音识别引擎"
                         }
                     }
-                    entries = slots.map { it.first }.toTypedArray()
-                    chipLabels = slots.map { it.first }.toTypedArray()
-                    entryValues = slots.map { it.second.name }.toTypedArray()
-                    effectiveMode?.let { setDefaultValue(it.name) }
-                    if (effectiveMode != null) value = effectiveMode.name
-                    setIcon(requireContext().drawable(R.drawable.ic_menu_language))
-                }
-                addPreference(recognitionModePref)
-
-                val openUrl = { url: String ->
-                    try {
-                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                    } catch (_: Exception) {
-                        Toast.makeText(requireContext(), "无法唤起浏览器下载", Toast.LENGTH_LONG).show()
+                    setOnPreferenceChangeListener { _, newValue ->
+                        val v = newValue as String
+                        applySelection(v)
+                        true
                     }
                 }
+                addPreference(combinedPref)
 
                 val firstPassProfile = AsrModelRegistry.streamingProfiles
                     .firstOrNull { it.id == "x-asr-480ms-zh-en-punct-int8" }
                     ?: AsrModelRegistry.streamingProfiles.firstOrNull()
                 val refinerProfile = AsrModelRegistry.refinerProfile
 
-                val downloadPair = ModelDownloadPairPreference(requireContext())
-                downloadPair.left = firstPassProfile?.let { prof ->
-                    ModelDownloadPairPreference.Slot(
-                        "X-ASR",
-                        if (modelManager.isModelReady()) "已安装" else "未下载"
-                    ) { openUrl(prof.downloadUrl) }
-                }
-                downloadPair.right = refinerProfile?.let { prof ->
-                    ModelDownloadPairPreference.Slot(
-                        "SenseVoice",
-                        if (modelManager.isRefinerInstalled()) "已安装" else "未下载；模型与词表分别下载后一起导入"
-                    ) {
-                        if (prof.tokenDownloadUrl.isNotBlank()) {
-                            AlertDialog.Builder(requireContext())
-                                .setTitle(prof.name)
-                                .setItems(arrayOf("下载模型本体（228.5MB）", "下载词表 tokens.txt")) { _, which ->
-                                    openUrl(
-                                        if (which == 0) prof.downloadUrl
-                                        else prof.tokenDownloadUrl
-                                    )
+                val cardRow = ModelCardRowPreference(ctx)
+                cardRow.slots = listOfNotNull(
+                    ModelCardRowPreference.Slot(
+                        "TinyASR", "已内置"
+                    ) { applySelection(AsrEngine.TINYASR.name) },
+                    firstPassProfile?.let { prof ->
+                        ModelCardRowPreference.Slot(
+                            "X-ASR",
+                            if (xReady) "已安装" else "未下载",
+                            onClick = {
+                                if (xReady) confirmDeleteModel("X-ASR", prof.id)
+                                else openUrl(prof.downloadUrl)
+                            }
+                        )
+                    },
+                    refinerProfile?.let { prof ->
+                        ModelCardRowPreference.Slot(
+                            "SenseVoice",
+                            if (sReady) "已安装" else "未下载",
+                            onClick = {
+                                if (sReady) {
+                                    confirmDeleteModel("SenseVoice", prof.id)
+                                } else if (prof.tokenDownloadUrl.isNotBlank()) {
+                                    val dlDialog = AlertDialog.Builder(ctx)
+                                        .setTitle(prof.name)
+                                        .setItems(arrayOf("下载模型本体（228.5MB）", "下载词表 tokens.txt")) { _, which ->
+                                            openUrl(
+                                                if (which == 0) prof.downloadUrl
+                                                else prof.tokenDownloadUrl
+                                            )
+                                        }
+                                        .create()
+                                    DialogStyleUtils.styleDialog(dlDialog, ctx)
+                                    dlDialog.show()
+                                } else {
+                                    openUrl(prof.downloadUrl)
                                 }
-                                .show()
-                        } else {
-                            openUrl(prof.downloadUrl)
-                        }
+                            }
+                        )
                     }
-                }
-                addPreference(downloadPair)
+                )
+                addPreference(cardRow)
 
                 addPreference(
                     "导入模型",
@@ -277,7 +358,7 @@ class VoiceSettingsFragment : PreferenceFragmentCompat() {
                     importModelLauncher.launch("*/*")
                 }
 
-                progressPreference = InlineProgressBarPreference(requireContext()).apply {
+                progressPreference = InlineProgressBarPreference(ctx).apply {
                     isVisible = false
                 }
                 addPreference(progressPreference!!)
@@ -289,10 +370,10 @@ class VoiceSettingsFragment : PreferenceFragmentCompat() {
                     false,
                     R.drawable.ic_menu_touch
                 ) { isChecked ->
-                    val ctx = requireContext()
+                    val ctx2 = requireContext()
                     Thread {
                         if (isChecked) {
-                            AsrSupport.warmup(ctx)
+                            AsrSupport.warmup(ctx2)
                         } else {
                             AsrSupport.releaseModel()
                         }
@@ -327,14 +408,17 @@ class VoiceSettingsFragment : PreferenceFragmentCompat() {
                 addPreference(triggerModePref)
             }
 
-            addCategory("使用说明与建议") {
+            addCategory("鸣谢") {
                 isIconSpaceReserved = false
 
-                addPreference(
-                    "语音键盘使用说明",
-                    "在语音键盘中支持【按住说话】和【点击说话】两种触发模式（可在上方设置切换）；开启录音后，说话完毕结束识别即可自动上屏；顶部框支持左右滑动快速控制光标。",
-                    R.drawable.ic_menu_feedback
+                val credits = listOf(
+                    Triple("TinyASR", "github.com/dkaraush/tinyasr", "https://github.com/dkaraush/tinyasr"),
+                    Triple("X-ASR（sherpa-onnx）", "github.com/k2-fsa/sherpa-onnx", "https://github.com/k2-fsa/sherpa-onnx"),
+                    Triple("SenseVoice", "github.com/QwenAudio/SenseVoice", "https://github.com/QwenAudio/SenseVoice"),
                 )
+                credits.forEach { (title, sub, url) ->
+                    addPreference(title, sub, R.drawable.ic_menu_language) { openUrl(url) }
+                }
             }
 
             com.yuyan.imemodule.utils.CardPreferenceStyler.stylePreferenceScreen(this)
