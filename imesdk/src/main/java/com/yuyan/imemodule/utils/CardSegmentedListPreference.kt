@@ -35,6 +35,7 @@ object CapsuleSegmentUi {
      * 保证所有胶囊一样宽、边缘对齐。
      *
      * [wrapContentWidth] 为 true 时胶囊宽度随文字内容自适应（不等宽），文字保持统一字号、不自动缩放。
+     * [rowColumnCounts] 显式指定每行格数（如第一行 2、第二行 3）；为空时按 [maxColumns] 统一列数。
      */
     fun build(
         context: Context,
@@ -43,9 +44,10 @@ object CapsuleSegmentUi {
         enabled: Boolean,
         maxColumns: Int = 0,
         wrapContentWidth: Boolean = false,
+        rowColumnCounts: List<Int>? = null,
+        rowWeights: List<Float>? = null,
         onSelect: ((Int) -> Unit)? = null
     ): LinearLayout {
-        val columnCount = columnsOf(labels.size, maxColumns)
         val gap = DevicesUtils.dip2px(GAP_DP)
         val height = DevicesUtils.dip2px(CHIP_HEIGHT_DP)
 
@@ -57,7 +59,32 @@ object CapsuleSegmentUi {
             ).apply { topMargin = DevicesUtils.dip2px(TOP_MARGIN_DP) }
         }
 
-        labels.chunked(columnCount).forEachIndexed { rowIndex, rowLabels ->
+        // 切行：显式每行格数优先；否则统一列数 chunked。weight 为该行每个胶囊占的份数。
+        data class RowSpec(val cols: Int, val weight: Float, val labels: List<CharSequence>)
+        val defaultCols = columnsOf(labels.size, maxColumns)
+        val rowSpecs: List<RowSpec> = run {
+            if (rowColumnCounts.isNullOrEmpty()) {
+                labels.chunked(defaultCols).map { RowSpec(defaultCols, 1f, it) }
+            } else {
+                val specs = mutableListOf<RowSpec>()
+                var cursor = 0
+                var rowIndex = 0
+                rowColumnCounts.filter { it > 0 }.forEach { n ->
+                    if (cursor >= labels.size) return@forEach
+                    val end = minOf(cursor + n, labels.size)
+                    val slice = labels.subList(cursor, end)
+                    cursor = end
+                    val w = rowWeights?.getOrNull(rowIndex) ?: 1f
+                    specs.add(RowSpec(n, w, slice))
+                    rowIndex++
+                }
+                specs
+            }
+        }
+
+        var baseIndex = 0
+        rowSpecs.forEachIndexed { rowIndex, spec ->
+            val rowLabels = spec.labels
             val row = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 layoutParams = LinearLayout.LayoutParams(
@@ -67,7 +94,7 @@ object CapsuleSegmentUi {
             }
 
             rowLabels.forEachIndexed { indexInRow, label ->
-                val index = rowIndex * columnCount + indexInRow
+                val index = baseIndex + indexInRow
                 val chip = TextView(context).apply {
                     text = label
                     textSize = CHIP_TEXT_SIZE
@@ -87,7 +114,7 @@ object CapsuleSegmentUi {
                             LinearLayout.LayoutParams.MATCH_PARENT
                         ).apply { if (indexInRow > 0) marginStart = gap }
                     } else {
-                        LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply {
+                        LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, spec.weight).apply {
                             if (indexInRow > 0) marginStart = gap
                         }
                     }
@@ -107,15 +134,15 @@ object CapsuleSegmentUi {
                 row.addView(chip)
             }
 
-            // 最后一行不满：补透明占位，保持每格宽度和上面几行一致
-            repeat(columnCount - rowLabels.size) { spacerIndex ->
+            // 最后一行不满：补透明占位，份数与本行胶囊一致，保持格宽对齐
+            repeat(spec.cols - rowLabels.size) { spacerIndex ->
                 row.addView(TextView(context).apply {
-                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply {
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, spec.weight).apply {
                         if (rowLabels.isNotEmpty() || spacerIndex > 0) marginStart = gap
                     }
                 })
             }
-
+            baseIndex += rowLabels.size
             container.addView(row)
         }
         return container
@@ -179,6 +206,12 @@ open class CardSegmentedListPreference @JvmOverloads constructor(
 
     /** 每行最多几个胶囊，0 = 按档位数量自动排 */
     var maxChipsPerRow: Int = 0
+
+    /** 显式指定每行格数（如第一行 2、第二行 3）；为空时按 [maxChipsPerRow] 统一列数 */
+    var chipRowColumns: List<Int>? = null
+
+    /** 每行每个胶囊占的份数（对应 [chipRowColumns]）；为空时每行等权 1 */
+    var chipRowWeights: List<Float>? = null
 
     /** 胶囊宽度随文字内容自适应（不等宽），文字保持统一字号；默认等宽 */
     var wrapChips: Boolean = false
@@ -257,6 +290,8 @@ open class CardSegmentedListPreference @JvmOverloads constructor(
                 enabled = isEnabled,
                 maxColumns = maxChipsPerRow,
                 wrapContentWidth = wrapChips,
+                rowColumnCounts = chipRowColumns,
+                rowWeights = chipRowWeights,
                 onSelect = { index ->
                     values.getOrNull(index)?.toString()?.let { newValue ->
                         if (callChangeListener(newValue)) value = newValue

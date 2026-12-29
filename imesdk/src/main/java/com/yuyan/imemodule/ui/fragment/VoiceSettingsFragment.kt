@@ -243,13 +243,36 @@ class VoiceSettingsFragment : PreferenceFragmentCompat() {
                     }
                 }
 
-                // 离线档条目：装了哪个显示哪个；两个都装才给「X-ASR+SenseVoice」合并档，排第一。
+                // 第一行：两个两遍结合档；第二行：三个单件模型并排。
                 data class EngineSlot(val label: String, val value: String, val mode: RecognitionMode?)
-                val offSlots = mutableListOf<EngineSlot>()
-                if (xReady && sReady) offSlots.add(EngineSlot("X-ASR+SenseVoice", "${AsrEngine.ONNX.name}:${RecognitionMode.TWO_PASS.name}", RecognitionMode.TWO_PASS))
-                if (xReady) offSlots.add(EngineSlot("X-ASR", "${AsrEngine.ONNX.name}:${RecognitionMode.STREAMING_ONLY.name}", RecognitionMode.STREAMING_ONLY))
-                if (sReady) offSlots.add(EngineSlot("SenseVoice", "${AsrEngine.ONNX.name}:${RecognitionMode.OFFLINE_ONLY.name}", RecognitionMode.OFFLINE_ONLY))
-                val allSlots = listOf(EngineSlot("TinyASR", AsrEngine.TINYASR.name, null)) + offSlots
+                val comboSlots = mutableListOf<EngineSlot>()
+                if (sReady) comboSlots.add(EngineSlot(
+                    "TinyASR+SenseVoice",
+                    "${AsrEngine.TINYASR.name}:${RecognitionMode.TWO_PASS.name}",
+                    RecognitionMode.TWO_PASS
+                ))
+                if (xReady && sReady) comboSlots.add(EngineSlot(
+                    "X-ASR+SenseVoice",
+                    "${AsrEngine.ONNX.name}:${RecognitionMode.TWO_PASS.name}",
+                    RecognitionMode.TWO_PASS
+                ))
+                val singleSlots = mutableListOf<EngineSlot>()
+                singleSlots.add(EngineSlot(
+                    "TinyASR",
+                    "${AsrEngine.TINYASR.name}:${RecognitionMode.STREAMING_ONLY.name}",
+                    RecognitionMode.STREAMING_ONLY
+                ))
+                if (xReady) singleSlots.add(EngineSlot(
+                    "X-ASR",
+                    "${AsrEngine.ONNX.name}:${RecognitionMode.STREAMING_ONLY.name}",
+                    RecognitionMode.STREAMING_ONLY
+                ))
+                if (sReady) singleSlots.add(EngineSlot(
+                    "SenseVoice",
+                    "${AsrEngine.ONNX.name}:${RecognitionMode.OFFLINE_ONLY.name}",
+                    RecognitionMode.OFFLINE_ONLY
+                ))
+                val allSlots = comboSlots + singleSlots
 
                 val currentMode = RecognitionMode.decode(
                     preferenceManager.sharedPreferences
@@ -257,21 +280,23 @@ class VoiceSettingsFragment : PreferenceFragmentCompat() {
                         ?: RecognitionMode.TWO_PASS.name
                 )
                 val currentValue = when (engine) {
-                    AsrEngine.TINYASR -> AsrEngine.TINYASR.name
-                    AsrEngine.ONNX -> offSlots.firstOrNull { it.mode == currentMode }?.value
-                        ?: offSlots.firstOrNull()?.value ?: AsrEngine.TINYASR.name
+                    AsrEngine.TINYASR -> if (currentMode == RecognitionMode.TWO_PASS && sReady)
+                        "${AsrEngine.TINYASR.name}:${RecognitionMode.TWO_PASS.name}"
+                    else
+                        "${AsrEngine.TINYASR.name}:${RecognitionMode.STREAMING_ONLY.name}"
+                    AsrEngine.ONNX -> allSlots.firstOrNull {
+                        it.value.startsWith("${AsrEngine.ONNX.name}:") && it.mode == currentMode
+                    }?.value
+                        ?: allSlots.firstOrNull { it.value.startsWith("${AsrEngine.ONNX.name}:") }?.value
+                        ?: allSlots.first().value
                 }
                 var combinedPref: com.yuyan.imemodule.utils.CardSegmentedListPreference? = null
                 // 写引擎/模式配置 → 释放旧链路句柄 → 只刷新胶囊选中态与摘要，不重建整屏（避免整列表重绑闪烁）。
                 fun applySelection(value: String) {
                     val editor = preferenceManager.sharedPreferences!!.edit()
-                    if (value == AsrEngine.TINYASR.name) {
-                        editor.putString(AsrEngine.PREF, AsrEngine.TINYASR.name)
-                    } else {
-                        val parts = value.split(":")
-                        editor.putString(AsrEngine.PREF, parts[0])
-                        if (parts.size > 1) editor.putString("voice_recognition_mode", parts[1])
-                    }
+                    val parts = value.split(":")
+                    editor.putString(AsrEngine.PREF, parts[0])
+                    if (parts.size > 1) editor.putString("voice_recognition_mode", parts[1])
                     editor.apply()
                     AsrSupport.releaseModel()
                     combinedPref?.value = value
@@ -284,7 +309,15 @@ class VoiceSettingsFragment : PreferenceFragmentCompat() {
                     setTitle("语音引擎")
                     isSingleLineTitle = false
                     wrapChips = false
-                    maxChipsPerRow = 2
+                    maxChipsPerRow = 0
+                    // 上行两个结合档各占 1.5 份（半行），下行三个单件各占 1 份（三分之一行）。
+                    val comboCols = comboSlots.size.takeIf { it > 0 }
+                    val singleCols = singleSlots.size.takeIf { it > 0 }
+                    chipRowColumns = listOfNotNull(comboCols, singleCols)
+                    chipRowWeights = buildList {
+                        if (comboCols != null) add(1.5f)
+                        if (singleCols != null) add(1f)
+                    }
                     // 默认展开，点标题行可收起/再展开（非常驻）。
                     persistentExpanded = false
                     isExpanded = true
@@ -296,7 +329,9 @@ class VoiceSettingsFragment : PreferenceFragmentCompat() {
                     setIcon(ctx.drawable(R.drawable.ic_menu_voice))
                     summaryProvider = Preference.SummaryProvider<ListPreference> { pref ->
                         when (pref.value) {
-                            AsrEngine.TINYASR.name -> "TinyASR 首选推荐，开箱即用"
+                            AsrEngine.TINYASR.name,
+                            "${AsrEngine.TINYASR.name}:${RecognitionMode.STREAMING_ONLY.name}" -> "TinyASR 首选推荐，开箱即用"
+                            "${AsrEngine.TINYASR.name}:${RecognitionMode.TWO_PASS.name}" -> "TinyASR+SenseVoice 边说边录，说完校验"
                             "${AsrEngine.ONNX.name}:${RecognitionMode.TWO_PASS.name}" -> "X-ASR+SenseVoice 边说边录，说完校验"
                             "${AsrEngine.ONNX.name}:${RecognitionMode.STREAMING_ONLY.name}" -> "X-ASR 边说边录"
                             "${AsrEngine.ONNX.name}:${RecognitionMode.OFFLINE_ONLY.name}" -> "SenseVoice 说后识别"
@@ -317,7 +352,7 @@ class VoiceSettingsFragment : PreferenceFragmentCompat() {
                 cardRow.slots = listOfNotNull(
                     ModelCardRowPreference.Slot(
                         "TinyASR", "已内置"
-                    ) { applySelection(AsrEngine.TINYASR.name) },
+                    ) { applySelection("${AsrEngine.TINYASR.name}:${RecognitionMode.STREAMING_ONLY.name}") },
                     firstPassProfile?.let { prof ->
                         ModelCardRowPreference.Slot(
                             "X-ASR",

@@ -5,8 +5,9 @@ import androidx.preference.PreferenceManager
 
 /**
  * 离线语音引擎选择。两套链路互斥、不混跑：
- * - [ONNX]：现有 X-ASR 流式 + SenseVoice CTC 定稿（onnxruntime/sherpa-onnx）。
- * - [TINYASR]：独立 TinyASR（Rust 静态库），结果直接上屏，不做两遍融合。
+ * - [ONNX]：X-ASR 流式 + SenseVoice CTC 定稿（onnxruntime/sherpa-onnx）。
+ * - [TINYASR]：独立 TinyASR（Rust 静态库）；STREAMING_ONLY 直通上屏，
+ *   TWO_PASS 时结束后再交 SenseVoice 定稿。
  */
 enum class AsrEngine {
     ONNX,
