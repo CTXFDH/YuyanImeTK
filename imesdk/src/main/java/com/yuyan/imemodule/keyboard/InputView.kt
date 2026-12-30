@@ -800,7 +800,13 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
             dp(autoPaddingDp)
         }
         val foregroundContent = mSkbRoot.findViewById<LinearLayout>(R.id.ll_foreground_content)
-        foregroundContent?.setPadding(0, 0, 0, bottomPadPx)
+        // 悬浮态卡片高度由按键区 + 底部拖拽手柄条决定，不再额外套底部边距（否则背景卡片被悬浮底边距撑高、底部留白过宽）；
+        // 上推距离的前景底部 padding 仅非悬浮态承载。
+        if (env.keyboardModeFloat) {
+            foregroundContent?.setPadding(0, 0, 0, 0)
+        } else {
+            foregroundContent?.setPadding(0, 0, 0, bottomPadPx)
+        }
         val radiusPx = dp(radiusDp).toFloat()
         val baseColor = activeTheme.keyboardColor
 
