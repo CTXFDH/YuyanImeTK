@@ -46,14 +46,20 @@ fun onSettingsMenuClick(inputView: InputView, skbMenuMode: SkbMenuMode) {
             }
         }
         SkbMenuMode.VoiceInput -> {
-            val isSettings = KeyboardManager.instance.currentContainer is SettingsContainer
-            if (isSettings) {
-                KeyboardManager.instance.switchKeyboardToMain()
-            }
-            if (inputView.imeService.isSpaceVoiceActive) {
-                inputView.imeService.stopSpaceVoiceRecognition()
+            val voicePanel = KeyboardManager.instance.currentContainer as? com.yuyan.imemodule.keyboard.container.VoiceKeyboardContainer
+            if (voicePanel != null) {
+                // 语音面板内点击工具栏麦克风：复用面板自身识别器开始 / 停止，聆听态由面板驱动工具栏图标变红与呼吸
+                voicePanel.toggleVoiceRecognition()
             } else {
-                inputView.imeService.startSpaceVoiceRecognition()
+                val isSettings = KeyboardManager.instance.currentContainer is SettingsContainer
+                if (isSettings) {
+                    KeyboardManager.instance.switchKeyboardToMain()
+                }
+                if (inputView.imeService.isSpaceVoiceActive) {
+                    inputView.imeService.stopSpaceVoiceRecognition()
+                } else {
+                    inputView.imeService.startSpaceVoiceRecognition()
+                }
             }
         }
         SkbMenuMode.KeyboardHeight -> {

@@ -11,7 +11,7 @@ android {
         minSdk 23
         targetSdk 36
         versionCode Integer.valueOf(versionCodeDate())
-        versionName "K126"
+        versionName "K127"
 
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
         ndk {
@@ -130,7 +130,7 @@ android {
 }
 
 static def getKVersionCode() {
-    return 126 // K版当前版本号: K126
+    return 127 // K版当前版本号: K127
 }
 
 static def versionCodeDate() {

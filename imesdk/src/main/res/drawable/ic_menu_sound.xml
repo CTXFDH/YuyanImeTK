@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 提示音图标：喇叭 + 声波（线稿风格，描边粗细与同组图标对齐） -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="35dp"
+    android:height="35dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <group
+        android:pivotX="12"
+        android:pivotY="12"
+        android:scaleX="0.86"
+        android:scaleY="0.86">
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M4,9.5 L4,14.5 L7,14.5 L11,18.5 L11,5.5 L7,9.5 Z"
+            android:strokeColor="#FF000000"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:strokeWidth="1.25" />
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M14.5,9 a3.5,3.5 0 0 1 0 6"
+            android:strokeColor="#FF000000"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:strokeWidth="1.25" />
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M17,6.5 a7,7 0 0 1 0 11"
+            android:strokeColor="#FF000000"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:strokeWidth="1.25" />
+    </group>
+</vector>

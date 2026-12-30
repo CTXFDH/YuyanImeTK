@@ -34,17 +34,34 @@ class VoiceKeyboardContainer(context: Context, inputView: InputView) : BaseConta
     private var voiceSpectrum by mutableStateOf(FloatArray(16))
     private var isVoiceActive by mutableStateOf(false)
 
+    /** 对外暴露面板自身聆听态，供顶层工具栏麦克风图标判断变红 / 呼吸动画 */
+    fun isVoiceListening(): Boolean = isVoiceActive
+
+    /** 供顶层工具栏麦克风调用：复用面板自身识别器切换开始 / 停止，行为与面板「按住说话」按钮一致 */
+    fun toggleVoiceRecognition() {
+        if (isVoiceActive) {
+            updateVoiceActive(false)
+            DevicesUtils.tryVibrate(this@VoiceKeyboardContainer, isRelease = true)
+            com.yuyan.imemodule.utils.VoicePromptTone.playStop()
+            voiceHandler.finishRecognition()
+        } else {
+            checkAndStartVoice()
+        }
+    }
+
+    /** 统一变更聆听态，并刷新顶层工具栏语音条目的颜色与动画 */
+    private fun updateVoiceActive(active: Boolean) {
+        isVoiceActive = active
+        inputView.mSkbCandidatesBarView.refreshVoiceToolbarItem()
+    }
+
     private val voiceHandler = VoiceRecognitionHandler(
         context = context,
         onStateChanged = { state ->
             voiceState = state.voiceRecognitionState
             if (state.voiceRecognitionState == RecognitionState.ERROR) {
-                if (isVoiceActive) {
-                    isVoiceActive = false
-                    com.yuyan.imemodule.utils.VoicePromptTone.playStop()
-                } else {
-                    isVoiceActive = false
-                }
+                if (isVoiceActive) com.yuyan.imemodule.utils.VoicePromptTone.playStop()
+                updateVoiceActive(false)
                 val isModelReady = com.yuyan.imemodule.speech.AsrModelManager(context).isAnyModelInstalled()
                 val msg = if (isModelReady) "语音引擎启动异常，请重试" else "未导入模型"
                 inputView.showTransientTip(msg)
@@ -55,7 +72,7 @@ class VoiceKeyboardContainer(context: Context, inputView: InputView) : BaseConta
         onVoiceComplete = {
             // 语音键盘里同样有开始/结束提示音，和候选栏语音按钮保持一致
             if (isVoiceActive) com.yuyan.imemodule.utils.VoicePromptTone.playStop()
-            isVoiceActive = false
+            updateVoiceActive(false)
         },
         onAmplitudeChanged = { amp -> voiceAmplitude = amp },
         onSpectrumChanged = { spec -> voiceSpectrum = spec },
@@ -127,7 +144,7 @@ class VoiceKeyboardContainer(context: Context, inputView: InputView) : BaseConta
                     },
                     onStopVoice = {
                         if (isVoiceActive) {
-                            isVoiceActive = false
+                            updateVoiceActive(false)
                             DevicesUtils.tryVibrate(this@VoiceKeyboardContainer, isRelease = true)
                             com.yuyan.imemodule.utils.VoicePromptTone.playStop()
                             voiceHandler.finishRecognition()
@@ -149,9 +166,8 @@ class VoiceKeyboardContainer(context: Context, inputView: InputView) : BaseConta
         }
         val permission = Permission.RECORD_AUDIO
         if (XXPermissions.isGranted(context, permission)) {
-            isVoiceActive = true
+            updateVoiceActive(true)
             DevicesUtils.tryVibrate(this@VoiceKeyboardContainer, isRelease = false)
-            DevicesUtils.tryPlayKeyDown(KeyEvent.KEYCODE_SPACE)
             com.yuyan.imemodule.utils.VoicePromptTone.playStart()
             voiceHandler.startRecognition()
         } else {
@@ -161,9 +177,8 @@ class VoiceKeyboardContainer(context: Context, inputView: InputView) : BaseConta
                 .request(object : OnPermissionCallback {
                     override fun onGranted(permissions: MutableList<String>, allGranted: Boolean) {
                         if (allGranted) {
-                            isVoiceActive = true
+                            updateVoiceActive(true)
                             DevicesUtils.tryVibrate(this@VoiceKeyboardContainer, isRelease = false)
-                            DevicesUtils.tryPlayKeyDown(KeyEvent.KEYCODE_SPACE)
                             com.yuyan.imemodule.utils.VoicePromptTone.playStart()
                             voiceHandler.startRecognition()
                         }
@@ -190,7 +205,7 @@ class VoiceKeyboardContainer(context: Context, inputView: InputView) : BaseConta
 
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
-        isVoiceActive = false
+        updateVoiceActive(false)
         voiceHandler.abandonSession()
         voiceHandler.stopRecognition()
     }

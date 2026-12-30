@@ -81,9 +81,8 @@ class VoiceSettingsFragment : PreferenceFragmentCompat() {
             holder.findViewById(R.id.icon_box)?.isVisible = false
             (holder.findViewById(android.R.id.title)?.parent as? View)?.isVisible = false
             holder.findViewById(R.id.arrow_right)?.isVisible = false
-            val content = holder.findViewById(R.id.card_item_content)
-            content?.minimumHeight = 0
-            content?.setPadding(0, 0, 0, 0)
+            // 本条目不使用默认标题区，整行隐藏，避免残留最小高度/内边距把卡片往下顶
+            holder.findViewById(R.id.card_item_content)?.isVisible = false
 
             val inline = holder.findViewById(R.id.inline_expand_container) as? LinearLayout ?: return
             inline.removeAllViews()
@@ -116,7 +115,7 @@ class VoiceSettingsFragment : PreferenceFragmentCompat() {
             val pad = DevicesUtils.dip2px(12)
             val box = LinearLayout(ctx).apply {
                 orientation = LinearLayout.VERTICAL
-                gravity = Gravity.TOP
+                gravity = Gravity.CENTER
                 setPadding(pad, pad, pad, pad)
                 minimumHeight = DevicesUtils.dip2px(84)
                 background = GradientDrawable().apply {
@@ -133,6 +132,7 @@ class VoiceSettingsFragment : PreferenceFragmentCompat() {
                 textSize = 14f
                 typeface = Typeface.DEFAULT_BOLD
                 setTextColor(ContextCompat.getColor(ctx, R.color.settings_title_text))
+                gravity = Gravity.CENTER
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
             }
@@ -140,6 +140,7 @@ class VoiceSettingsFragment : PreferenceFragmentCompat() {
                 text = slot.status
                 textSize = 12.5f
                 setTextColor(ContextCompat.getColor(ctx, R.color.settings_summary_text))
+                gravity = Gravity.CENTER
                 maxLines = 2
                 ellipsize = TextUtils.TruncateAt.END
                 layoutParams = LinearLayout.LayoutParams(
@@ -418,6 +419,14 @@ class VoiceSettingsFragment : PreferenceFragmentCompat() {
 
             addCategory("语音交互模式") {
                 isIconSpaceReserved = false
+
+                addSwitchPreference(
+                    "提示音",
+                    "开始 / 结束说话时播放提示音",
+                    "voice_tip_sound_enable",
+                    true,
+                    R.drawable.ic_menu_sound
+                )
 
                 val triggerModePref = com.yuyan.imemodule.utils.CardSegmentedListPreference(requireContext()).apply {
                     key = "voice_input_trigger_mode"

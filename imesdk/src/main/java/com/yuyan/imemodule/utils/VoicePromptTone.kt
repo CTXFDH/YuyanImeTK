@@ -4,6 +4,7 @@ import android.media.AudioAttributes
 import android.media.SoundPool
 import android.os.Handler
 import android.os.Looper
+import androidx.preference.PreferenceManager
 import com.yuyan.imemodule.R
 import com.yuyan.imemodule.application.Launcher
 
@@ -14,9 +15,12 @@ import com.yuyan.imemodule.application.Launcher
  * 声音、时长、听感完全一致：开始是一声上扬的“叮咚”，结束是一声“叮”。
  *
  * 说明：这是语音功能本身的反馈音，与按键音设置无关——
- * 按键音静音时段、「静音30分」、系统“触摸音效”开关都不会让它静音，始终会响。
+ * 按键音静音时段、「静音30分」、系统“触摸音效”开关都不会让它静音。
+ * 仅受设置页“提示音”开关控制，默认开启。
  */
 object VoicePromptTone {
+    private const val PREF_TIP_SOUND_ENABLED = "voice_tip_sound_enable"
+
     private val mainHandler = Handler(Looper.getMainLooper())
 
     private var soundPool: SoundPool? = null
@@ -49,11 +53,16 @@ object VoicePromptTone {
         soundPool = pool
     }
 
+    /** 提示音开关：设置页关闭后，开始 / 结束聆听都不再发声。 */
+    private fun tipSoundEnabled(): Boolean =
+        PreferenceManager.getDefaultSharedPreferences(Launcher.instance.context)
+            .getBoolean(PREF_TIP_SOUND_ENABLED, true)
+
     /** 开始聆听的提示音 */
-    fun playStart() = play(startSoundId, retries = 3)
+    fun playStart() { if (tipSoundEnabled()) play(startSoundId, retries = 3) }
 
     /** 结束聆听的提示音 */
-    fun playStop() = play(endSoundId, retries = 3)
+    fun playStop() { if (tipSoundEnabled()) play(endSoundId, retries = 3) }
 
     private fun play(soundId: Int, retries: Int) {
         preload()

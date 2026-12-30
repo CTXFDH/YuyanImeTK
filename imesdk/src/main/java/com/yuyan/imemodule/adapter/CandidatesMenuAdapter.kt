@@ -24,6 +24,7 @@ import com.yuyan.imemodule.singleton.EnvironmentSingleton
 import com.yuyan.imemodule.keyboard.KeyboardManager
 import com.yuyan.imemodule.keyboard.container.ClipBoardContainer
 import com.yuyan.imemodule.keyboard.container.SymbolContainer
+import com.yuyan.imemodule.keyboard.container.VoiceKeyboardContainer
 import com.yuyan.imemodule.manager.InputModeSwitcher
 import com.yuyan.imemodule.singleton.EnvironmentSingleton.Companion.instance
 import splitties.views.padding
@@ -157,9 +158,15 @@ class CandidatesMenuAdapter(context: Context?) : RecyclerView.Adapter<Candidates
 
     /**
      * 当前条目是否为“语音输入且正在聆听”
-     */    private fun isVoiceListening(item: SkbFunItem): Boolean =
-        item.skbMenuMode == SkbMenuMode.VoiceInput &&
-            (KeyboardManager.instance.currentContainer?.inputView?.imeService?.isSpaceVoiceActive == true)
+     *
+     * 覆盖两条链路：普通键盘的空格语音处理器（[ImeService.isSpaceVoiceActive]），
+     * 以及语音键盘面板自身的识别器（[VoiceKeyboardContainer.isVoiceListening]）。
+     */
+    private fun isVoiceListening(item: SkbFunItem): Boolean {
+        if (item.skbMenuMode != SkbMenuMode.VoiceInput) return false
+        if (KeyboardManager.instance.currentContainer?.inputView?.imeService?.isSpaceVoiceActive == true) return true
+        return (KeyboardManager.instance.currentContainer as? VoiceKeyboardContainer)?.isVoiceListening() == true
+    }
 
     /**
      * 语音聆听动画：图标做呼吸式缩放 + 轻微透明变化，停止时恢复原样。
@@ -249,7 +256,7 @@ class CandidatesMenuAdapter(context: Context?) : RecyclerView.Adapter<Candidates
             SkbMenuMode.PinyinStroke -> !InputModeSwitcher.isTextEditSkb && rimeValue == CustomConstant.SCHEMA_ZH_STROKE
             SkbMenuMode.LockClipBoard -> CustomConstant.lockClipBoardEnable
             SkbMenuMode.TextEdit -> InputModeSwitcher.isTextEditSkb
-            SkbMenuMode.VoiceInput -> KeyboardManager.instance.currentContainer?.inputView?.imeService?.isSpaceVoiceActive == true
+            SkbMenuMode.VoiceInput -> isVoiceListening(data)
             else -> false
         }
         return result
