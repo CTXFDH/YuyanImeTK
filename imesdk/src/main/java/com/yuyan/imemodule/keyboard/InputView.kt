@@ -295,12 +295,11 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         if (!isAttachedToWindow) return
         val token = windowToken ?: return
         val vBackgroundBlur: View = mSkbRoot.findViewById(R.id.v_background_blur)
-        // 普通模式：模糊窗圈到整根（含上推腾出的底部 padding 区），让下方区域与主键盘连续毛玻璃；
-        // 悬浮模式仍只罩卡片本身。
-        val normalRoot = mSkbRoot
+        // 普通非悬浮：模糊窗圈到整根（含上推腾出的底部 padding 区），使下方区域与主键盘连续；
+        // 悬浮模式仍只罩内层背景层。
         val targetView = if (!EnvironmentSingleton.instance.keyboardModeFloat &&
-            normalRoot.height > 0 && normalRoot.width > 0) {
-            normalRoot
+            mSkbRoot.height > 0 && mSkbRoot.width > 0) {
+            mSkbRoot
         } else if (vBackgroundBlur.height > 0 && vBackgroundBlur.width > 0) {
             vBackgroundBlur
         } else {
@@ -748,14 +747,21 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
             rightPadding = 0
             mBottomPaddingKey = appPrefs.internal.keyboardBottomPadding
             mRightPaddingKey = appPrefs.internal.keyboardRightPadding
-            // 普通（非悬浮）模式：无条件恢复保存的底部/右侧边距（对齐原版），
-            // 否则模糊/百度皮肤主题重建时会把用户上推的距离强制清零，重弹键盘又回到原始高度。
-            mSkbRoot.bottomPadding = mBottomPaddingKey.getValue()
+            val bdsTheme = BdsSkinRepository.hasSkin(ThemeManager.activeTheme.name)
+            val isBlurEnabled = appPrefs.internal.keyboardBlurEnable.getValue() && ThemeManager.isBlurAllowed(ThemeManager.activeTheme)
+            // 模糊/百度皮肤：背景卡片铺满整根一直贴到屏底外沿，root 不承担上推距离；
+            // 上推距离放进卡片内 padding，按键留在边距以上、背景与边线仍连续贴住屏幕底边。
+            mSkbRoot.bottomPadding = if (bdsTheme || isBlurEnabled) 0 else mBottomPaddingKey.getValue()
             mSkbRoot.rightPadding = mRightPaddingKey.getValue()
-            // 卡片内底部只保留自动安全边距；上推距离统一由上面的根 bottomPadding 承担，
-            // 避免两套 padding 叠加导致上推距离翻倍（保存值是 px，这里也不再塞进 dp() 换算）。
             val autoPaddingDp = getAutoKeyboardBottomPaddingDp()
-            mLlForegroundContent?.setPadding(0, 0, 0, dp(autoPaddingDp))
+            // 保存值（keyboardBottomPadding）以 px 存储；模糊/百度皮肤分支直接按 px 用于前景底部，
+            // 不要再 dp() 二次换算放大；其余分支的自动边距是 dp 值，需 dp() 转 px。
+            val bottomPadPx = if ((bdsTheme || isBlurEnabled) && autoPaddingDp == 0 && env.systemNavbarWindowsBottom <= 0) {
+                mBottomPaddingKey.getValue()
+            } else {
+                dp(autoPaddingDp)
+            }
+            mLlForegroundContent?.setPadding(0, 0, 0, bottomPadPx)
         }
         KeyboardManager.instance.switchKeyboard()
         applyTopWindowCornerRadius()
@@ -798,11 +804,16 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         val activeTheme = ThemeManager.activeTheme
         val radiusDp = appPrefs.internal.windowCornerRadiusDp.getValue()
         val isBlurEnabled = appPrefs.internal.keyboardBlurEnable.getValue() && ThemeManager.isBlurAllowed(activeTheme)
+        val bdsTheme = BdsSkinRepository.hasSkin(activeTheme.name)
         val autoPaddingDp = getAutoKeyboardBottomPaddingDp()
-        // 上推距离由根 bottomPadding 承担，卡片内只留自动安全边距（与 initView 保持一致）。
-        val bottomPaddingDp = autoPaddingDp
+        // 保存值以 px 存储，模糊/百度皮肤分支直接按 px；其余分支自动边距是 dp 值，需 dp() 转 px（与 initView 保持一致）。
+        val bottomPadPx = if ((bdsTheme || isBlurEnabled) && autoPaddingDp == 0 && env.systemNavbarWindowsBottom <= 0) {
+            mBottomPaddingKey.getValue()
+        } else {
+            dp(autoPaddingDp)
+        }
         val foregroundContent = mSkbRoot.findViewById<LinearLayout>(R.id.ll_foreground_content)
-        foregroundContent?.setPadding(0, 0, 0, dp(bottomPaddingDp))
+        foregroundContent?.setPadding(0, 0, 0, bottomPadPx)
         val radiusPx = dp(radiusDp).toFloat()
         val baseColor = activeTheme.keyboardColor
 
@@ -898,18 +909,6 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         }
         // 底色仍然铺满到屏幕边缘（下两角直角，超出屏幕圆角的部分由系统黑边盖住），
         // 只有细线跟着放大的圆角走；否则底色缩进去会在屏幕圆角处漏出底下的界面。
-        run {
-            val wm = context.getSystemService(android.view.WindowManager::class.java)
-            val ins = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) wm?.currentWindowMetrics?.windowInsets else null
-            val rl = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) ins?.getRoundedCorner(android.view.RoundedCorner.POSITION_BOTTOM_LEFT)?.radius else null
-            val rr = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) ins?.getRoundedCorner(android.view.RoundedCorner.POSITION_BOTTOM_RIGHT)?.radius else null
-            android.util.Log.d("KB_CORNER", "radiusDp=$radiusDp displayR=${screenBottomCornerRadiusPx()} insetsR=$rl/$rr navBottom=${env.systemNavbarWindowsBottom} isFloat=$isFloat full=${appPrefs.internal.fullDisplayKeyboardEnable.getValue()} blur=$isBlurEnabled highlight=${config.highlightEnable} pad=$bottomPaddingDp bottomRadius=$bottomCornerRadiusPx")
-            post {
-                val loc = IntArray(2)
-                mLlMainKeyboardCard.getLocationInWindow(loc)
-                android.util.Log.d("KB_CORNER", "card top=${loc[1]} bottom=${loc[1] + mLlMainKeyboardCard.height} screenH=${resources.displayMetrics.heightPixels} cardW=${mLlMainKeyboardCard.width} cardH=${mLlMainKeyboardCard.height}")
-            }
-        }
         val fillRadii = cardRadii.copyOf()
         if (bottomCornerRadiusPx > radiusPx + 0.5f) {
             edgeCornerIdx.forEach { fillRadii[it] = 0f }
@@ -1011,20 +1010,11 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
             }
         }
         val shouldClip = radiusPx > 0f
-        // 悬浮：背景/描边/圆角裁剪由内层半屏卡片承载；普通（含单手整宽）：挂整根 root，随整根向下延伸到屏幕底。
-        if (isFloat) {
-            // 悬浮：内层卡片承载背景、描边与裁剪
-            vBackgroundBlur.background = bg
-            vBackgroundBlur.clipToOutline = shouldClip
-            vBackgroundBlur.outlineProvider = if (shouldClip) cardOutlineProvider else android.view.ViewOutlineProvider.BACKGROUND
-            if (shouldClip) vBackgroundBlur.invalidateOutline()
-            mLlMainKeyboardCard.clipToOutline = shouldClip
-            mLlMainKeyboardCard.outlineProvider = if (shouldClip) cardOutlineProvider else android.view.ViewOutlineProvider.BACKGROUND
-            if (shouldClip) mLlMainKeyboardCard.invalidateOutline()
-            mSkbRoot.background = null
-        } else {
-            // 普通整宽：背景、描边与圆角挂整根（含上推腾出的底部 padding 区），
-            // 内层背景层退为透明锚点，背景与边线随整根一起向下延伸，不在卡片底部断开。
+        // 普通不透、非悬浮、非百度皮肤、非模糊：背景/描边/圆角挂整根 root，
+        // 随整根覆盖上推腾出的底部 padding 留白区，避免透出下方应用；
+        // 悬浮 / 百度皮肤 / 模糊主题仍由内层背景层承载，root 保持透明锚点。
+        val rootBackdrop = !isFloat && !isBdsSkin && !isBlurEnabled
+        if (rootBackdrop) {
             vBackgroundBlur.background = null
             vBackgroundBlur.clipToOutline = false
             vBackgroundBlur.outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
@@ -1035,6 +1025,15 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
             mSkbRoot.clipToOutline = false
             mSkbRoot.outlineProvider = if (shouldClip) cardOutlineProvider else android.view.ViewOutlineProvider.BACKGROUND
             if (shouldClip) mSkbRoot.invalidateOutline()
+        } else {
+            vBackgroundBlur.background = bg
+            vBackgroundBlur.clipToOutline = shouldClip
+            vBackgroundBlur.outlineProvider = if (shouldClip) cardOutlineProvider else android.view.ViewOutlineProvider.BACKGROUND
+            if (shouldClip) vBackgroundBlur.invalidateOutline()
+            mLlMainKeyboardCard.clipToOutline = shouldClip
+            mLlMainKeyboardCard.outlineProvider = if (shouldClip) cardOutlineProvider else android.view.ViewOutlineProvider.BACKGROUND
+            if (shouldClip) mLlMainKeyboardCard.invalidateOutline()
+            mSkbRoot.background = null
         }
         vBackgroundBlur.invalidate()
 
@@ -1077,8 +1076,8 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         updateBlurWindow()
 
         // 布局完再量一次背景底边离屏幕底还有多少：和这次算圆角用的间距不一致，就按真实间距重算一遍（只补一次）。
-        // 普通模式背景挂整根，底边量整根；悬浮模式仍量内层背景层。
-        val gapAnchor: View = if (isFloat) vBackgroundBlur else mSkbRoot
+        // 普通整根挂背景时量整根，其余主题量内层背景层。
+        val gapAnchor: View = if (rootBackdrop) mSkbRoot else vBackgroundBlur
         gapAnchor.post {
             if (gapAnchor.height <= 0) return@post
             val loc = IntArray(2)
