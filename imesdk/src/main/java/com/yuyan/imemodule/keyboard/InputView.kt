@@ -1011,8 +1011,9 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
             }
         }
         val shouldClip = radiusPx > 0f
+        // 悬浮：背景/描边/圆角裁剪由内层半屏卡片承载；普通（含单手整宽）：挂整根 root，随整根向下延伸到屏幕底。
         if (isFloat) {
-            // 悬浮：背景/描边/圆角裁剪仍由内层卡片承载
+            // 悬浮：内层卡片承载背景、描边与裁剪
             vBackgroundBlur.background = bg
             vBackgroundBlur.clipToOutline = shouldClip
             vBackgroundBlur.outlineProvider = if (shouldClip) cardOutlineProvider else android.view.ViewOutlineProvider.BACKGROUND
@@ -1022,16 +1023,16 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
             if (shouldClip) mLlMainKeyboardCard.invalidateOutline()
             mSkbRoot.background = null
         } else {
-            // 普通（非悬浮）：背景、描边与圆角整体挂到整根（含上推腾出的底部 padding 区），
-            // 内层背景层退为透明锚点。背景与边线随整根一起向下延伸，不在卡片底部断开，
-            // 消除卡片圆角底边与下方背景条之间的割裂；同时避免卡片与根两层半透明遮罩叠加变深。
+            // 普通整宽：背景、描边与圆角挂整根（含上推腾出的底部 padding 区），
+            // 内层背景层退为透明锚点，背景与边线随整根一起向下延伸，不在卡片底部断开。
             vBackgroundBlur.background = null
             vBackgroundBlur.clipToOutline = false
             vBackgroundBlur.outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
             mLlMainKeyboardCard.clipToOutline = false
             mLlMainKeyboardCard.outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
             mSkbRoot.background = bg
-            mSkbRoot.clipToOutline = shouldClip
+            // 整根不裁 outline，否则溢出 root 顶边之外的悬浮编码胶囊会被圆角轮廓一起裁掉。
+            mSkbRoot.clipToOutline = false
             mSkbRoot.outlineProvider = if (shouldClip) cardOutlineProvider else android.view.ViewOutlineProvider.BACKGROUND
             if (shouldClip) mSkbRoot.invalidateOutline()
         }
