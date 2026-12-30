@@ -12,7 +12,6 @@ import androidx.constraintlayout.widget.ConstraintLayout
 import com.yuyan.imemodule.R
 import com.yuyan.imemodule.data.theme.ThemeManager
 import com.yuyan.imemodule.data.theme.ThemePrefs
-import com.yuyan.imemodule.data.theme.bds.BdsSkinRepository
 import com.yuyan.imemodule.keyboard.InputView
 import com.yuyan.imemodule.prefs.AppPrefs
 import com.yuyan.imemodule.singleton.EnvironmentSingleton
@@ -238,16 +237,7 @@ open class BaseContainer(@JvmField val mContext: Context, @JvmField val inputVie
     private var bottomPaddingValue = 0  // 底部边距
     private var mSkbRootHeight = 0  // 键盘高度
     private var mSkbRootWidth = 0  // 键盘宽度
-    private var verticalTarget: View? = null  // 普通态纵向拖拽作用对象（模糊/百度=前景，其余=根）
-
-    /** 模糊/百度皮肤：上推距离放在前景 padding，根不抬升，背景与边线贴底固定。与 InputView.initView 分配一致。 */
-    private fun isBlurLike(): Boolean {
-        val activeTheme = ThemeManager.activeTheme
-        val bds = BdsSkinRepository.hasSkin(activeTheme.name)
-        val blur = AppPrefs.getInstance().internal.keyboardBlurEnable.getValue() &&
-            ThemeManager.isBlurAllowed(activeTheme)
-        return bds || blur
-    }
+    private var verticalTarget: View? = null  // 纵向拖拽作用对象（非悬浮=前景层，悬浮=根）
 
     private fun onMoveKeyboardEvent(event: MotionEvent): Boolean {
         when (event.action) {
@@ -259,8 +249,8 @@ open class BaseContainer(@JvmField val mContext: Context, @JvmField val inputVie
                 mSkbRootHeight = inputView.mSkbRoot.height
                 mSkbRootWidth = inputView.mSkbRoot.width
                 val fg: View? = inputView.mSkbRoot.findViewById<View>(R.id.ll_foreground_content)
-                verticalTarget = if (EnvironmentSingleton.instance.keyboardModeFloat) inputView
-                else if (isBlurLike()) fg else inputView.mSkbRoot
+                // 非悬浮：上推距离一律由前景层承载（root 不抬高），纵向拖拽作用对象为前景层。
+                verticalTarget = if (EnvironmentSingleton.instance.keyboardModeFloat) inputView else fg
                 inputView.dismissBlurWindow()
                 return true
             }
