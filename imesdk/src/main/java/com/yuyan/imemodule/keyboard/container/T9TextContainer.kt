@@ -182,7 +182,6 @@ open class T9TextContainer(context: Context?, inputView: InputView, skbValue: In
         } else {
             mRVLeftPrefix.layoutParams = prefixLayoutParams
         }
-        mRVLeftPrefix.bringToFront()
 
         // 胶囊条先占好位置，键盘本体再按「胶囊条下方」摆放（顺序反了会拿到还没测量的 0 高度）
         if (topSymbol) {

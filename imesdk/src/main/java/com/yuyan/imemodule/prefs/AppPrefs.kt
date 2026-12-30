@@ -37,8 +37,12 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
         val dataDictVersion = int("rime_dict_data_version", 0)  //缓存rime词库版本号,用于校验是否覆盖词库文件
         val schemeAssetVersion = int("rime_scheme_asset_version", 0) //缓存外置方案(yaml/prism)资产版本号，升级后强制刷新旧文件
         val phraseBuiltinNormalized = int("phrase_builtin_normalized", 0) //一次性迁移：出厂/历史常用语统一转为无输入码
-        val keyboardHeightRatio = float("keyboard_height_ratio", 0.3f)     //键盘高度比例
-        val keyboardHeightRatioLandscape = float("keyboard_height_ratio_landscape", 0.5f)     //键盘高度比例:横屏
+        val keyboardHeightRatio = float("keyboard_height_ratio", AppPrefs.DEFAULT_KEYBOARD_HEIGHT_RATIO)     //键盘高度比例
+        val keyboardHeightRatioLandscape = float("keyboard_height_ratio_landscape", AppPrefs.DEFAULT_KEYBOARD_HEIGHT_RATIO_LANDSCAPE)     //键盘高度比例:横屏
+        val keyboardWidthRatio = float("keyboard_width_ratio", 1f)     //键盘宽度比例:竖屏非悬浮
+        val keyboardWidthRatioLandscape = float("keyboard_width_ratio_landscape", 1f)     //键盘宽度比例:横屏非悬浮
+        val keyboardOffsetXRatio = float("keyboard_offset_x_ratio", 0f)     //非悬浮键盘水平偏移:竖屏(-1贴左,1贴右)
+        val keyboardOffsetXRatioLandscape = float("keyboard_offset_x_ratio_landscape", 0f)     //非悬浮键盘水平偏移:横屏
         val candidatesHeightRatio = float("candidates_height_ratio", 0.035f)     //候选词栏高度比例
         val candidatesHeightRatioLandscape = float("candidates_height_ratio_landscape", 0.06f)     //候选词栏高度比例:横屏
         val keyboardModeFloat = bool("keyboard_mode_float", false)     // 悬浮模式
@@ -47,7 +51,7 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
         val keyboardRightPaddingFloat = int("keyboard_padding_right", DevicesUtils.dip2px(20))     //竖屏悬浮模式右边距
         val keyboardBottomPaddingLandscapeFloat = int("keyboard_padding_bottom_landscape", DevicesUtils.dip2px(50))     //横屏悬浮模式底边距
         val keyboardRightPaddingLandscapeFloat = int("keyboard_padding_right_landscape", DevicesUtils.dip2px(20))     //横屏悬浮模式右边距
-        val keyboardBottomPadding = int("keyboard_padding_bottom_normal", DevicesUtils.dip2px(0))     //竖屏非悬浮底边距
+        val keyboardBottomPadding = int("keyboard_padding_bottom_normal", DevicesUtils.dip2px(AppPrefs.DEFAULT_KEYBOARD_BOTTOM_PADDING_DP))     //竖屏非悬浮底边距
         val keyboardRightPadding = int("keyboard_padding_right_normal", DevicesUtils.dip2px(0))     //竖屏非悬浮右边距
         val clipboardUpdateTime = long("clipboard_update_time", 0)     //剪切板更新时间
         val clipboardUpdateContent = string("clipboard_update_content","")     //剪切板更新内容
@@ -656,6 +660,13 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
 
     companion object {
         private var instance: AppPrefs? = null
+
+        /** 默认键盘高度比例：竖屏 / 横屏（竖屏按真机调好的图上形态 0.286） */
+        const val DEFAULT_KEYBOARD_HEIGHT_RATIO = 0.286f
+        const val DEFAULT_KEYBOARD_HEIGHT_RATIO_LANDSCAPE = 0.45f
+
+        /** 普通键盘（非悬浮）竖屏底部默认间隙：约 19dp */
+        const val DEFAULT_KEYBOARD_BOTTOM_PADDING_DP = 19
 
         /**
          * MUST call before use

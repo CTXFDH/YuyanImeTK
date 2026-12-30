@@ -295,7 +295,17 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         if (!isAttachedToWindow) return
         val token = windowToken ?: return
         val vBackgroundBlur: View = mSkbRoot.findViewById(R.id.v_background_blur)
-        val targetView = if (vBackgroundBlur.height > 0 && vBackgroundBlur.width > 0) vBackgroundBlur else mLlMainKeyboardCard
+        // 普通模式：模糊窗圈到整根（含上推腾出的底部 padding 区），让下方区域与主键盘连续毛玻璃；
+        // 悬浮模式仍只罩卡片本身。
+        val normalRoot = mSkbRoot
+        val targetView = if (!EnvironmentSingleton.instance.keyboardModeFloat &&
+            normalRoot.height > 0 && normalRoot.width > 0) {
+            normalRoot
+        } else if (vBackgroundBlur.height > 0 && vBackgroundBlur.width > 0) {
+            vBackgroundBlur
+        } else {
+            mLlMainKeyboardCard
+        }
         if (targetView.width <= 0 || targetView.height <= 0) return
 
         val activeTheme = com.yuyan.imemodule.data.theme.ThemeManager.activeTheme
@@ -633,7 +643,7 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         }
         mLlKeyboardBottomHolder.removeAllViews()
         mLlKeyboardBottomHolder.layoutParams.width = env.skbWidth
-        mInputKeyboardContainer.layoutParams.width = env.inputAreaWidth
+        mInputKeyboardContainer.layoutParams.width = env.skbWidth
 
         val inputContainerParams = mInputKeyboardContainer.layoutParams as RelativeLayout.LayoutParams
         inputContainerParams.removeRule(RelativeLayout.CENTER_HORIZONTAL)
@@ -652,6 +662,8 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
             inputContainerParams.addRule(RelativeLayout.CENTER_HORIZONTAL)
         }
         mInputKeyboardContainer.layoutParams = inputContainerParams
+        // 非单手、非悬浮：按偏移比例整体平移容器（单侧收窄后另一侧贴边）
+        mInputKeyboardContainer.translationX = if (env.keyboardModeFloat || oneHandedModSwitch) 0f else env.keyboardOffsetX.toFloat()
 
         val mLlForegroundContent = mSkbRoot.findViewById<LinearLayout>(R.id.ll_foreground_content)
         mLlForegroundContent?.findViewWithTag<View>("keyboard_move_handle")?.let {
@@ -725,10 +737,6 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         } else {
             mSkbRoot.translationX = 0f
             mSkbRoot.translationY = 0f
-            val fallbackNav = getNavigationBarHeight()
-            if (env.systemNavbarWindowsBottom <= 0 && fallbackNav > 0) {
-                env.systemNavbarWindowsBottom = fallbackNav
-            }
             val fullDisplayEnable = appPrefs.internal.fullDisplayKeyboardEnable.getValue()
             if (fullDisplayEnable && !env.isLandscape) {
                 mFullDisplayKeyboardBar = FullDisplayKeyboardBar(context, this)
@@ -740,19 +748,14 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
             rightPadding = 0
             mBottomPaddingKey = appPrefs.internal.keyboardBottomPadding
             mRightPaddingKey = appPrefs.internal.keyboardRightPadding
-            // 百度皮肤：卡片铺到屏幕底，12dp 安全边距改由 ll_foreground_content
-            // 内部 padding 承担，这样背景到边、按键仍留在边距以上。
-            val bdsTheme = BdsSkinRepository.hasSkin(ThemeManager.activeTheme.name)
-            val isBlurEnabled = appPrefs.internal.keyboardBlurEnable.getValue() && ThemeManager.isBlurAllowed(ThemeManager.activeTheme)
-            mSkbRoot.bottomPadding = if (bdsTheme || isBlurEnabled) 0 else mBottomPaddingKey.getValue()
+            // 普通（非悬浮）模式：无条件恢复保存的底部/右侧边距（对齐原版），
+            // 否则模糊/百度皮肤主题重建时会把用户上推的距离强制清零，重弹键盘又回到原始高度。
+            mSkbRoot.bottomPadding = mBottomPaddingKey.getValue()
             mSkbRoot.rightPadding = mRightPaddingKey.getValue()
+            // 卡片内底部只保留自动安全边距；上推距离统一由上面的根 bottomPadding 承担，
+            // 避免两套 padding 叠加导致上推距离翻倍（保存值是 px，这里也不再塞进 dp() 换算）。
             val autoPaddingDp = getAutoKeyboardBottomPaddingDp()
-            val bottomPaddingDp = if ((bdsTheme || isBlurEnabled) && autoPaddingDp == 0 && env.systemNavbarWindowsBottom <= 0) {
-                mBottomPaddingKey.getValue()
-            } else {
-                autoPaddingDp
-            }
-            mLlForegroundContent?.setPadding(0, 0, 0, dp(bottomPaddingDp))
+            mLlForegroundContent?.setPadding(0, 0, 0, dp(autoPaddingDp))
         }
         KeyboardManager.instance.switchKeyboard()
         applyTopWindowCornerRadius()
@@ -763,7 +766,9 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         val env = EnvironmentSingleton.instance
         val fullDisplayEnable = appPrefs.internal.fullDisplayKeyboardEnable.getValue()
         val hasSystemBottomBar = env.systemNavbarWindowsBottom > 0
-        return if (hasSystemBottomBar || fullDisplayEnable) 0 else 12
+        if (hasSystemBottomBar || fullDisplayEnable) return 0
+        // 高度可自由调节后，普通主题不再强制 12dp 底部视觉留白；仅百度皮肤面板图需要保留按键边距。
+        return if (BdsSkinRepository.hasSkin(ThemeManager.activeTheme.name)) 12 else 0
     }
 
     /**
@@ -792,14 +797,10 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         val env = EnvironmentSingleton.instance
         val activeTheme = ThemeManager.activeTheme
         val radiusDp = appPrefs.internal.windowCornerRadiusDp.getValue()
-        val bdsTheme = BdsSkinRepository.hasSkin(activeTheme.name)
         val isBlurEnabled = appPrefs.internal.keyboardBlurEnable.getValue() && ThemeManager.isBlurAllowed(activeTheme)
         val autoPaddingDp = getAutoKeyboardBottomPaddingDp()
-        val bottomPaddingDp = if ((bdsTheme || isBlurEnabled) && autoPaddingDp == 0 && env.systemNavbarWindowsBottom <= 0) {
-            mBottomPaddingKey.getValue()
-        } else {
-            autoPaddingDp
-        }
+        // 上推距离由根 bottomPadding 承担，卡片内只留自动安全边距（与 initView 保持一致）。
+        val bottomPaddingDp = autoPaddingDp
         val foregroundContent = mSkbRoot.findViewById<LinearLayout>(R.id.ll_foreground_content)
         foregroundContent?.setPadding(0, 0, 0, dp(bottomPaddingDp))
         val radiusPx = dp(radiusDp).toFloat()
@@ -979,7 +980,6 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         }
 
         val vBackgroundBlur: View = mSkbRoot.findViewById(R.id.v_background_blur)
-        vBackgroundBlur.background = bg
 
         val cardOutlineProvider = object : android.view.ViewOutlineProvider() {
             override fun getOutline(view: View, outline: android.graphics.Outline) {
@@ -1011,13 +1011,30 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
             }
         }
         val shouldClip = radiusPx > 0f
-        vBackgroundBlur.clipToOutline = shouldClip
-        vBackgroundBlur.outlineProvider = if (shouldClip) cardOutlineProvider else android.view.ViewOutlineProvider.BACKGROUND
-        if (shouldClip) vBackgroundBlur.invalidateOutline()
-
-        mLlMainKeyboardCard.clipToOutline = shouldClip
-        mLlMainKeyboardCard.outlineProvider = if (shouldClip) cardOutlineProvider else android.view.ViewOutlineProvider.BACKGROUND
-        if (shouldClip) mLlMainKeyboardCard.invalidateOutline()
+        if (isFloat) {
+            // 悬浮：背景/描边/圆角裁剪仍由内层卡片承载
+            vBackgroundBlur.background = bg
+            vBackgroundBlur.clipToOutline = shouldClip
+            vBackgroundBlur.outlineProvider = if (shouldClip) cardOutlineProvider else android.view.ViewOutlineProvider.BACKGROUND
+            if (shouldClip) vBackgroundBlur.invalidateOutline()
+            mLlMainKeyboardCard.clipToOutline = shouldClip
+            mLlMainKeyboardCard.outlineProvider = if (shouldClip) cardOutlineProvider else android.view.ViewOutlineProvider.BACKGROUND
+            if (shouldClip) mLlMainKeyboardCard.invalidateOutline()
+            mSkbRoot.background = null
+        } else {
+            // 普通（非悬浮）：背景、描边与圆角整体挂到整根（含上推腾出的底部 padding 区），
+            // 内层背景层退为透明锚点。背景与边线随整根一起向下延伸，不在卡片底部断开，
+            // 消除卡片圆角底边与下方背景条之间的割裂；同时避免卡片与根两层半透明遮罩叠加变深。
+            vBackgroundBlur.background = null
+            vBackgroundBlur.clipToOutline = false
+            vBackgroundBlur.outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
+            mLlMainKeyboardCard.clipToOutline = false
+            mLlMainKeyboardCard.outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
+            mSkbRoot.background = bg
+            mSkbRoot.clipToOutline = shouldClip
+            mSkbRoot.outlineProvider = if (shouldClip) cardOutlineProvider else android.view.ViewOutlineProvider.BACKGROUND
+            if (shouldClip) mSkbRoot.invalidateOutline()
+        }
         vBackgroundBlur.invalidate()
 
         mLlMainKeyboardCard.background = null
@@ -1055,16 +1072,17 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
             }
             mLlKeyboardBottomHolder.setBackgroundColor(holderColor)
         }
-        mSkbRoot.background = null
         updateOneHandButtonsTheme()
         updateBlurWindow()
 
-        // 布局完再量一次卡片底边离屏幕底还有多少：和这次算圆角用的间距不一致，就按真实间距重算一遍（只补一次）。
-        vBackgroundBlur.post {
-            if (isFloat || vBackgroundBlur.height <= 0) return@post
+        // 布局完再量一次背景底边离屏幕底还有多少：和这次算圆角用的间距不一致，就按真实间距重算一遍（只补一次）。
+        // 普通模式背景挂整根，底边量整根；悬浮模式仍量内层背景层。
+        val gapAnchor: View = if (isFloat) vBackgroundBlur else mSkbRoot
+        gapAnchor.post {
+            if (gapAnchor.height <= 0) return@post
             val loc = IntArray(2)
-            vBackgroundBlur.getLocationOnScreen(loc)
-            val gap = (resources.displayMetrics.heightPixels - (loc[1] + vBackgroundBlur.height)).coerceAtLeast(0)
+            gapAnchor.getLocationOnScreen(loc)
+            val gap = (resources.displayMetrics.heightPixels - (loc[1] + gapAnchor.height)).coerceAtLeast(0)
             if (gap != lastKeyboardBottomGapPx) {
                 lastKeyboardBottomGapPx = gap
                 applyTopWindowCornerRadius(customBackground)
@@ -1219,6 +1237,22 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         } else if (view is ViewGroup) {
             for (i in 0 until view.childCount) {
                 updateChildThemes(view.getChildAt(i), theme)
+            }
+        }
+    }
+
+    /** 递归查找 TextKeyboard，触发底角键圆角重绘（键盘调节面板拖动圆角滑块时调用）。 */
+    fun refreshKeyboardCorner() {
+        val skbContainer = mSkbRoot.findViewById<View>(R.id.skb_input_keyboard_view) ?: return
+        refreshKeyboardCornerRecursively(skbContainer)
+    }
+
+    private fun refreshKeyboardCornerRecursively(view: View) {
+        if (view is TextKeyboard) {
+            view.refreshCornerRadius()
+        } else if (view is ViewGroup) {
+            for (i in 0 until view.childCount) {
+                refreshKeyboardCornerRecursively(view.getChildAt(i))
             }
         }
     }
@@ -2052,24 +2086,21 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
 
     private fun initNavbarBackground(service: ImeService?) {
         updateNavbarAppearance(service)
-        val fallbackNav = getNavigationBarHeight()
-        if (EnvironmentSingleton.instance.systemNavbarWindowsBottom <= 0 && fallbackNav > 0) {
-            EnvironmentSingleton.instance.systemNavbarWindowsBottom = fallbackNav
-            updateBottomHolderHeight()
-        }
         ViewCompat.setOnApplyWindowInsetsListener(this) { _, insets ->
             val env = EnvironmentSingleton.instance
-            // 三路 insets 取最大：navigationBars / tappableElement / 忽略可见性，兼容三键导航与部分 ROM
-            val fromInsets = maxOf(
+            // 两路可见 inset 取最大：navigationBars / tappableElement。
+            // 不再纳入 ignoringVisibility(navigationBars)：手势导航下它会回传隐藏三键的资源高度，
+            // 把最后一排按键凭空抬离屏底。
+            val visibleNav = maxOf(
                 insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom,
-                insets.getInsets(WindowInsetsCompat.Type.tappableElement()).bottom,
-                insets.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.navigationBars()).bottom
+                insets.getInsets(WindowInsetsCompat.Type.tappableElement()).bottom
             )
-            // 首次显示或 ROM 不给 insets 时，用 WindowMetrics 兜底，再退到系统 dimen
-            val navBottom = if (fromInsets > 0) {
-                fromInsets
+            // 首次显示或 ROM 不给 insets 时，用 WindowMetrics 兜底；仍为 0（手势导航无可见底部栏）
+            // 就不再按隐藏三键的资源 dimen 垫高，让按键贴近屏底。
+            val navBottom = if (visibleNav > 0) {
+                visibleNav
             } else {
-                navbarBottomFromWindowMetrics().takeIf { it > 0 } ?: getNavigationBarHeight()
+                navbarBottomFromWindowMetrics()
             }
             env.systemNavbarWindowsBottom = navBottom
             updateBottomHolderHeight()
@@ -2086,12 +2117,6 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         listOf(120L, 400L, 900L).forEach { delay ->
             postDelayed({ if (imeNavBarView == null) hookPlatformImeNavBar() }, delay)
         }
-    }
-
-    private fun getNavigationBarHeight(): Int {
-        val res = context.resources
-        val resId = res.getIdentifier("navigation_bar_height", "dimen", "android")
-        return if (resId > 0) res.getDimensionPixelSize(resId) else 0
     }
 
     /** 从当前窗口度量里读系统栏底部高度，兜住 insets 缺失的场景 */

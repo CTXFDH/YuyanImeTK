@@ -10,6 +10,11 @@ import com.yuyan.imemodule.view.preference.ManagedPreference
 class ThemePrefs(sharedPreferences: SharedPreferences) :
     ManagedPreferenceCategory(R.string.theme, sharedPreferences) {
 
+    companion object {
+        /** 出厂默认底角键圆角（dp）；0 = 关闭（与普通键圆角一致）。 */
+        const val DEFAULT_BOTTOM_CORNER_RADIUS_DP = 28
+    }
+
     // 主题设置title
     val themeSetting = category(R.string.theme_select)
     /**
@@ -65,11 +70,15 @@ class ThemePrefs(sharedPreferences: SharedPreferences) :
         "dp"
     )
 
-    val bottomKeyCornerAdaptEnable = switch(
-        R.string.bottom_key_corner_adapt,
-        "bottom_key_corner_adapt_enable",
-        true
-    )
+    /**
+     * 底角贴边键（最底行符号键 / 回车发送键）下角圆角，单位 dp。
+     * 0 = 关闭底角特殊圆角（底角键与普通按键圆角一致）；
+     * >0 = 手动指定绝对圆角半径。仅在键盘调节面板内调节，不挂设置页。
+     * 出厂默认 28dp。
+     */
+    val bottomKeyCornerRadiusDp = ManagedPreference.PInt(
+        sharedPreferences, "bottom_key_corner_radius_dp", DEFAULT_BOTTOM_CORNER_RADIUS_DP
+    ).also { it.register() }
 
     val keyBorder = switch(R.string.key_border, "key_border", true)
 

@@ -120,7 +120,6 @@ class QwertyContainer(context: Context?, inputView: InputView, skbValue: Int = 0
         } else {
             mRVLeftPrefix.layoutParams = prefixLayoutParams
         }
-        mRVLeftPrefix.bringToFront()
         updateSymbolListView()
     }
 

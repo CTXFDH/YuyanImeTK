@@ -287,6 +287,13 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
         invalidateKey()
     }
 
+    /** 底角键圆角偏好变化后，仅使按键缓存失效并重绘，无需重建键盘布局。 */
+    fun refreshCornerRadius() {
+        mKeyboardChanged = true
+        mBuffer = null
+        invalidateKey()
+    }
+
     public override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         mBuffer = null
@@ -349,10 +356,6 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
             val keyYMargin = mSoftKeyboard!!.keyYMargin
             val lastRowTop = mSoftKeyboard!!.mKeyRows.lastOrNull()?.firstOrNull()?.mTop ?: Int.MAX_VALUE
 
-            val isCornerAdaptEnabled = prefs.bottomKeyCornerAdaptEnable.getValue()
-            val isTouchBottom = isCornerAdaptEnabled && DevicesUtils.isKeyboardTouchingScreenBottom(this@TextKeyboard)
-            val detectedScreenRadiusPx = if (isTouchBottom) DevicesUtils.getScreenBottomCornerRadiusPx(this@TextKeyboard) else 0f
-
             // 覆盖最后一行时，左下角的符号键要留着：它不占候选区（叠层从符号列右侧起算）
             val keptSymbolKey = mSoftKeyboard!!.getKeyByCode(InputModeSwitcher.USER_KEYCODE_LEFT_SYMBOL)
 
@@ -375,7 +378,7 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
                         if (InputModeSwitcher.isTextEditSkb) {
                             drawTextEditKey(it, softKey, keyXMargin, keyYMargin)
                         } else {
-                            drawSoftKey(it, softKey, keyXMargin, keyYMargin, isTouchBottom, detectedScreenRadiusPx)
+                            drawSoftKey(it, softKey, keyXMargin, keyYMargin)
                         }
                     }
                 }
@@ -577,7 +580,7 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
         canvas.drawText(bottomText, bottomTextX, bottomTextY, mPaint)
     }
 
-    private fun drawSoftKey(canvas: Canvas, softKey: SoftKey, keyXMargin: Int, keyYMargin: Int, isTouchBottom: Boolean = false, detectedScreenRadiusPx: Float = 0f) {
+    private fun drawSoftKey(canvas: Canvas, softKey: SoftKey, keyXMargin: Int, keyYMargin: Int) {
         if (softKey.code == InputModeSwitcher.USER_KEYCODE_LX17_SPLIT_NUM_SYM) {
             drawSplitNumSymKey(canvas, softKey, keyXMargin, keyYMargin)
             return
@@ -668,14 +671,12 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
         val isBottomLeftKey = (!isFloat && isBottomRow && isLeftEdge && adaptLeft)
         val isBottomRightKey = (!isFloat && isBottomRow && isRightEdge && adaptRight)
 
-        // 统一以标准单行按键高度 (standardRowHeight) 为基准计算自适应圆角，
-        // 避免 T9/中文9键 等跨行大按键 (如右侧 2 行高的“完成”键) 因键体过高而导致左右圆角半径不一致。
-        val bottomRowKeys = mSoftKeyboard?.mKeyRows?.lastOrNull()
-        val standardRowHeight = bottomRowKeys?.firstOrNull()?.let { (it.mBottom - it.mTop).toFloat() } ?: dp(42f)
-
-        val marginPx = dp(12f)
-        val adaptiveRadiusPx = (detectedScreenRadiusPx - marginPx).coerceIn(radius, standardRowHeight * 0.45f)
-        val screenCornerRadius = if (isTouchBottom && detectedScreenRadiusPx > 0f) adaptiveRadiusPx else radius
+        val manualCornerDp = prefs.bottomKeyCornerRadiusDp.getValue()
+        // 0 = 关闭底角特殊圆角：底角键与普通按键圆角一致；>0 = 手动指定绝对圆角半径
+        val screenCornerRadius = when {
+            manualCornerDp > 0 -> dp(manualCornerDp.toFloat()).coerceIn(radius, dp(120f))
+            else -> radius
+        }
 
         val radii = when {
             isBottomLeftKey -> floatArrayOf(radius, radius, radius, radius, radius, radius, screenCornerRadius, screenCornerRadius)
