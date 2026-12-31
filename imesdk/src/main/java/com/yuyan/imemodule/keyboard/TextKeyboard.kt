@@ -674,7 +674,7 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
         val manualCornerDp = prefs.bottomKeyCornerRadiusDp.getValue()
         // 0 = 关闭底角特殊圆角：底角键与普通按键圆角一致；>0 = 手动指定绝对圆角半径
         val screenCornerRadius = when {
-            manualCornerDp > 0 -> dp(manualCornerDp.toFloat()).coerceIn(radius, dp(120f))
+            manualCornerDp > 0 -> dp(manualCornerDp.toFloat()).coerceIn(radius, dp(130f))
             else -> radius
         }
 
