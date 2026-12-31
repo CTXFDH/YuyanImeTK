@@ -140,12 +140,45 @@ class CandidatesMenuAdapter(context: Context?) : RecyclerView.Adapter<Candidates
             }
         } else {
             holder.deleteBadge?.visibility = View.GONE
-            if (mOnItemClickListener != null) {
-                holder.itemView.setOnClickListener { v: View? ->
-                    mOnItemClickListener!!.onItemClick(this@CandidatesMenuAdapter, v, position)
+            if (item.skbMenuMode == SkbMenuMode.VoiceInput) {
+                val toolbarTriggerMode = AppPrefs.getInstance().keyboardSetting.toolbarVoiceTriggerMode.getValue()
+                if (toolbarTriggerMode == com.yuyan.imemodule.prefs.behavior.VoiceInputTriggerMode.HOLD_TO_TALK) {
+                    holder.itemView.setOnClickListener(null)
+                    holder.itemView.setOnTouchListener { v, event ->
+                        val inputView = KeyboardManager.instance.currentContainer?.inputView ?: return@setOnTouchListener false
+                        when (event.action) {
+                            android.view.MotionEvent.ACTION_DOWN -> {
+                                v.isPressed = true
+                                com.yuyan.imemodule.keyboard.startVoiceInput(inputView)
+                                true
+                            }
+                            android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
+                                v.isPressed = false
+                                com.yuyan.imemodule.keyboard.stopVoiceInput(inputView)
+                                true
+                            }
+                            else -> false
+                        }
+                    }
+                } else {
+                    holder.itemView.setOnTouchListener(null)
+                    if (mOnItemClickListener != null) {
+                        holder.itemView.setOnClickListener { v: View? ->
+                            mOnItemClickListener!!.onItemClick(this@CandidatesMenuAdapter, v, position)
+                        }
+                    } else {
+                        holder.itemView.setOnClickListener(null)
+                    }
                 }
             } else {
-                holder.itemView.setOnClickListener(null)
+                holder.itemView.setOnTouchListener(null)
+                if (mOnItemClickListener != null) {
+                    holder.itemView.setOnClickListener { v: View? ->
+                        mOnItemClickListener!!.onItemClick(this@CandidatesMenuAdapter, v, position)
+                    }
+                } else {
+                    holder.itemView.setOnClickListener(null)
+                }
             }
         }
 

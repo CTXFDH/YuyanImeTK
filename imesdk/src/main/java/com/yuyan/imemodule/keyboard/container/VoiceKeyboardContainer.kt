@@ -40,12 +40,24 @@ class VoiceKeyboardContainer(context: Context, inputView: InputView) : BaseConta
     /** 供顶层工具栏麦克风调用：复用面板自身识别器切换开始 / 停止，行为与面板「按住说话」按钮一致 */
     fun toggleVoiceRecognition() {
         if (isVoiceActive) {
+            stopVoice()
+        } else {
+            startVoice()
+        }
+    }
+
+    fun startVoice() {
+        if (!isVoiceActive) {
+            checkAndStartVoice()
+        }
+    }
+
+    fun stopVoice() {
+        if (isVoiceActive) {
             updateVoiceActive(false)
             DevicesUtils.tryVibrate(this@VoiceKeyboardContainer, isRelease = true)
             com.yuyan.imemodule.utils.VoicePromptTone.playStop()
             voiceHandler.finishRecognition()
-        } else {
-            checkAndStartVoice()
         }
     }
 

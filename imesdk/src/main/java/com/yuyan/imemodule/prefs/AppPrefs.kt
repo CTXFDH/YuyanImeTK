@@ -435,6 +435,26 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
             ),
             detailInSummary = true
         )
+
+        val toolbarVoiceTriggerMode = segmentedList(
+            R.string.voice_input_trigger_mode_title,
+            "toolbar_voice_trigger_mode",
+            com.yuyan.imemodule.prefs.behavior.VoiceInputTriggerMode.CLICK_TO_TOGGLE,
+            com.yuyan.imemodule.prefs.behavior.VoiceInputTriggerMode,
+            listOf(
+                com.yuyan.imemodule.prefs.behavior.VoiceInputTriggerMode.CLICK_TO_TOGGLE,
+                com.yuyan.imemodule.prefs.behavior.VoiceInputTriggerMode.HOLD_TO_TALK
+            ),
+            listOf(
+                R.string.voice_input_trigger_click_to_toggle,
+                R.string.voice_input_trigger_hold_to_talk
+            ),
+            chipLabels = listOf(
+                R.string.voice_input_trigger_click_short,
+                R.string.voice_input_trigger_hold_short
+            ),
+            detailInSummary = true
+        )
     }
 
     @Suppress("unused")

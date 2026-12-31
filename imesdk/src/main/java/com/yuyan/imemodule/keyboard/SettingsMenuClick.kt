@@ -214,3 +214,29 @@ fun onSettingsMenuClick(inputView: InputView, skbMenuMode: SkbMenuMode) {
         else ->{}
     }
 }
+
+fun startVoiceInput(inputView: InputView) {
+    val voicePanel = KeyboardManager.instance.currentContainer as? com.yuyan.imemodule.keyboard.container.VoiceKeyboardContainer
+    if (voicePanel != null) {
+        voicePanel.startVoice()
+    } else {
+        val isSettings = KeyboardManager.instance.currentContainer is SettingsContainer
+        if (isSettings) {
+            KeyboardManager.instance.switchKeyboardToMain()
+        }
+        if (!inputView.imeService.isSpaceVoiceActive) {
+            inputView.imeService.startSpaceVoiceRecognition()
+        }
+    }
+}
+
+fun stopVoiceInput(inputView: InputView) {
+    val voicePanel = KeyboardManager.instance.currentContainer as? com.yuyan.imemodule.keyboard.container.VoiceKeyboardContainer
+    if (voicePanel != null) {
+        voicePanel.stopVoice()
+    } else {
+        if (inputView.imeService.isSpaceVoiceActive) {
+            inputView.imeService.stopSpaceVoiceRecognition()
+        }
+    }
+}
