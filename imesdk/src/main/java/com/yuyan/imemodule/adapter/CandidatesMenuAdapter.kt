@@ -148,11 +148,13 @@ class CandidatesMenuAdapter(context: Context?) : RecyclerView.Adapter<Candidates
                         val inputView = KeyboardManager.instance.currentContainer?.inputView ?: return@setOnTouchListener false
                         when (event.action) {
                             android.view.MotionEvent.ACTION_DOWN -> {
+                                v.parent?.requestDisallowInterceptTouchEvent(true)
                                 v.isPressed = true
                                 com.yuyan.imemodule.keyboard.startVoiceInput(inputView)
                                 true
                             }
                             android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
+                                v.parent?.requestDisallowInterceptTouchEvent(false)
                                 v.isPressed = false
                                 com.yuyan.imemodule.keyboard.stopVoiceInput(inputView)
                                 true

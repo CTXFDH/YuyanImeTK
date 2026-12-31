@@ -453,18 +453,18 @@ class VoiceSettingsFragment : PreferenceFragmentCompat() {
 
                 val toolbarTriggerModePref = com.yuyan.imemodule.utils.CardSegmentedListPreference(requireContext()).apply {
                     key = "toolbar_voice_trigger_mode"
-                    setTitle("工具栏语音按钮交互模式")
+                    setTitle("工具栏语音按钮触发方式")
                     isSingleLineTitle = false
                     summaryProvider = Preference.SummaryProvider<ListPreference> { pref ->
                         val v = (pref as ListPreference).value
                         if (v == com.yuyan.imemodule.prefs.behavior.VoiceInputTriggerMode.CLICK_TO_TOGGLE.name) {
-                            "点击开始识别，再按结束"
+                            "点击说话，再点结束"
                         } else {
-                            "长按开始识别，松手结束"
+                            "按住说话，松开结束"
                         }
                     }
-                    entries = arrayOf("点击开始识别，再按结束", "长按开始识别，松手结束")
-                    chipLabels = arrayOf("点击切换", "长按说话")
+                    entries = arrayOf("点击说话，再点结束", "按住说话，松开结束")
+                    chipLabels = arrayOf("点击说话", "按住说话")
                     entryValues = arrayOf(
                         com.yuyan.imemodule.prefs.behavior.VoiceInputTriggerMode.CLICK_TO_TOGGLE.name,
                         com.yuyan.imemodule.prefs.behavior.VoiceInputTriggerMode.HOLD_TO_TALK.name
