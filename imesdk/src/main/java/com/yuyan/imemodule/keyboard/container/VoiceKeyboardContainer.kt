@@ -74,7 +74,7 @@ class VoiceKeyboardContainer(context: Context, inputView: InputView) : BaseConta
             if (state.voiceRecognitionState == RecognitionState.ERROR) {
                 if (isVoiceActive) com.yuyan.imemodule.utils.VoicePromptTone.playStop()
                 updateVoiceActive(false)
-                val isModelReady = com.yuyan.imemodule.speech.AsrModelManager(context).isAnyModelInstalled()
+                val isModelReady = com.yuyan.imemodule.speech.AsrModelManager(context).isCurrentEngineReady()
                 val msg = if (isModelReady) "语音引擎启动异常，请重试" else "未导入模型"
                 inputView.showTransientTip(msg)
             }
@@ -172,7 +172,7 @@ class VoiceKeyboardContainer(context: Context, inputView: InputView) : BaseConta
     }
 
     private fun checkAndStartVoice() {
-        if (!com.yuyan.imemodule.speech.AsrModelManager(context).isAnyModelInstalled()) {
+        if (!com.yuyan.imemodule.speech.AsrModelManager(context).isCurrentEngineReady()) {
             inputView.showTransientTip("未导入模型")
             return
         }

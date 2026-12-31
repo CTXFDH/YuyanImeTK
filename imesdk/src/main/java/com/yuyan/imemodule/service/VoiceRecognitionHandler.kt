@@ -99,7 +99,7 @@ class VoiceRecognitionHandler(
             return
         }
 
-        if (!com.yuyan.imemodule.speech.AsrModelManager(context).isAnyModelInstalled()) {
+        if (!com.yuyan.imemodule.speech.AsrModelManager(context).isCurrentEngineReady()) {
             onStateChanged(getState().copy(
                 isVoiceMode = false,
                 voiceRecognitionState = RecognitionState.ERROR

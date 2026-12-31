@@ -9,6 +9,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
 import androidx.viewpager2.adapter.FragmentStateAdapter
 import androidx.viewpager2.widget.ViewPager2
@@ -16,7 +17,6 @@ import com.google.android.material.floatingactionbutton.FloatingActionButton
 import com.google.android.material.tabs.TabLayout
 import com.google.android.material.tabs.TabLayoutMediator
 import com.yuyan.imemodule.R
-import com.yuyan.imemodule.utils.DialogStyleUtils
 import splitties.dimensions.dp
 import splitties.views.dsl.constraintlayout.below
 import splitties.views.dsl.constraintlayout.bottomOfParent
@@ -84,8 +84,7 @@ class DictSettingsFragment : Fragment() {
         fab = FloatingActionButton(this).apply {
             setImageResource(R.drawable.ic_menu_plus)
             backgroundTintList = ColorStateList.valueOf(
-                if (DialogStyleUtils.isDarkUiMode(this@DictSettingsFragment.requireContext()))
-                    Color.parseColor("#10B981") else Color.parseColor("#047857")
+                ContextCompat.getColor(requireContext(), R.color.settings_icon_tint)
             )
             imageTintList = ColorStateList.valueOf(Color.WHITE)
             setOnClickListener { onFabClick() }

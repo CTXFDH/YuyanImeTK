@@ -38,6 +38,22 @@ class TinyAsrModelManager(private val context: Context) {
     fun isReady(): Boolean = asrFile() != null && vadFile() != null
 
     /**
+     * 内置 assets 中是否已带识别模型（.tzf）与 VAD（.onnx）。
+     * 模型随 APK 内置，首装尚未解压到 filesDir 时即可据此判定就绪，避免入口
+     * 在解压前就把语音识别拦成"未导入模型"。
+     */
+    fun hasBundledAssets(): Boolean {
+        val names = try {
+            context.assets.list(ASSET_DIR) ?: return false
+        } catch (e: Exception) {
+            Log.w(TAG, "list assets $ASSET_DIR failed: ${e.message}")
+            return false
+        }
+        return names.any { it.substringAfterLast('.', "").lowercase() == "tzf" } &&
+            names.any { it.substringAfterLast('.', "").lowercase() == "onnx" }
+    }
+
+    /**
      * 把 APK 内置的模型本体拷贝到模型目录。幂等：已存在且非空的文件跳过，
      * 重复调用不会重复拷贝。须在后台线程调用（含 IO）。
      */

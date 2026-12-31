@@ -182,7 +182,6 @@ class ImeService : InputMethodService(), LifecycleOwner, SavedStateRegistryOwner
 
     override fun onStartInput(editorInfo: EditorInfo?, restarting: Boolean) {
         android.util.Log.w("ImeLifecycle", "onStartInput restarting=$restarting, pkg=${editorInfo?.packageName}")
-        val start = SystemClock.elapsedRealtime()
         try {
             super.onStartInput(editorInfo, restarting)
             textCache.onStartInput(editorInfo)
@@ -199,12 +198,10 @@ class ImeService : InputMethodService(), LifecycleOwner, SavedStateRegistryOwner
         } catch (e: Exception) {
             android.util.Log.e("ImeService", "onStartInput error: ${e.message}")
         }
-        android.util.Log.d("PerfProfile", "onStartInput took ${SystemClock.elapsedRealtime() - start}ms")
     }
 
     override fun onStartInputView(editorInfo: EditorInfo, restarting: Boolean) {
         android.util.Log.w("ImeLifecycle", "onStartInputView restarting=$restarting")
-        val start = SystemClock.elapsedRealtime()
         try {
             onSystemDarkModeChange(resources.configuration.isDarkMode())
             // 这个 App 若被单独指定成亮色/暗色主题，要覆盖系统判断
@@ -229,7 +226,6 @@ class ImeService : InputMethodService(), LifecycleOwner, SavedStateRegistryOwner
         } catch (e: Exception) {
             android.util.Log.e("ImeService", "onStartInputView error: ${e.message}")
         }
-        android.util.Log.d("PerfProfile", "onStartInputView took ${SystemClock.elapsedRealtime() - start}ms")
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
@@ -383,7 +379,7 @@ class ImeService : InputMethodService(), LifecycleOwner, SavedStateRegistryOwner
 
     fun startSpaceVoiceRecognition() {
         if (isSpaceVoiceActive) return
-        if (!com.yuyan.imemodule.speech.AsrModelManager(this).isAnyModelInstalled()) {
+        if (!com.yuyan.imemodule.speech.AsrModelManager(this).isCurrentEngineReady()) {
             (mInputView as? InputView)?.showTransientTip("未导入模型")
             return
         }

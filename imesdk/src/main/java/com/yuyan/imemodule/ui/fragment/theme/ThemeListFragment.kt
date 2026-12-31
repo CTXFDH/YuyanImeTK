@@ -165,8 +165,7 @@ class ThemeListFragment : Fragment() {
         val fab = FloatingActionButton(requireContext()).apply {
             setImageResource(R.drawable.ic_menu_plus)
             backgroundTintList = ColorStateList.valueOf(
-                if (com.yuyan.imemodule.utils.DialogStyleUtils.isDarkUiMode(requireContext()))
-                    Color.parseColor("#10B981") else Color.parseColor("#047857")
+                ContextCompat.getColor(requireContext(), R.color.settings_icon_tint)
             )
             imageTintList = ColorStateList.valueOf(Color.WHITE)
             contentDescription = "新增主题"

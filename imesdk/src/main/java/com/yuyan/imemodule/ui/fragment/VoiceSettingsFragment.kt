@@ -117,7 +117,7 @@ class VoiceSettingsFragment : PreferenceFragmentCompat() {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
                 setPadding(pad, pad, pad, pad)
-                minimumHeight = DevicesUtils.dip2px(84)
+                minimumHeight = DevicesUtils.dip2px(104)
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.RECTANGLE
                     cornerRadius = DevicesUtils.dip2px(14).toFloat()
@@ -146,7 +146,7 @@ class VoiceSettingsFragment : PreferenceFragmentCompat() {
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { topMargin = DevicesUtils.dip2px(4) }
+                ).apply { topMargin = DevicesUtils.dip2px(2) }
             }
             box.addView(titleTv)
             box.addView(statusTv)
@@ -329,10 +329,10 @@ class VoiceSettingsFragment : PreferenceFragmentCompat() {
                     summaryProvider = Preference.SummaryProvider<ListPreference> { pref ->
                         when (pref.value) {
                             AsrEngine.TINYASR.name,
-                            "${AsrEngine.TINYASR.name}:${RecognitionMode.STREAMING_ONLY.name}" -> "TinyASR 首选推荐，开箱即用"
-                            "${AsrEngine.ONNX.name}:${RecognitionMode.TWO_PASS.name}" -> "X-ASR+SenseVoice 边说边录，说完校验"
-                            "${AsrEngine.ONNX.name}:${RecognitionMode.STREAMING_ONLY.name}" -> "X-ASR 边说边录"
-                            "${AsrEngine.ONNX.name}:${RecognitionMode.OFFLINE_ONLY.name}" -> "SenseVoice 说后识别"
+                            "${AsrEngine.TINYASR.name}:${RecognitionMode.STREAMING_ONLY.name}" -> "分段流式，开箱即用"
+                            "${AsrEngine.ONNX.name}:${RecognitionMode.TWO_PASS.name}" -> "流式边说边录，说完整句校验"
+                            "${AsrEngine.ONNX.name}:${RecognitionMode.STREAMING_ONLY.name}" -> "流式，边说边录"
+                            "${AsrEngine.ONNX.name}:${RecognitionMode.OFFLINE_ONLY.name}" -> "非流式，整句识别"
                             else -> "选择语音识别引擎"
                         }
                     }
@@ -345,7 +345,6 @@ class VoiceSettingsFragment : PreferenceFragmentCompat() {
                 addPreference(combinedPref!!)
 
                 val refinerProfile = AsrModelRegistry.refinerProfile
-
                 val cardRow = ModelCardRowPreference(ctx)
                 cardRow.slots = listOfNotNull(
                     ModelCardRowPreference.Slot(

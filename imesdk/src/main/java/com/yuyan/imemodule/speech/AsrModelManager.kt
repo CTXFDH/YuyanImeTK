@@ -71,9 +71,15 @@ class AsrModelManager(private val context: Context) {
         return getSelectedModelInfo() != null
     }
 
-    /** 第一遍、定稿模型或独立 TinyASR 任一已安装即视为可用。 */
-    fun isAnyModelInstalled(): Boolean =
-        isModelReady() || isRefinerInstalled() || TinyAsrModelManager(context).isReady()
+    /**
+     * 当前选中引擎的模型是否就绪。
+     * - TinyASR：模型内置在 assets，解压到 filesDir 前后均算就绪，不再提示"未导入模型"；
+     * - ONNX：仍需已导入第一遍或定稿 onnx 模型。
+     */
+    fun isCurrentEngineReady(): Boolean = when (AsrEngine.read(context)) {
+        AsrEngine.TINYASR -> TinyAsrModelManager(context).let { it.isReady() || it.hasBundledAssets() }
+        AsrEngine.ONNX -> isModelReady() || isRefinerInstalled()
+    }
 
     fun ensureAssetsModelInstalled(modelId: String = "zipformer-zh-int8") {
         // 已解除内置模型自动安装，由用户手动导入模型包

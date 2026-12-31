@@ -1501,7 +1501,6 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
             InputModeSwitcher.isEnglish || InputModeSwitcher.isChinese -> processInput(event)
             else -> processEnglishKey(event)
         }
-//        return if(appPrefs.input.abcSearchEnglishCell.getValue() || InputModeSwitcherManager.isChinese)processInput(event) else processEnglishKey(event)
     }
 
     @Suppress("SameReturnValue")
