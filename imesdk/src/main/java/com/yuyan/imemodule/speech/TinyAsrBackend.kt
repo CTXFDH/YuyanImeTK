@@ -131,24 +131,23 @@ class TinyAsrBackend(private val context: Context) : AsrBackend {
         try {
             val events = TinyAsrNative.nativePush(sessionHandle, buffer) ?: return
 
-            val arr = JSONArray(events)
-            for (i in 0 until arr.length()) {
-                val ev = arr.optJSONObject(i) ?: continue
-                val type = ev.optString("type")
-                if (type == "commit") {
-                    val sb = StringBuilder()
-                    appendWords(sb, ev.optJSONArray("words"))
-                    val t = sb.toString()
-                    if (t.isNotBlank()) {
-                        accumulatedStreamingText.append(t)
+            // 实时处理 TinyASR VAD 分句 commit 事件：一旦 VAD 确认一句，立即提交上屏，
+            // 确保停顿说话时第一句不会被清空丢失，第二句也能即时上屏不卡顿。
+            val commits = extractCommitEvents(events)
+            for (commitText in commits) {
+                if (commitText.isNotEmpty()) {
+                    val finalText = if (mode == RecognitionMode.TWO_PASS && refinerReady) {
+                        refineIfAvailable(commitText)
+                    } else {
+                        commitText
                     }
+                    resultCallback?.invoke(finalText)
                 }
             }
 
             val partial = extractPartial(events)
-            val currentText = accumulatedStreamingText.toString() + partial
-            if (currentText.isNotEmpty()) {
-                partialResultCallback?.invoke(currentText)
+            if (partial.isNotEmpty()) {
+                partialResultCallback?.invoke(partial)
             }
         } catch (e: Exception) {
             Log.w(TAG, "push failed", e)
@@ -157,6 +156,23 @@ class TinyAsrBackend(private val context: Context) : AsrBackend {
 
     override fun setKeepModelAlive(keepAlive: Boolean) {
         // 常驻策略由上层引擎管理，本后端不做特殊处理。
+    }
+
+    private fun extractCommitEvents(events: String): List<String> {
+        val list = mutableListOf<String>()
+        try {
+            val arr = JSONArray(events)
+            for (i in 0 until arr.length()) {
+                val ev = arr.optJSONObject(i) ?: continue
+                if (ev.optString("type") == "commit") {
+                    val sb = StringBuilder()
+                    appendWords(sb, ev.optJSONArray("words"))
+                    val t = sb.toString()
+                    if (t.isNotBlank()) list.add(t)
+                }
+            }
+        } catch (_: Exception) {}
+        return list
     }
 
     override fun stop() {
