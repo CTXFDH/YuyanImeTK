@@ -124,11 +124,41 @@ class TinyAsrBackend(private val context: Context) : AsrBackend {
         }
         try {
             val events = TinyAsrNative.nativePush(sessionHandle, buffer) ?: return
+
+            val commits = extractCommitEvents(events)
+            for (commitText in commits) {
+                if (commitText.isNotEmpty()) {
+                    val finalText = if (mode == RecognitionMode.TWO_PASS && refinerReady) {
+                        refineIfAvailable(commitText)
+                    } else {
+                        commitText
+                    }
+                    resultCallback?.invoke(finalText)
+                }
+            }
+
             val partial = extractPartial(events)
-            if (partial.isNotEmpty()) partialResultCallback?.invoke(partial)
+            partialResultCallback?.invoke(partial)
         } catch (e: Exception) {
             Log.w(TAG, "push failed", e)
         }
+    }
+
+    private fun extractCommitEvents(events: String): List<String> {
+        val list = mutableListOf<String>()
+        try {
+            val arr = JSONArray(events)
+            for (i in 0 until arr.length()) {
+                val ev = arr.optJSONObject(i) ?: continue
+                if (ev.optString("type") == "commit") {
+                    val sb = StringBuilder()
+                    appendWords(sb, ev.optJSONArray("words"))
+                    val t = sb.toString()
+                    if (t.isNotBlank()) list.add(t)
+                }
+            }
+        } catch (_: Exception) {}
+        return list
     }
 
     override fun setKeepModelAlive(keepAlive: Boolean) {
