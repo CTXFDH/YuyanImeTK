@@ -225,6 +225,8 @@ open class BaseContainer(@JvmField val mContext: Context, @JvmField val inputVie
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 inputView.updateTheme()
+                // 松手后布局已稳定，下一帧按最新边线重算模糊窗，避免残留上一帧旧宽
+                inputView.post { inputView.updateBlurWindow() }
                 return true
             }
         }

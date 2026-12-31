@@ -298,6 +298,8 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         val targetView = if (vBackgroundBlur.height > 0 && vBackgroundBlur.width > 0) vBackgroundBlur else mLlMainKeyboardCard
         if (targetView.width <= 0 || targetView.height <= 0) return
 
+        val fgGeo: View? = mSkbRoot.findViewById(R.id.ll_foreground_content)
+
         val activeTheme = com.yuyan.imemodule.data.theme.ThemeManager.activeTheme
         val enabled = appPrefs.internal.keyboardBlurEnable.getValue() &&
             com.yuyan.imemodule.data.theme.ThemeManager.isBlurAllowed(activeTheme) &&
@@ -311,6 +313,18 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
             location[0] + targetView.width,
             location[1] + targetView.height
         )
+        // 兜底：模糊区域再与前景内容层边界取交集，任何拖拽/重排残留都不能让模糊越过前景边线
+        fgGeo?.let { fg ->
+            if (fg.width > 0 && fg.height > 0) {
+                val fgLoc = IntArray(2)
+                fg.getLocationInWindow(fgLoc)
+                val fgRect = android.graphics.Rect(
+                    fgLoc[0], fgLoc[1], fgLoc[0] + fg.width, fgLoc[1] + fg.height
+                )
+                bounds.intersect(fgRect)
+            }
+        }
+        if (bounds.width() <= 0 || bounds.height() <= 0) return
 
         imeGlassBlurWindow?.configure(enabled, radiusPx, cornerPx)
         imeGlassBlurWindow?.setRegion(bounds)
