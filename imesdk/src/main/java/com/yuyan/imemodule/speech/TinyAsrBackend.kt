@@ -81,17 +81,7 @@ class TinyAsrBackend(private val context: Context) : AsrBackend {
                 Log.e(TAG, "nativeLoadModels returned 0")
                 return false
             }
-            mode = readMode()
-            // 结合档：绑定 onnx service 供第二遍定稿；refiner 未装或绑定失败时降级为直通。
-            if (mode == RecognitionMode.TWO_PASS) {
-                val onnxManager = AsrModelManager(context)
-                refinerReady = onnxManager.isRefinerInstalled()
-                if (refinerReady) {
-                    val client = AsrInferenceClient(context)
-                    refinerReady = runBlocking { client.ensureBound() }
-                    refinerClient = client
-                }
-            }
+            refinerClient = AsrInferenceClient(context)
             initialized = true
             true
         } catch (e: Exception) {
@@ -109,7 +99,16 @@ class TinyAsrBackend(private val context: Context) : AsrBackend {
     override fun start(): Boolean {
         if (!initialized || modelsHandle == 0L) return false
         accumulatedStreamingText.setLength(0)
-        pcmBuffer = if (mode == RecognitionMode.TWO_PASS && refinerReady) ByteArrayOutputStream() else null
+        mode = readMode()
+        val onnxManager = AsrModelManager(context)
+        refinerReady = (mode == RecognitionMode.TWO_PASS) && onnxManager.isRefinerInstalled()
+        if (refinerReady) {
+            if (refinerClient == null) {
+                refinerClient = AsrInferenceClient(context)
+            }
+            refinerReady = runBlocking { refinerClient?.ensureBound() == true }
+        }
+        pcmBuffer = if (refinerReady) ByteArrayOutputStream() else null
         return try {
             sessionHandle = TinyAsrNative.nativeStartSession(modelsHandle, LANG)
             sessionHandle != 0L
