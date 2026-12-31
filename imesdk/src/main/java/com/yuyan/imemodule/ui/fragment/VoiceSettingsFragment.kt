@@ -250,14 +250,9 @@ class VoiceSettingsFragment : PreferenceFragmentCompat() {
                     }
                 }
 
-                // 第一行：两个两遍结合档；第二行：三个单件模型并排。
+                // 结合档；第二行：三个单件模型并排。
                 data class EngineSlot(val label: String, val value: String, val mode: RecognitionMode?)
                 val comboSlots = mutableListOf<EngineSlot>()
-                if (sReady) comboSlots.add(EngineSlot(
-                    "TinyASR+SenseVoice",
-                    "${AsrEngine.TINYASR.name}:${RecognitionMode.TWO_PASS.name}",
-                    RecognitionMode.TWO_PASS
-                ))
                 if (xReady && sReady) comboSlots.add(EngineSlot(
                     "X-ASR+SenseVoice",
                     "${AsrEngine.ONNX.name}:${RecognitionMode.TWO_PASS.name}",
@@ -287,10 +282,7 @@ class VoiceSettingsFragment : PreferenceFragmentCompat() {
                         ?: RecognitionMode.TWO_PASS.name
                 )
                 val currentValue = when (engine) {
-                    AsrEngine.TINYASR -> if (currentMode == RecognitionMode.TWO_PASS && sReady)
-                        "${AsrEngine.TINYASR.name}:${RecognitionMode.TWO_PASS.name}"
-                    else
-                        "${AsrEngine.TINYASR.name}:${RecognitionMode.STREAMING_ONLY.name}"
+                    AsrEngine.TINYASR -> "${AsrEngine.TINYASR.name}:${RecognitionMode.STREAMING_ONLY.name}"
                     AsrEngine.ONNX -> allSlots.firstOrNull {
                         it.value.startsWith("${AsrEngine.ONNX.name}:") && it.mode == currentMode
                     }?.value
@@ -338,7 +330,6 @@ class VoiceSettingsFragment : PreferenceFragmentCompat() {
                         when (pref.value) {
                             AsrEngine.TINYASR.name,
                             "${AsrEngine.TINYASR.name}:${RecognitionMode.STREAMING_ONLY.name}" -> "TinyASR 首选推荐，开箱即用"
-                            "${AsrEngine.TINYASR.name}:${RecognitionMode.TWO_PASS.name}" -> "TinyASR+SenseVoice 边说边录，说完校验"
                             "${AsrEngine.ONNX.name}:${RecognitionMode.TWO_PASS.name}" -> "X-ASR+SenseVoice 边说边录，说完校验"
                             "${AsrEngine.ONNX.name}:${RecognitionMode.STREAMING_ONLY.name}" -> "X-ASR 边说边录"
                             "${AsrEngine.ONNX.name}:${RecognitionMode.OFFLINE_ONLY.name}" -> "SenseVoice 说后识别"
