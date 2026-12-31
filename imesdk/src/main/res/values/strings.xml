@@ -334,6 +334,8 @@
     <string name="voice_input_trigger_click_to_toggle">点击说话，再点结束</string>
     <string name="voice_input_trigger_hold_short">按住说话</string>
     <string name="voice_input_trigger_click_short">点击说话</string>
+    <string name="voice_input_trigger_auto">说完停顿，自动结束</string>
+    <string name="voice_input_trigger_auto_short">自动收麦</string>
     <string name="user_dict_candidate_delete_title">删除用户词</string>
     <string name="user_dict_candidate_delete_message">确定删除“%1$s”吗？删除后该词将不再被自动联想。</string>
         <string name="user_dict_candidate_not_deletable">系统词库或导入词库中的词无法删除</string>

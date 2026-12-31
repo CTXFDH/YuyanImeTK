@@ -423,15 +423,18 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
             com.yuyan.imemodule.prefs.behavior.VoiceInputTriggerMode,
             listOf(
                 com.yuyan.imemodule.prefs.behavior.VoiceInputTriggerMode.HOLD_TO_TALK,
-                com.yuyan.imemodule.prefs.behavior.VoiceInputTriggerMode.CLICK_TO_TOGGLE
+                com.yuyan.imemodule.prefs.behavior.VoiceInputTriggerMode.CLICK_TO_TOGGLE,
+                com.yuyan.imemodule.prefs.behavior.VoiceInputTriggerMode.AUTO_STOP
             ),
             listOf(
                 R.string.voice_input_trigger_hold_to_talk,
-                R.string.voice_input_trigger_click_to_toggle
+                R.string.voice_input_trigger_click_to_toggle,
+                R.string.voice_input_trigger_auto
             ),
             chipLabels = listOf(
                 R.string.voice_input_trigger_hold_short,
-                R.string.voice_input_trigger_click_short
+                R.string.voice_input_trigger_click_short,
+                R.string.voice_input_trigger_auto_short
             ),
             detailInSummary = true
         )
@@ -443,15 +446,18 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
             com.yuyan.imemodule.prefs.behavior.VoiceInputTriggerMode,
             listOf(
                 com.yuyan.imemodule.prefs.behavior.VoiceInputTriggerMode.CLICK_TO_TOGGLE,
-                com.yuyan.imemodule.prefs.behavior.VoiceInputTriggerMode.HOLD_TO_TALK
+                com.yuyan.imemodule.prefs.behavior.VoiceInputTriggerMode.HOLD_TO_TALK,
+                com.yuyan.imemodule.prefs.behavior.VoiceInputTriggerMode.AUTO_STOP
             ),
             listOf(
                 R.string.voice_input_trigger_click_to_toggle,
-                R.string.voice_input_trigger_hold_to_talk
+                R.string.voice_input_trigger_hold_to_talk,
+                R.string.voice_input_trigger_auto
             ),
             chipLabels = listOf(
                 R.string.voice_input_trigger_click_short,
-                R.string.voice_input_trigger_hold_short
+                R.string.voice_input_trigger_hold_short,
+                R.string.voice_input_trigger_auto_short
             ),
             detailInSummary = true
         )

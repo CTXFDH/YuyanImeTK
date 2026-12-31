@@ -20,8 +20,22 @@ class SpeechRecognitionManager(private val context: Context) {
         private const val CHANNEL_CONFIG = AudioFormat.CHANNEL_IN_MONO
         private const val AUDIO_FORMAT = AudioFormat.ENCODING_PCM_16BIT
         private const val BUFFER_SIZE_SECONDS = 0.1f
-        private const val SPEECH_THRESHOLD = 25
+        // 语音判定走相对环境底噪的自适应阈值：底噪基线 × 余量系数，floor 为绝对地板，
+        // 防止环境安静、基线接近 0 时阈值过低被轻微电流声触发。
+        private const val NOISE_FLOOR = 20.0
+        private const val NOISE_MARGIN = 1.5
+        // 帧间 RMS 平滑系数：越大越跟手，越小越能压住单帧瞬态尖峰。
+        private const val RMS_SMOOTH_ALPHA = 0.5
+        // 连续语音 / 静音确认帧数：避免单帧瞬态噪声误判开口，或打断静音计时。
+        private const val VOICE_CONFIRM_FRAMES = 2
+        private const val SILENCE_CONFIRM_FRAMES = 2
+        // 波形幅度量程：RMS 超出环境基线多少（16bit 幅值）映射为有效音量，超过即封顶。
+        private const val AMP_SCALE = 1500.0
+        // RMS 余量低于此裁剪线视为底噪，波形幅度记 0。
+        private const val AMP_NOISE_FLOOR = 25.0
         private const val JOIN_TIMEOUT_MS = 5000L
+        // 自动收麦：开口后连续静音超过该时长即主动结束会话（仅 TinyASR 链路开启）。
+        private const val AUTO_STOP_TIMEOUT_MS = 1500L
     }
 
     private var backend: AsrBackend? = null
@@ -50,6 +64,13 @@ class SpeechRecognitionManager(private val context: Context) {
 
     private var preStartedRecord: AudioRecord? = null
     private val preStartTimeoutRunnable = Runnable { cancelPreStart() }
+
+    /** 是否由引擎自动收麦（开口后静音超时主动结束）；默认关闭，由触发入口按引擎与偏好开启。 */
+    @Volatile
+    var autoStopEnabled = false
+
+    /** 超时自然结束回调（主线程）：由自动收麦静音超时触发，上层据此完成收尾与界面回收。 */
+    var onAutoFinish: (() -> Unit)? = null
 
     fun setCallbacks(
         onResult: (String) -> Unit,
@@ -137,6 +158,7 @@ class SpeechRecognitionManager(private val context: Context) {
                 return
             }
             synchronized(preloadLock) { sessionId++ }
+            Log.d(TAG, "startRecording autoStopEnabled=$autoStopEnabled")
 
             val preStarted = synchronized(this) {
                 preStartedRecord.also { preStartedRecord = null }
@@ -288,7 +310,8 @@ class SpeechRecognitionManager(private val context: Context) {
         return false
     }
 
-    private fun isSpeech(data: ByteArray): Boolean {
+    /** 计算一帧 PCM 的 RMS 能量（16bit 幅值），语音判定由上层做帧平滑与阈值比对。 */
+    private fun frameRms(data: ByteArray): Double {
         var energy = 0L
         for (i in data.indices step 2) {
             if (i + 1 >= data.size) break
@@ -296,8 +319,7 @@ class SpeechRecognitionManager(private val context: Context) {
             val sample = if (s > 32767) s - 65536 else s
             energy += (sample * sample).toLong()
         }
-        val rms = kotlin.math.sqrt((energy / (data.size / 2)).toDouble())
-        return rms > SPEECH_THRESHOLD
+        return kotlin.math.sqrt((energy / (data.size / 2)).toDouble())
     }
 
     private inner class RecordingThread(
@@ -309,6 +331,10 @@ class SpeechRecognitionManager(private val context: Context) {
 
         @Volatile
         var stopRequested = false
+
+        /** 本轮是否因自动收麦静音超时退出（区别于手动停止 / 释放）。 */
+        @Volatile
+        private var autoStopTimeout = false
 
         @Volatile
         private var audioRecord: AudioRecord? = null
@@ -378,38 +404,77 @@ class SpeechRecognitionManager(private val context: Context) {
                 val preSpeechBuffer = ArrayDeque<ByteArray>()
                 // 保留约 0.8s 开口前的前置音频，软起首字不至于被门限判断丢掉；超出后滚存最旧块。
                 val maxPreSpeechChunks = 8
+                // 自动收麦：最近一次检测到语音的时间戳，开口后用于静音超时判定。
+                var lastSpeechTime = 0L
+                // 环境自适应基线与帧平滑状态（开口前估底噪，开口后冻结基线）。
+                var smoothedRms = 0.0
+                var baselineRms = 0.0
+                var baselineFrames = 0
+                var consecutiveVoiceFrames = 0
+                var consecutiveSilentFrames = 0
 
                 while (!interrupted() && !stopRequested && !releaseRequested) {
+                    if (autoStopEnabled && speechDetected &&
+                        consecutiveSilentFrames >= SILENCE_CONFIRM_FRAMES &&
+                        System.currentTimeMillis() - lastSpeechTime > AUTO_STOP_TIMEOUT_MS) {
+                        Log.d(TAG, "auto stop timeout reached, ending session")
+                        autoStopTimeout = true
+                        requestStop()
+                        break
+                    }
                     val nread = recorder.read(buffer, 0, buffer.size)
                     if (nread > 0) {
-                        var peak = 0
                         for (i in 0 until nread) {
                             val sample = buffer[i].toInt()
                             byteBuffer[i * 2] = (sample and 0xFF).toByte()
                             byteBuffer[i * 2 + 1] = ((sample shr 8) and 0xFF).toByte()
-                            val absolute = if (sample < 0) -sample else sample
-                            if (absolute > peak) peak = absolute
                         }
-                        val normalized = (peak / 32768f).coerceIn(0f, 1f)
+                        val chunk = byteBuffer.copyOf(nread * 2)
+                        val rms = frameRms(chunk)
+                        // 波形幅度取 RMS 相对环境基线的余量；余量低于底噪裁剪线记 0。
+                        val headroom = (rms - baselineRms).coerceAtLeast(0.0)
+                        val ampLevel = if (headroom < AMP_NOISE_FLOOR) 0f else
+                            ((headroom - AMP_NOISE_FLOOR) / AMP_SCALE).toFloat().coerceIn(0f, 1f)
+                        Log.d(TAG, "wave rms=${rms.toInt()} baseline=${baselineRms.toInt()} amp=$ampLevel")
                         val spectrum = spectrumAnalyzer.analyze(buffer, nread)
                         mainHandler.post {
-                            amplitudeCallback?.invoke(normalized)
+                            amplitudeCallback?.invoke(ampLevel.coerceIn(0f, 1f))
                             spectrumCallback?.invoke(spectrum)
                         }
+                        smoothedRms = RMS_SMOOTH_ALPHA * smoothedRms + (1 - RMS_SMOOTH_ALPHA) * rms
 
-                        val chunk = byteBuffer.copyOf(nread * 2)
+                        // 未开口：基线慢跟随环境漂移；一旦开口，基线冻结，不把说话声算进去。
+                        if (!speechDetected) {
+                            baselineRms = if (baselineFrames == 0) rms else 0.7 * baselineRms + 0.3 * rms
+                            baselineFrames++
+                        }
+                        val silenceThreshold = kotlin.math.max(NOISE_FLOOR, baselineRms * NOISE_MARGIN)
+                        val voiced = smoothedRms > silenceThreshold
+
                         if (!speechDetected) {
                             preSpeechBuffer.addLast(chunk)
                             if (preSpeechBuffer.size > maxPreSpeechChunks) {
                                 preSpeechBuffer.removeFirst()
                             }
-                            if (isSpeech(chunk)) {
-                                speechDetected = true
-                                while (preSpeechBuffer.isNotEmpty()) {
-                                    currentBackend.processAudioChunk(preSpeechBuffer.removeFirst())
+                            if (voiced) {
+                                consecutiveVoiceFrames++
+                                if (consecutiveVoiceFrames >= VOICE_CONFIRM_FRAMES) {
+                                    speechDetected = true
+                                    lastSpeechTime = System.currentTimeMillis()
+                                    while (preSpeechBuffer.isNotEmpty()) {
+                                        currentBackend.processAudioChunk(preSpeechBuffer.removeFirst())
+                                    }
                                 }
+                            } else {
+                                consecutiveVoiceFrames = 0
                             }
                         } else {
+                            if (voiced) {
+                                consecutiveSilentFrames = 0
+                                lastSpeechTime = System.currentTimeMillis()
+                            } else {
+                                consecutiveSilentFrames++
+                            }
                             currentBackend.processAudioChunk(chunk)
                         }
                     } else if (nread < 0) {
@@ -445,6 +510,10 @@ class SpeechRecognitionManager(private val context: Context) {
                     synchronized(preloadLock) { backend = null }
                 }
                 onRecordingThreadFinished(this)
+                // 自动收麦超时结束：通知上层完成最后定稿与界面回收（主线程）。
+                if (autoStopTimeout && !releaseRequested) {
+                    mainHandler.post { onAutoFinish?.invoke() }
+                }
             }
         }
     }

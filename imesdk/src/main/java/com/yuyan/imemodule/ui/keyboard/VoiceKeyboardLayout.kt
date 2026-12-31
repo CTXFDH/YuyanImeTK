@@ -123,6 +123,13 @@ fun VoiceKeyboardLayout(
         }
     }
 
+    // 外部结束（含自动收麦后台回调）后，同步复位本地按压态，避免按钮仍停在"正在聆听"、波形不收回。
+    LaunchedEffect(bottomActive, recognitionState) {
+        if (!bottomActive && recognitionState != RecognitionState.LISTENING && recognitionState != RecognitionState.PROCESSING) {
+            isVoicePressed = false
+        }
+    }
+
     val isRecordingActive = isVoicePressed || 
                             bottomActive || 
                             recognitionState == RecognitionState.LISTENING || 
@@ -253,12 +260,14 @@ fun VoiceKeyboardLayout(
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             // 下矩形框（2号框）：核心语音交互按键
-            val isClickToggle = triggerMode == com.yuyan.imemodule.prefs.behavior.VoiceInputTriggerMode.CLICK_TO_TOGGLE
+            val isAutoStop = triggerMode == com.yuyan.imemodule.prefs.behavior.VoiceInputTriggerMode.AUTO_STOP
+            val isClickToggle = triggerMode == com.yuyan.imemodule.prefs.behavior.VoiceInputTriggerMode.CLICK_TO_TOGGLE || isAutoStop
             val voiceBtnBg = if (isRecordingActive) activePressedBgColor else normalAccentBgColor
-            val rawBtnText = if (isRecordingActive) {
-                if (isClickToggle) "点 击 结 束" else "松 开 结 束"
-            } else {
-                if (isClickToggle) "点 击 说 话" else "按 住 说 话"
+            val rawBtnText = when {
+                !isRecordingActive -> if (isClickToggle) "点 击 说 话" else "按 住 说 话"
+                isAutoStop -> "正 在 聆 听"
+                isClickToggle -> "点 击 结 束"
+                else -> "松 开 结 束"
             }
             val voiceBtnText = com.yuyan.imemodule.entity.keyboard.convertFunctionKeyToEnglish(rawBtnText)
 
@@ -375,18 +384,20 @@ fun AudioSpectrumAnimation(
             val centerDist = abs(index - (barCount - 1) / 2f) / ((barCount - 1) / 2f)
             val bellEnvelope = 0.45f + 0.55f * (1f - centerDist * 0.5f)
 
-            // 基础正弦律动
-            val wave = 0.15f + 0.25f * sin(phase + index * 0.7f)
-
             // 麦克风实时频谱与音量提成
             val specVal = if (spectrum.isNotEmpty()) {
                 spectrum[index % spectrum.size].coerceIn(0f, 1f)
             } else 0f
+            val signal = maxOf(specVal * 0.8f, ampClamped * 1.2f)
 
-            val audioBoost = maxOf(specVal * 0.8f, ampClamped * 1.2f)
+            // 底噪门限：低于阈值视为无有效声音，波形收平，避免环境背景噪音把柱子顶得乱跳。
+            val effective = if (signal < 0.15f) 0f else (signal - 0.15f) / 0.85f
 
-            val rawScale = (wave + audioBoost) * bellEnvelope
-            val finalScale = rawScale.coerceIn(0.12f, 0.82f)
+            // 律动幅度跟随有效音量：安静时保持静态小高度，说话时才上下摆动。
+            val wave = 0.10f + 0.28f * effective * sin(phase + index * 0.7f)
+
+            val rawScale = (wave + effective) * bellEnvelope
+            val finalScale = rawScale.coerceIn(0.1f, 0.82f)
 
             val barHeight = maxHeight * finalScale * heightScale
             val totalWidth = barCount * barWidth + (barCount - 1) * spacing

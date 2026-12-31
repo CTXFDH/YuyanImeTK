@@ -383,6 +383,10 @@ class ImeService : InputMethodService(), LifecycleOwner, SavedStateRegistryOwner
             (mInputView as? InputView)?.showTransientTip("未导入模型")
             return
         }
+        val toolbarTriggerMode = com.yuyan.imemodule.prefs.AppPrefs.getInstance().keyboardSetting.toolbarVoiceTriggerMode.getValue()
+        spaceVoiceRecognitionHandler.autoStopMode = com.yuyan.imemodule.speech.AsrEngine.read(this) ==
+            com.yuyan.imemodule.speech.AsrEngine.TINYASR &&
+            toolbarTriggerMode == com.yuyan.imemodule.prefs.behavior.VoiceInputTriggerMode.AUTO_STOP
         val permission = com.hjq.permissions.Permission.RECORD_AUDIO
         DictDecoder.reset()
         InputDispatcher.reset()

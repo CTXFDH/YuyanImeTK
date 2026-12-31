@@ -52,6 +52,9 @@ class VoiceRecognitionHandler(
 
     private lateinit var speechRecognitionManager: SpeechRecognitionManager
 
+    /** 本次会话是否自动收麦（由触发入口按引擎与触发偏好设置），透传给录音管理器。 */
+    var autoStopMode: Boolean = false
+
     var textBeforeVoiceInput = ""
     var textLengthBeforeVoiceInput = 0
 
@@ -78,6 +81,7 @@ class VoiceRecognitionHandler(
                 handleSpectrumUpdate(spectrum)
             }
         )
+        speechRecognitionManager.onAutoFinish = { postToMain { onTimeoutAutoFinish() } }
 
         val providerName = resolveProviderName()
         onStateChanged(getState().copy(voicePluginName = providerName))
@@ -112,6 +116,8 @@ class VoiceRecognitionHandler(
         mainHandler.removeCallbacks(finishTimeoutRunnable)
         suppressDuplicateFinal = false
         resetInputBoxBookkeeping()
+        speechRecognitionManager.autoStopEnabled = autoStopMode
+        Log.d(TAG, "startRecognition autoStopMode=$autoStopMode")
 
         textBeforeVoiceInput = getInputConnection()?.getTextBeforeCursor(1000, 0)?.toString() ?: ""
         textLengthBeforeVoiceInput = textBeforeVoiceInput.length
@@ -236,6 +242,31 @@ class VoiceRecognitionHandler(
             commitPendingOnRelease()
             onVoiceComplete()
         }
+    }
+
+    /**
+     * 自动收麦静音超时后回调：等价于用户手动点一次结束——把未定稿的临时内容补提交，
+     * 停止识别并回收界面聆听态。与手动结束走同一套收尾，避免超时后按钮还亮在识别态。
+     */
+    private fun onTimeoutAutoFinish() {
+        if (sessionAbandoned) {
+            onStateChanged(getState().copy(voiceRecognitionState = RecognitionState.IDLE))
+            onVoiceComplete()
+            return
+        }
+        if (finishing) {
+            onStateChanged(getState().copy(voiceRecognitionState = RecognitionState.IDLE))
+            onVoiceComplete()
+            return
+        }
+        finishing = false
+        mainHandler.removeCallbacks(finishTimeoutRunnable)
+        commitPendingOnRelease()
+        if (::speechRecognitionManager.isInitialized) {
+            speechRecognitionManager.stopRecognition()
+        }
+        onStateChanged(getState().copy(voiceRecognitionState = RecognitionState.IDLE))
+        onVoiceComplete()
     }
 
     private fun handleSpeechResult(text: String) {

@@ -239,6 +239,11 @@ open class CardSegmentedListPreference @JvmOverloads constructor(
         notifyChanged()
     }
 
+    /** 外部改完 entries / entryValues / chipLabels 后调用，让胶囊重新绑定 */
+    fun refreshSlots() {
+        notifyChanged()
+    }
+
     override fun onBindViewHolder(holder: PreferenceViewHolder) {
         super.onBindViewHolder(holder)
         bindCardViewHolder(holder, this)

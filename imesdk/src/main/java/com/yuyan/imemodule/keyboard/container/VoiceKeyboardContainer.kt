@@ -176,6 +176,10 @@ class VoiceKeyboardContainer(context: Context, inputView: InputView) : BaseConta
             inputView.showTransientTip("未导入模型")
             return
         }
+        val triggerMode = com.yuyan.imemodule.prefs.AppPrefs.getInstance().keyboardSetting.voiceInputTriggerMode.getValue()
+        voiceHandler.autoStopMode = com.yuyan.imemodule.speech.AsrEngine.read(context) ==
+            com.yuyan.imemodule.speech.AsrEngine.TINYASR &&
+            triggerMode == com.yuyan.imemodule.prefs.behavior.VoiceInputTriggerMode.AUTO_STOP
         val permission = Permission.RECORD_AUDIO
         if (XXPermissions.isGranted(context, permission)) {
             updateVoiceActive(true)

@@ -226,6 +226,42 @@ class VoiceSettingsFragment : PreferenceFragmentCompat() {
         }
 
         preferenceScreen = preferenceManager.createPreferenceScreen(requireContext()).apply {
+            // 自动收麦档仅对 TinyASR 开放；ONNX 链路（X-ASR / SenseVoice / 组合档）不提供该交互。
+            var triggerModePref: com.yuyan.imemodule.utils.CardSegmentedListPreference? = null
+            var toolbarTriggerModePref: com.yuyan.imemodule.utils.CardSegmentedListPreference? = null
+
+            // 触发方式档位：基础两档，仅 TinyASR 追加「自动收麦」。
+            fun triggerSlots(tiny: Boolean): Triple<List<String>, List<String>, List<String>> {
+                val entries = mutableListOf("点击说话，再点结束", "按住说话，松开结束")
+                val values = mutableListOf(
+                    com.yuyan.imemodule.prefs.behavior.VoiceInputTriggerMode.CLICK_TO_TOGGLE.name,
+                    com.yuyan.imemodule.prefs.behavior.VoiceInputTriggerMode.HOLD_TO_TALK.name
+                )
+                val chips = mutableListOf("点击说话", "按住说话")
+                if (tiny) {
+                    entries.add("说完停顿，自动结束")
+                    values.add(com.yuyan.imemodule.prefs.behavior.VoiceInputTriggerMode.AUTO_STOP.name)
+                    chips.add("自动收麦")
+                }
+                return Triple(entries, values, chips)
+            }
+
+            // 引擎切换后即时重算两个触发偏好的胶囊档位；切到 ONNX 时残留的自动收麦值回落到点击切换。
+            fun refreshTriggerSlots() {
+                val tiny = AsrEngine.read(rootCtx) == AsrEngine.TINYASR
+                val (entries, values, chips) = triggerSlots(tiny)
+                val fallback = com.yuyan.imemodule.prefs.behavior.VoiceInputTriggerMode.CLICK_TO_TOGGLE.name
+                listOf(triggerModePref, toolbarTriggerModePref).forEach { pref ->
+                    pref ?: return@forEach
+                    pref.entries = entries.toTypedArray()
+                    pref.entryValues = values.toTypedArray()
+                    pref.chipLabels = chips.toTypedArray()
+                    if (!tiny && pref.value == com.yuyan.imemodule.prefs.behavior.VoiceInputTriggerMode.AUTO_STOP.name) {
+                        pref.value = fallback
+                    }
+                    pref.refreshSlots()
+                }
+            }
 
             addCategory("离线语音引擎") {
                 isIconSpaceReserved = false
@@ -299,6 +335,7 @@ class VoiceSettingsFragment : PreferenceFragmentCompat() {
                     editor.apply()
                     AsrSupport.releaseModel()
                     combinedPref?.value = value
+                    refreshTriggerSlots()
                 }
 
                 combinedPref = com.yuyan.imemodule.utils.CardSegmentedListPreference(ctx).apply {
@@ -418,51 +455,48 @@ class VoiceSettingsFragment : PreferenceFragmentCompat() {
                     R.drawable.ic_menu_sound
                 )
 
-                val triggerModePref = com.yuyan.imemodule.utils.CardSegmentedListPreference(requireContext()).apply {
+                val tinyAsr = AsrEngine.read(rootCtx) == AsrEngine.TINYASR
+                val (kbEntries, kbValues, kbChips) = triggerSlots(tinyAsr)
+
+                triggerModePref = com.yuyan.imemodule.utils.CardSegmentedListPreference(requireContext()).apply {
                     key = "voice_input_trigger_mode"
                     setTitle("语音键盘触发方式")
                     isSingleLineTitle = false
                     summaryProvider = Preference.SummaryProvider<ListPreference> { pref ->
-                        val v = (pref as ListPreference).value
-                        if (v == com.yuyan.imemodule.prefs.behavior.VoiceInputTriggerMode.CLICK_TO_TOGGLE.name) {
-                            "点击说话，再点结束"
-                        } else {
-                            "按住说话，松开结束"
+                        when ((pref as ListPreference).value) {
+                            com.yuyan.imemodule.prefs.behavior.VoiceInputTriggerMode.HOLD_TO_TALK.name -> "按住说话，松开结束"
+                            com.yuyan.imemodule.prefs.behavior.VoiceInputTriggerMode.AUTO_STOP.name -> "说完停顿，自动结束"
+                            else -> "点击说话，再点结束"
                         }
                     }
-                    entries = arrayOf("点击说话，再点结束", "按住说话，松开结束")
-                    chipLabels = arrayOf("点击说话", "按住说话")
-                    entryValues = arrayOf(
-                        com.yuyan.imemodule.prefs.behavior.VoiceInputTriggerMode.CLICK_TO_TOGGLE.name,
-                        com.yuyan.imemodule.prefs.behavior.VoiceInputTriggerMode.HOLD_TO_TALK.name
-                    )
+                    entries = kbEntries.toTypedArray()
+                    chipLabels = kbChips.toTypedArray()
+                    entryValues = kbValues.toTypedArray()
                     setDefaultValue(com.yuyan.imemodule.prefs.behavior.VoiceInputTriggerMode.CLICK_TO_TOGGLE.name)
                     setIcon(requireContext().drawable(R.drawable.ic_menu_touch))
                 }
-                addPreference(triggerModePref)
+                addPreference(triggerModePref!!)
 
-                val toolbarTriggerModePref = com.yuyan.imemodule.utils.CardSegmentedListPreference(requireContext()).apply {
+                val (tbEntries, tbValues, tbChips) = triggerSlots(tinyAsr)
+
+                toolbarTriggerModePref = com.yuyan.imemodule.utils.CardSegmentedListPreference(requireContext()).apply {
                     key = "toolbar_voice_trigger_mode"
                     setTitle("工具栏语音按钮触发方式")
                     isSingleLineTitle = false
                     summaryProvider = Preference.SummaryProvider<ListPreference> { pref ->
-                        val v = (pref as ListPreference).value
-                        if (v == com.yuyan.imemodule.prefs.behavior.VoiceInputTriggerMode.CLICK_TO_TOGGLE.name) {
-                            "点击说话，再点结束"
-                        } else {
-                            "按住说话，松开结束"
+                        when ((pref as ListPreference).value) {
+                            com.yuyan.imemodule.prefs.behavior.VoiceInputTriggerMode.HOLD_TO_TALK.name -> "按住说话，松开结束"
+                            com.yuyan.imemodule.prefs.behavior.VoiceInputTriggerMode.AUTO_STOP.name -> "说完停顿，自动结束"
+                            else -> "点击说话，再点结束"
                         }
                     }
-                    entries = arrayOf("点击说话，再点结束", "按住说话，松开结束")
-                    chipLabels = arrayOf("点击说话", "按住说话")
-                    entryValues = arrayOf(
-                        com.yuyan.imemodule.prefs.behavior.VoiceInputTriggerMode.CLICK_TO_TOGGLE.name,
-                        com.yuyan.imemodule.prefs.behavior.VoiceInputTriggerMode.HOLD_TO_TALK.name
-                    )
+                    entries = tbEntries.toTypedArray()
+                    chipLabels = tbChips.toTypedArray()
+                    entryValues = tbValues.toTypedArray()
                     setDefaultValue(com.yuyan.imemodule.prefs.behavior.VoiceInputTriggerMode.CLICK_TO_TOGGLE.name)
                     setIcon(requireContext().drawable(R.drawable.ic_menu_touch))
                 }
-                addPreference(toolbarTriggerModePref)
+                addPreference(toolbarTriggerModePref!!)
             }
 
             com.yuyan.imemodule.utils.CardPreferenceStyler.stylePreferenceScreen(this)

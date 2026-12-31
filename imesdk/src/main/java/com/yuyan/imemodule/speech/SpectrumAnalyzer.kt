@@ -1,5 +1,6 @@
 package com.yuyan.imemodule.speech
 
+import android.util.Log
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.log10
@@ -22,6 +23,11 @@ class SpectrumAnalyzer(
     private val hannWindow = FloatArray(fftSize) { i ->
         0.5f - 0.5f * cos(2.0 * PI * i / (fftSize - 1)).toFloat()
     }
+    // 各频段底噪基线：开场若干帧取最低能量作为稳态底噪，之后明显高于它才算有效语音。
+    private val bandBaseline = FloatArray(bandCount) { -120f }
+    private var warmupFrames = 5
+    // 高于底噪基线多少 dB 才算该频段有语音。
+    private val noiseMarginDb = 8f
 
     init {
         val fMin = 80.0
@@ -50,21 +56,35 @@ class SpectrumAnalyzer(
         fft(re, im, n)
 
         val dbs = FloatArray(bandCount)
-        var maxDb = -120f
         for (b in 0 until bandCount) {
             var energy = 0f
             for (bin in bandEdges[b] until bandEdges[b + 1]) {
                 energy += re[bin] * re[bin] + im[bin] * im[bin]
             }
             val db = 20f * log10(sqrt(energy) / 32768f + 1e-5f)
-            if (db > maxDb) maxDb = db
             dbs[b] = db
         }
 
-        val floorDb = -55f
-        val range = (maxDb - floorDb).coerceAtLeast(1f)
+        // 开场若干帧取各频段最低能量作为稳态底噪基线。
+        if (warmupFrames > 0) {
+            for (b in 0 until bandCount) {
+                if (dbs[b] < bandBaseline[b]) bandBaseline[b] = dbs[b]
+            }
+            warmupFrames--
+        }
+
+        // 频段级相对门限：低于底噪基线 + 余量视为无有效声音，记到底噪以下。
+        val voicedDb = FloatArray(bandCount) { b ->
+            if (dbs[b] < bandBaseline[b] + noiseMarginDb) -120f else dbs[b]
+        }
+
+        // 固定量程映射：地板抬高到贴近底噪，避免安静底噪被拉伸成高谱。
+        val floorDb = -28f
+        val ceilDb = -5f
+        val range = ceilDb - floorDb
+        Log.d("SpectrumAnalyzer", "db max=${dbs.max().toInt()} avg=${dbs.average().toFloat().toInt()}")
         return FloatArray(bandCount) { b ->
-            ((dbs[b] - floorDb) / range).coerceIn(0f, 1f)
+            ((voicedDb[b] - floorDb) / range).coerceIn(0f, 1f)
         }
     }
 
