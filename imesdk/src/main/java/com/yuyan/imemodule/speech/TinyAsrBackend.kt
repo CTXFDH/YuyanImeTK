@@ -125,20 +125,21 @@ class TinyAsrBackend(private val context: Context) : AsrBackend {
         try {
             val events = TinyAsrNative.nativePush(sessionHandle, buffer) ?: return
 
-            val commits = extractCommitEvents(events)
-            for (commitText in commits) {
-                if (commitText.isNotEmpty()) {
-                    val finalText = if (mode == RecognitionMode.TWO_PASS && refinerReady) {
-                        refineIfAvailable(commitText)
-                    } else {
-                        commitText
+            // 仅在纯流式直通模式（STREAMING_ONLY）下才处理流式 commit 事件直接上屏；
+            // 结合档（TWO_PASS）需要录制完整整段音频交由 SenseVoice 说完校验，中途不提前提交。
+            if (mode == RecognitionMode.STREAMING_ONLY) {
+                val commits = extractCommitEvents(events)
+                for (commitText in commits) {
+                    if (commitText.isNotEmpty()) {
+                        resultCallback?.invoke(commitText)
                     }
-                    resultCallback?.invoke(finalText)
                 }
             }
 
             val partial = extractPartial(events)
-            partialResultCallback?.invoke(partial)
+            if (partial.isNotEmpty()) {
+                partialResultCallback?.invoke(partial)
+            }
         } catch (e: Exception) {
             Log.w(TAG, "push failed", e)
         }
