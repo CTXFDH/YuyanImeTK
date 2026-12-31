@@ -101,14 +101,18 @@ class TinyAsrBackend(private val context: Context) : AsrBackend {
         accumulatedStreamingText.setLength(0)
         mode = readMode()
         val onnxManager = AsrModelManager(context)
-        refinerReady = (mode == RecognitionMode.TWO_PASS) && onnxManager.isRefinerInstalled()
+        val isInstalled = onnxManager.isRefinerInstalled()
+        refinerReady = (mode == RecognitionMode.TWO_PASS) && isInstalled
+        Log.i(TAG, "start: mode=$mode, refinerInstalled=$isInstalled, refinerReady=$refinerReady")
         if (refinerReady) {
             if (refinerClient == null) {
                 refinerClient = AsrInferenceClient(context)
             }
             refinerReady = runBlocking { refinerClient?.ensureBound() == true }
+            Log.i(TAG, "start: refinerClient bound=$refinerReady")
         }
         pcmBuffer = if (refinerReady) ByteArrayOutputStream() else null
+        Log.i(TAG, "start: pcmBuffer initialized = ${pcmBuffer != null}")
         return try {
             sessionHandle = TinyAsrNative.nativeStartSession(modelsHandle, LANG)
             sessionHandle != 0L
@@ -198,14 +202,19 @@ class TinyAsrBackend(private val context: Context) : AsrBackend {
     /** 直接用缓存的整段 PCM 跑非流式定稿模型，失败 / 为空返回空串。 */
     private fun refineWholePcm(): String {
         val manager = AsrModelManager(context)
-        val refinerDir = manager.getRefinerModelDir() ?: return ""
+        val refinerDir = manager.getRefinerModelDir()
         val pcm = pcmBuffer?.toByteArray()
-        if (pcm == null || pcm.isEmpty() || pcm.size > maxPcmBytes) return ""
+        Log.i(TAG, "refineWholePcm: refinerDir=${refinerDir?.absolutePath}, pcmBytes=${pcm?.size}, refinerClient=$refinerClient")
+        if (refinerDir == null || pcm == null || pcm.isEmpty() || pcm.size > maxPcmBytes) {
+            Log.w(TAG, "refineWholePcm skipped: refinerDir=${refinerDir?.absolutePath}, pcm=${pcm?.size}")
+            return ""
+        }
         return try {
             val refined = runBlocking { refinerClient?.refineAsr(refinerDir.absolutePath, pcm) ?: "" }
+            Log.i(TAG, "refineWholePcm result: '$refined'")
             if (refined.isNotBlank()) refined else ""
         } catch (e: Exception) {
-            Log.w(TAG, "refine pass failed", e)
+            Log.e(TAG, "refine pass failed", e)
             ""
         }
     }
