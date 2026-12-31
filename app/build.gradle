@@ -130,7 +130,7 @@ android {
 }
 
 static def getKVersionCode() {
-    return 129 // K版当前版本号: K129
+    return 130 // K版当前版本号: K130
 }
 
 static def versionCodeDate() {

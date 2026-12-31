@@ -8,6 +8,6 @@ enum class VoiceInputTriggerMode {
 
     companion object : ManagedPreference.StringLikeCodec<VoiceInputTriggerMode> {
         override fun decode(raw: String): VoiceInputTriggerMode =
-            entries.firstOrNull { it.name == raw } ?: HOLD_TO_TALK
+            entries.firstOrNull { it.name == raw } ?: CLICK_TO_TOGGLE
     }
 }
