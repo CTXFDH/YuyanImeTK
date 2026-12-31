@@ -39,6 +39,8 @@ class TinyAsrBackend(private val context: Context) : AsrBackend {
     @Volatile
     private var initialized = false
 
+    private val accumulatedStreamingText = StringBuilder()
+
     private var resultCallback: ((String) -> Unit)? = null
     private var partialResultCallback: ((String) -> Unit)? = null
     private var stateCallback: ((RecognitionState) -> Unit)? = null
@@ -106,6 +108,7 @@ class TinyAsrBackend(private val context: Context) : AsrBackend {
 
     override fun start(): Boolean {
         if (!initialized || modelsHandle == 0L) return false
+        accumulatedStreamingText.setLength(0)
         pcmBuffer = if (mode == RecognitionMode.TWO_PASS && refinerReady) ByteArrayOutputStream() else null
         return try {
             sessionHandle = TinyAsrNative.nativeStartSession(modelsHandle, LANG)
@@ -125,41 +128,28 @@ class TinyAsrBackend(private val context: Context) : AsrBackend {
         try {
             val events = TinyAsrNative.nativePush(sessionHandle, buffer) ?: return
 
-            // 仅在纯流式直通模式（STREAMING_ONLY）下才处理流式 commit 事件直接上屏；
-            // 结合档（TWO_PASS）需要录制完整整段音频交由 SenseVoice 说完校验，中途不提前提交。
-            if (mode == RecognitionMode.STREAMING_ONLY) {
-                val commits = extractCommitEvents(events)
-                for (commitText in commits) {
-                    if (commitText.isNotEmpty()) {
-                        resultCallback?.invoke(commitText)
+            val arr = JSONArray(events)
+            for (i in 0 until arr.length()) {
+                val ev = arr.optJSONObject(i) ?: continue
+                val type = ev.optString("type")
+                if (type == "commit") {
+                    val sb = StringBuilder()
+                    appendWords(sb, ev.optJSONArray("words"))
+                    val t = sb.toString()
+                    if (t.isNotBlank()) {
+                        accumulatedStreamingText.append(t)
                     }
                 }
             }
 
             val partial = extractPartial(events)
-            if (partial.isNotEmpty()) {
-                partialResultCallback?.invoke(partial)
+            val currentText = accumulatedStreamingText.toString() + partial
+            if (currentText.isNotEmpty()) {
+                partialResultCallback?.invoke(currentText)
             }
         } catch (e: Exception) {
             Log.w(TAG, "push failed", e)
         }
-    }
-
-    private fun extractCommitEvents(events: String): List<String> {
-        val list = mutableListOf<String>()
-        try {
-            val arr = JSONArray(events)
-            for (i in 0 until arr.length()) {
-                val ev = arr.optJSONObject(i) ?: continue
-                if (ev.optString("type") == "commit") {
-                    val sb = StringBuilder()
-                    appendWords(sb, ev.optJSONArray("words"))
-                    val t = sb.toString()
-                    if (t.isNotBlank()) list.add(t)
-                }
-            }
-        } catch (_: Exception) {}
-        return list
     }
 
     override fun setKeepModelAlive(keepAlive: Boolean) {
@@ -178,12 +168,20 @@ class TinyAsrBackend(private val context: Context) : AsrBackend {
             TinyAsrNative.nativeReleaseSession(sessionHandle)
             sessionHandle = 0L
         }
-        val finalText = if (mode == RecognitionMode.TWO_PASS && refinerReady) {
-            refineIfAvailable(draft)
+
+        val finalDraft = if (draft.isNotBlank()) {
+            accumulatedStreamingText.toString() + draft
         } else {
-            draft
+            accumulatedStreamingText.toString()
+        }
+
+        val finalText = if (mode == RecognitionMode.TWO_PASS && refinerReady) {
+            refineIfAvailable(finalDraft)
+        } else {
+            finalDraft
         }
         pcmBuffer = null
+        accumulatedStreamingText.setLength(0)
         if (finalText.isNotEmpty()) resultCallback?.invoke(finalText)
         stateCallback?.invoke(RecognitionState.IDLE)
     }
