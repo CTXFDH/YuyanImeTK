@@ -1,0 +1,312 @@
+package com.yuyan.imemodule.keyboard
+
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
+
+/**
+ * 猫咪静态矢量绘制器：键盘浮层 [CatCompanionView] 与设置页猫头像共用，避免两份绘制代码漂移。
+ *
+ * 坐标以猫中心为原点、单位 dp；调用方负责 translate/scale 与密度换算。
+ * 造型：斗篷铃铛形身体 + 耳尖 + 两只豆脚 + 白眼球竖瞳 + 两侧胡须 + 小粉鼻，斑纹按皮肤绘制。
+ */
+internal object CatSkinPainter {
+
+    private val bodyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val leftFootPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val rightFootPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val eyeWhitePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val pupilPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val nosePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = Color.parseColor("#E8929A")
+    }
+    private val whiskerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+    }
+    private val lidPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+    }
+    private val markFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val markStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+    }
+    private val blushPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#F68DA7") }
+
+    private val bodyPath = Path()
+    private val markPath = Path()
+    private val tmpRect = RectF()
+
+    /**
+     * 在 [cx, cy]（像素）处画一只猫。
+     *
+     * @param d 密度（dp→px）；[gazeX]/[gazeY] 视线方向 -1~1；[eyeClosed] 是否闭眼；[scale] 整体缩放。
+     */
+    fun drawCat(
+        canvas: Canvas,
+        skin: CatCompanionView.CatSkin,
+        cx: Float,
+        cy: Float,
+        d: Float,
+        gazeX: Float = 0f,
+        gazeY: Float = 0f,
+        eyeClosed: Boolean = false,
+        scale: Float = 1f,
+    ) {
+        applyColors(skin)
+
+        canvas.save()
+        canvas.translate(cx, cy)
+        canvas.scale(scale, scale)
+
+        drawFeet(canvas, d, skin)
+        drawBody(canvas, d)
+        drawMarkings(canvas, d, skin)
+        drawWhiskers(canvas, d)
+        drawNose(canvas, d)
+        drawEyes(canvas, d, skin, gazeX, gazeY, eyeClosed)
+
+        canvas.restore()
+    }
+
+    private fun applyColors(skin: CatCompanionView.CatSkin) {
+        bodyPaint.color = skin.bodyColor
+        leftFootPaint.color = skin.leftPawColor
+        rightFootPaint.color = skin.rightPawColor
+        eyeWhitePaint.color = skin.eyeWhiteColor
+        pupilPaint.color = skin.pupilColor
+        whiskerPaint.color = skin.whiskerColor
+        lidPaint.color = skin.lidColor
+    }
+
+    private fun buildBodyPath() {
+        bodyPath.reset()
+        bodyPath.moveTo(0f, -12.8f)
+        bodyPath.quadTo(5.2f, -13.2f, 11.6f, -21.6f)
+        bodyPath.quadTo(13.2f, -23.0f, 14.0f, -20.8f)
+        bodyPath.cubicTo(15.2f, -14.0f, 18.6f, -5.5f, 18.2f, 2.8f)
+        bodyPath.quadTo(17.8f, 8.8f, 14.6f, 11.4f)
+        bodyPath.lineTo(BODY_FLARE_X, BODY_BOTTOM_Y)
+        bodyPath.lineTo(-BODY_FLARE_X, BODY_BOTTOM_Y)
+        bodyPath.lineTo(-14.6f, 11.4f)
+        bodyPath.quadTo(-17.8f, 8.8f, -18.2f, 2.8f)
+        bodyPath.cubicTo(-18.6f, -5.5f, -15.2f, -14.0f, -14.0f, -20.8f)
+        bodyPath.quadTo(-13.2f, -23.0f, -11.6f, -21.6f)
+        bodyPath.quadTo(-5.2f, -13.2f, 0f, -12.8f)
+        bodyPath.close()
+    }
+
+    private fun drawBody(canvas: Canvas, d: Float) {
+        buildBodyPath()
+        canvas.save()
+        canvas.scale(d, d)
+        canvas.drawPath(bodyPath, bodyPaint)
+        canvas.restore()
+    }
+
+    private fun drawFeet(canvas: Canvas, d: Float, skin: CatCompanionView.CatSkin) {
+        val bottomY = BODY_BOTTOM_Y
+        val footCenterY = bottomY + 4.2f
+        val ankleW = 3.0f
+        val footRx = 4.0f
+        val footRy = 4.6f
+
+        fun drawOneFoot(fx: Float, paw: Paint) {
+            markPath.reset()
+            markPath.moveTo(fx - ankleW * 0.7f, bottomY - 1.2f)
+            markPath.lineTo(fx + ankleW * 0.7f, bottomY - 1.2f)
+            markPath.lineTo(fx + ankleW * 0.7f, footCenterY)
+            markPath.lineTo(fx - ankleW * 0.7f, footCenterY)
+            markPath.close()
+
+            canvas.save()
+            canvas.scale(d, d)
+            canvas.drawPath(markPath, paw)
+            tmpRect.set(fx - footRx, footCenterY - footRy, fx + footRx, footCenterY + footRy)
+            canvas.drawOval(tmpRect, paw)
+            canvas.restore()
+        }
+
+        drawOneFoot(-8.6f, leftFootPaint)
+        drawOneFoot(8.6f, rightFootPaint)
+    }
+
+    private fun drawMarkings(canvas: Canvas, d: Float, skin: CatCompanionView.CatSkin) {
+        when (skin) {
+            CatCompanionView.CatSkin.BLACK -> return
+            CatCompanionView.CatSkin.ORANGE -> drawOrange(canvas, d)
+            CatCompanionView.CatSkin.CALICO -> drawCalico(canvas, d)
+            CatCompanionView.CatSkin.SIAMESE -> drawSiamese(canvas, d)
+        }
+    }
+
+    private fun drawOrange(canvas: Canvas, d: Float) {
+        canvas.save()
+        canvas.scale(d, d)
+        buildBodyPath()
+        canvas.clipPath(bodyPath)
+
+        markFillPaint.color = Color.parseColor("#FFD2C2")
+        markPath.reset()
+        markPath.moveTo(-12.2f, -19.2f)
+        markPath.lineTo(-14.0f, -12.2f)
+        markPath.lineTo(-7.6f, -13.5f)
+        markPath.close()
+        canvas.drawPath(markPath, markFillPaint)
+        markPath.reset()
+        markPath.moveTo(12.2f, -19.2f)
+        markPath.lineTo(14.0f, -12.2f)
+        markPath.lineTo(7.6f, -13.5f)
+        markPath.close()
+        canvas.drawPath(markPath, markFillPaint)
+
+        markStrokePaint.color = Color.parseColor("#C96A18")
+        markStrokePaint.strokeWidth = 2.0f
+        canvas.drawLine(0f, -13.5f, 0f, -8.2f, markStrokePaint)
+        canvas.drawLine(-3.6f, -13.2f, -2.8f, -8.8f, markStrokePaint)
+        canvas.drawLine(3.6f, -13.2f, 2.8f, -8.8f, markStrokePaint)
+
+        markFillPaint.color = Color.parseColor("#FFF0D8")
+        tmpRect.set(-9.5f, 6.0f, 9.5f, 17.5f)
+        canvas.drawOval(tmpRect, markFillPaint)
+
+        canvas.restore()
+    }
+
+    private fun drawCalico(canvas: Canvas, d: Float) {
+        canvas.save()
+        canvas.scale(d, d)
+        buildBodyPath()
+        canvas.clipPath(bodyPath)
+
+        markFillPaint.color = Color.parseColor("#F08C3A")
+        tmpRect.set(-23f, -25f, 2.5f, -4.0f)
+        canvas.drawOval(tmpRect, markFillPaint)
+
+        markFillPaint.color = Color.parseColor("#26282E")
+        tmpRect.set(3.0f, -25f, 24f, 3.5f)
+        canvas.drawOval(tmpRect, markFillPaint)
+
+        markFillPaint.color = Color.parseColor("#F08C3A")
+        canvas.drawCircle(13.5f, 12.5f, 6.5f, markFillPaint)
+
+        blushPaint.alpha = 115
+        tmpRect.set(-13.5f, 4.6f, -8.0f, 7.4f)
+        canvas.drawOval(tmpRect, blushPaint)
+        tmpRect.set(8.0f, 4.6f, 13.5f, 7.4f)
+        canvas.drawOval(tmpRect, blushPaint)
+
+        canvas.restore()
+    }
+
+    private fun drawSiamese(canvas: Canvas, d: Float) {
+        canvas.save()
+        canvas.scale(d, d)
+        buildBodyPath()
+        canvas.clipPath(bodyPath)
+
+        markFillPaint.color = Color.parseColor("#473025")
+        tmpRect.set(-22f, -26f, -3.0f, -9.5f)
+        canvas.drawOval(tmpRect, markFillPaint)
+        tmpRect.set(3.0f, -26f, 22f, -9.5f)
+        canvas.drawOval(tmpRect, markFillPaint)
+
+        markFillPaint.color = Color.parseColor("#4A3226")
+        tmpRect.set(-14.0f, -8.0f, 14.0f, 10.5f)
+        canvas.drawOval(tmpRect, markFillPaint)
+
+        canvas.restore()
+    }
+
+    private fun drawWhiskers(canvas: Canvas, d: Float) {
+        whiskerPaint.strokeWidth = 1.05f
+        canvas.save()
+        canvas.scale(d, d)
+        canvas.drawLine(-10.8f, 6.8f, -19.2f, 7.2f, whiskerPaint)
+        canvas.drawLine(-10.8f, 8.7f, -19.8f, 10.1f, whiskerPaint)
+        canvas.drawLine(-10.6f, 10.5f, -18.6f, 13.0f, whiskerPaint)
+        canvas.drawLine(10.8f, 6.8f, 19.2f, 7.2f, whiskerPaint)
+        canvas.drawLine(10.8f, 8.7f, 19.8f, 10.1f, whiskerPaint)
+        canvas.drawLine(10.6f, 10.5f, 18.6f, 13.0f, whiskerPaint)
+        canvas.restore()
+    }
+
+    private fun drawNose(canvas: Canvas, d: Float) {
+        val noseY = 3.0f
+        markPath.reset()
+        markPath.moveTo(-1.2f, noseY)
+        markPath.lineTo(1.2f, noseY)
+        markPath.lineTo(0f, noseY + 1.6f)
+        markPath.close()
+        canvas.save()
+        canvas.scale(d, d)
+        canvas.drawPath(markPath, nosePaint)
+        canvas.restore()
+    }
+
+    private fun drawEyes(
+        canvas: Canvas,
+        d: Float,
+        skin: CatCompanionView.CatSkin,
+        gazeX: Float,
+        gazeY: Float,
+        eyeClosed: Boolean,
+    ) {
+        val eyeOffsetX = 6.8f
+        val eyeY = -1.0f
+        val eyeRx = 5.15f
+        val eyeRy = 5.65f
+        val pupilRx = 2.05f
+        val pupilRy = 3.45f
+        val leftEx = -eyeOffsetX
+        val rightEx = eyeOffsetX
+
+        val maxShiftX = 2.0f
+        val maxShiftY = 1.6f
+        val gx = gazeX * maxShiftX
+        val gy = gazeY * maxShiftY
+
+        canvas.save()
+        canvas.scale(d, d)
+
+        if (eyeClosed) {
+            lidPaint.strokeWidth = 1.45f
+            canvas.drawLine(leftEx - 4.5f, eyeY - 1.4f, leftEx + 4.0f, eyeY + 1.0f, lidPaint)
+            canvas.drawLine(rightEx + 4.5f, eyeY - 1.4f, rightEx - 4.0f, eyeY + 1.0f, lidPaint)
+            canvas.restore()
+            return
+        }
+
+        canvas.save()
+        canvas.rotate(-6f, leftEx, eyeY)
+        tmpRect.set(leftEx - eyeRx, eyeY - eyeRy, leftEx + eyeRx, eyeY + eyeRy)
+        canvas.drawOval(tmpRect, eyeWhitePaint)
+        canvas.restore()
+
+        canvas.save()
+        canvas.rotate(6f, rightEx, eyeY)
+        tmpRect.set(rightEx - eyeRx, eyeY - eyeRy, rightEx + eyeRx, eyeY + eyeRy)
+        canvas.drawOval(tmpRect, eyeWhitePaint)
+        canvas.restore()
+
+        val lpx = leftEx + gx
+        val lpy = eyeY + 0.4f + gy
+        tmpRect.set(lpx - pupilRx, lpy - pupilRy, lpx + pupilRx, lpy + pupilRy)
+        canvas.drawOval(tmpRect, pupilPaint)
+
+        val rpx = rightEx + gx
+        val rpy = eyeY + 0.4f + gy
+        tmpRect.set(rpx - pupilRx, rpy - pupilRy, rpx + pupilRx, rpy + pupilRy)
+        canvas.drawOval(tmpRect, pupilPaint)
+
+        canvas.restore()
+    }
+
+    const val BODY_BOTTOM_Y = 12.2f
+    const val BODY_FLARE_X = 17.6f
+}

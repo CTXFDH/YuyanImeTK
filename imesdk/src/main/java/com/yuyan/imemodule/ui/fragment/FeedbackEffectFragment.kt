@@ -17,6 +17,8 @@ import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
 import com.yuyan.imemodule.R
+import com.yuyan.imemodule.keyboard.CatCompanionView
+import com.yuyan.imemodule.keyboard.CatFaceView
 import com.yuyan.imemodule.prefs.AppPrefs
 import com.yuyan.imemodule.utils.DialogStyleUtils
 import com.yuyan.imemodule.utils.applySettingsSwitch
@@ -377,6 +379,10 @@ class FeedbackEffectFragment : Fragment() {
 
         // ===================== 陪伴猫咪 =====================
         val catEnablePref = AppPrefs.getInstance().internal.companionCatEnable
+        val catSkinPref = AppPrefs.getInstance().internal.companionCatSkin
+        val skinOptions = CatCompanionView.CatSkin.values()
+        fun currentSkin(): CatCompanionView.CatSkin =
+            CatCompanionView.CatSkin.fromId(catSkinPref.getValue())
 
         val catCategoryTitle = textView {
             text = "陪伴猫咪"
@@ -393,10 +399,44 @@ class FeedbackEffectFragment : Fragment() {
             catEnablePref.setValue(isChecked)
         }
 
+        // 种类选择：4 只猫头像直接画在页内，点哪只选哪只，选中态高亮描边
+        val faceViews = ArrayList<CatFaceView>()
+
+        fun refreshSelection() {
+            val cur = currentSkin()
+            faceViews.forEach { fv -> fv.setChecked(fv.tag == cur.id) }
+        }
+
+        val faceSize = dp(64)
+        val skinPicker = horizontalLayout {
+            gravity = Gravity.CENTER
+            skinOptions.forEach { skin ->
+                val face = CatFaceView(requireContext()).apply {
+                    tag = skin.id
+                    setSkin(skin)
+                    tintColor = accentColor
+                    setOnClickListener {
+                        catSkinPref.setValue(skin.id)
+                        refreshSelection()
+                    }
+                }
+                faceViews.add(face)
+                add(face, LinearLayout.LayoutParams(faceSize, faceSize).apply {
+                    marginStart = dp(4)
+                    marginEnd = dp(4)
+                })
+            }
+        }
+        refreshSelection()
+
         val catCardContainer = settingsCard(verticalLayout {
             setPadding(dp(16), dp(4), dp(16), dp(12))
             add(
                 switchRow("陪伴猫咪", "在键盘角落显示一只陪伴猫咪", catSwitch),
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            )
+            add(
+                skinPicker,
                 LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
             )
         })

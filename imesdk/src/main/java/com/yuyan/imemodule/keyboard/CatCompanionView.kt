@@ -2,10 +2,6 @@ package com.yuyan.imemodule.keyboard
 
 import android.content.Context
 import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.Path
-import android.graphics.RectF
 import android.os.SystemClock
 import android.util.AttributeSet
 import android.view.View
@@ -18,15 +14,9 @@ import kotlin.random.Random
 /**
  * 陪伴猫咪浮层：透明覆盖在键盘卡片最上层，不参与点击、不拦截触摸。
  *
- * 造型：纯代码矢量的一只黑猫——斗篷铃铛形身体（含耳尖隆起）、两只下垂豆脚、
- * 大白眼椭圆配深色竖瞳、两侧各三根胡须、小粉鼻。后续再扩展橘/三花/暹罗配色与切换。
- *
- * 动画能力：
- *  - 定时自动眨眼（隔几秒随机闭一次眼）；
- *  - 呼吸起伏（身体围绕中心轻微缩放）；
- *  - 视线跟随最近一次按压方向，抬手一段时间后视线回中。
- *
- * 帧循环：30fps 驱动重绘；偏好关闭时降频省电。位置、大小与多猫切换、彩蛋状态机留到后续迭代。
+ * 造型由 [CatSkinPainter] 按当前皮肤绘制；本类只负责动画状态机：
+ * 定时自动眨眼、呼吸起伏、视线跟随最近按压方向，抬手后视线回中。
+ * 帧循环：30fps 驱动重绘；偏好关闭时降频省电。
  */
 internal class CatCompanionView @JvmOverloads constructor(
     context: Context,
@@ -36,42 +26,7 @@ internal class CatCompanionView @JvmOverloads constructor(
 
     private val prefs = AppPrefs.getInstance().internal
     private val catEnablePref = prefs.companionCatEnable
-
-    // 黑猫配色
-    private val bodyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.FILL
-        color = Color.parseColor("#141518")
-    }
-    private val footPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.FILL
-        color = Color.parseColor("#141518")
-    }
-    private val eyeWhitePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.FILL
-        color = Color.WHITE
-    }
-    private val pupilPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.FILL
-        color = Color.parseColor("#141518")
-    }
-    private val nosePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.FILL
-        color = Color.parseColor("#E8929A")
-    }
-    private val whiskerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeCap = Paint.Cap.ROUND
-        color = Color.parseColor("#B5B9C2")
-    }
-    private val lidPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeCap = Paint.Cap.ROUND
-        color = Color.parseColor("#B5B9C2")
-    }
-
-    private val bodyPath = Path()
-    private val nosePath = Path()
-    private val tmpRect = RectF()
+    private val catSkinPref = prefs.companionCatSkin
 
     /** 闭眼截止时刻（uptimeMillis），眨眼窗口内画闭眼 */
     private var blinkUntil = 0L
@@ -86,8 +41,9 @@ internal class CatCompanionView @JvmOverloads constructor(
     /** 最近一次按压时刻，超时后视线回中 */
     private var lastPressAt = 0L
 
-    /** 偏好切换（开/关）后立刻重绘：猫是常驻显示，不像光效那样要等下一次按键 */
-    private val catPrefListener = ManagedPreference.OnChangeListener<Boolean> { _, _ -> invalidate() }
+    /** 偏好变化后立刻重绘：猫是常驻显示，不像光效那样要等下一次按键 */
+    private val enableListener = ManagedPreference.OnChangeListener<Boolean> { _, _ -> invalidate() }
+    private val skinListener = ManagedPreference.OnChangeListener<String> { _, _ -> invalidate() }
 
     /** 帧循环：开启时 30fps 重绘，关闭时降频等待 */
     private val tick: Runnable = Runnable {
@@ -108,6 +64,8 @@ internal class CatCompanionView @JvmOverloads constructor(
     }
 
     fun isCatOn(): Boolean = catEnablePref.getValue()
+
+    private fun currentSkin(): CatSkin = CatSkin.fromId(catSkinPref.getValue())
 
     /**
      * 手指按下：接住落指坐标，触发一次眨眼，并把视线朝按压方向偏。
@@ -145,13 +103,15 @@ internal class CatCompanionView @JvmOverloads constructor(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        catEnablePref.registerOnChangeListener(catPrefListener)
+        catEnablePref.registerOnChangeListener(enableListener)
+        catSkinPref.registerOnChangeListener(skinListener)
         nextBlinkAt = SystemClock.uptimeMillis() + Random.nextLong(2000, 4000)
         postDelayed(tick, FRAME_INTERVAL_MS)
     }
 
     override fun onDetachedFromWindow() {
-        catEnablePref.unregisterOnChangeListener(catPrefListener)
+        catEnablePref.unregisterOnChangeListener(enableListener)
+        catSkinPref.unregisterOnChangeListener(skinListener)
         removeCallbacks(tick)
         super.onDetachedFromWindow()
     }
@@ -173,7 +133,6 @@ internal class CatCompanionView @JvmOverloads constructor(
             targetDirX = 0f
             targetDirY = 0f
         }
-        // 当前视线向目标方向平滑插值
         lookDirX += (targetDirX - lookDirX) * LOOK_INTERP
         lookDirY += (targetDirY - lookDirY) * LOOK_INTERP
 
@@ -184,17 +143,17 @@ internal class CatCompanionView @JvmOverloads constructor(
         val cx = center.first
         val cy = center.second
 
-        canvas.save()
-        canvas.translate(cx, cy)
-        canvas.scale(breath, breath)
-
-        drawFeet(canvas, density)
-        drawBody(canvas, density)
-        drawWhiskers(canvas, density)
-        drawNose(canvas, density)
-        drawEyes(canvas, density, eyeClosed)
-
-        canvas.restore()
+        CatSkinPainter.drawCat(
+            canvas = canvas,
+            skin = currentSkin(),
+            cx = cx,
+            cy = cy,
+            d = density,
+            gazeX = lookDirX,
+            gazeY = lookDirY,
+            eyeClosed = eyeClosed,
+            scale = breath,
+        )
     }
 
     /** 猫中心坐标（静态，不随呼吸缩放偏移） */
@@ -204,166 +163,56 @@ internal class CatCompanionView @JvmOverloads constructor(
         return cx to cy
     }
 
-    /** 斗篷铃铛形身体：头顶略尖、两侧向上收出耳尖、外弧到底部平沿 */
-    private fun drawBody(canvas: Canvas, d: Float) {
-        val s = 1f
-        val bottomY = BODY_BOTTOM_Y * s
-        val flareX = BODY_FLARE_X * s
+    /** 内置猫皮肤：id 存偏好，displayName 用于设置页回显 */
+    internal enum class CatSkin(
+        val id: String,
+        val displayName: String,
+        val bodyColor: Int,
+        val leftPawColor: Int,
+        val rightPawColor: Int,
+        val eyeWhiteColor: Int,
+        val pupilColor: Int,
+        val whiskerColor: Int,
+        val lidColor: Int,
+    ) {
+        BLACK(
+            id = "black", displayName = "小黑猫",
+            bodyColor = 0xFF141518.toInt(),
+            leftPawColor = 0xFF141518.toInt(), rightPawColor = 0xFF141518.toInt(),
+            eyeWhiteColor = android.graphics.Color.WHITE, pupilColor = 0xFF141518.toInt(),
+            whiskerColor = 0xFFB5B9C2.toInt(), lidColor = 0xFFD8DCE3.toInt(),
+        ),
+        ORANGE(
+            id = "orange", displayName = "大橘猫",
+            bodyColor = 0xFFF59D45.toInt(),
+            leftPawColor = 0xFFF59D45.toInt(), rightPawColor = 0xFFF59D45.toInt(),
+            eyeWhiteColor = android.graphics.Color.WHITE, pupilColor = 0xFF2A1A0E.toInt(),
+            whiskerColor = 0xFF8A4E1A.toInt(), lidColor = 0xFF7A4212.toInt(),
+        ),
+        CALICO(
+            id = "calico", displayName = "三花猫",
+            bodyColor = 0xFFFFFDF9.toInt(),
+            leftPawColor = 0xFFF08C3A.toInt(), rightPawColor = 0xFF23252B.toInt(),
+            eyeWhiteColor = android.graphics.Color.WHITE, pupilColor = 0xFF1E2026.toInt(),
+            whiskerColor = 0xFF656B78.toInt(), lidColor = 0xFF383C46.toInt(),
+        ),
+        SIAMESE(
+            id = "siamese", displayName = "暹罗猫",
+            bodyColor = 0xFFEFE3D2.toInt(),
+            leftPawColor = 0xFF473025.toInt(), rightPawColor = 0xFF473025.toInt(),
+            eyeWhiteColor = 0xFFE6F6FF.toInt(), pupilColor = 0xFF1E6EC7.toInt(),
+            whiskerColor = 0xFFB59E88.toInt(), lidColor = 0xFFD8C7B4.toInt(),
+        );
 
-        bodyPath.reset()
-        bodyPath.moveTo(0f, -12.8f * s)
-        bodyPath.quadTo(5.2f * s, -13.2f * s, 11.6f * s, -21.6f * s)
-        bodyPath.quadTo(13.2f * s, -23.0f * s, 14.0f * s, -20.8f * s)
-        bodyPath.cubicTo(
-            15.2f * s, -14.0f * s,
-            18.6f * s, -5.5f * s,
-            18.2f * s, 2.8f * s
-        )
-        bodyPath.quadTo(17.8f * s, 8.8f * s, 14.6f * s, 11.4f * s)
-        bodyPath.lineTo(flareX, bottomY)
-        bodyPath.lineTo(-flareX, bottomY)
-        bodyPath.lineTo(-14.6f * s, 11.4f * s)
-        bodyPath.quadTo(-17.8f * s, 8.8f * s, -18.2f * s, 2.8f * s)
-        bodyPath.cubicTo(
-            -18.6f * s, -5.5f * s,
-            -15.2f * s, -14.0f * s,
-            -14.0f * s, -20.8f * s
-        )
-        bodyPath.quadTo(-13.2f * s, -23.0f * s, -11.6f * s, -21.6f * s)
-        bodyPath.quadTo(-5.2f * s, -13.2f * s, 0f, -12.8f * s)
-        bodyPath.close()
-
-        // 坐标都是 dp，乘 density 落到像素
-        canvas.save()
-        canvas.scale(d, d)
-        canvas.drawPath(bodyPath, bodyPaint)
-        canvas.restore()
-    }
-
-    /** 两只下垂豆脚，画在身体下层，脚踝被身体底边盖住 */
-    private fun drawFeet(canvas: Canvas, d: Float) {
-        val bottomY = BODY_BOTTOM_Y
-        val footCenterY = bottomY + 4.2f
-        val ankleW = 3.0f
-        val footRx = 4.0f
-        val footRy = 4.6f
-
-        fun drawOneFoot(fx: Float) {
-            // 脚踝
-            bodyPath.reset()
-            bodyPath.moveTo(fx - ankleW * 0.7f, bottomY - 1.2f)
-            bodyPath.lineTo(fx + ankleW * 0.7f, bottomY - 1.2f)
-            bodyPath.lineTo(fx + ankleW * 0.7f, footCenterY)
-            bodyPath.lineTo(fx - ankleW * 0.7f, footCenterY)
-            bodyPath.close()
-
-            canvas.save()
-            canvas.scale(d, d)
-            canvas.drawPath(bodyPath, footPaint)
-            tmpRect.set(fx - footRx, footCenterY - footRy, fx + footRx, footCenterY + footRy)
-            canvas.drawOval(tmpRect, footPaint)
-            canvas.restore()
+        companion object {
+            fun fromId(id: String?): CatSkin = values().firstOrNull { it.id == id } ?: BLACK
         }
-
-        drawOneFoot(-8.6f)
-        drawOneFoot(8.6f)
-    }
-
-    /** 两侧各三根胡须 */
-    private fun drawWhiskers(canvas: Canvas, d: Float) {
-        whiskerPaint.strokeWidth = 1.05f
-        canvas.save()
-        canvas.scale(d, d)
-
-        // 左
-        canvas.drawLine(-10.8f, 6.8f, -19.2f, 7.2f, whiskerPaint)
-        canvas.drawLine(-10.8f, 8.7f, -19.8f, 10.1f, whiskerPaint)
-        canvas.drawLine(-10.6f, 10.5f, -18.6f, 13.0f, whiskerPaint)
-        // 右
-        canvas.drawLine(10.8f, 6.8f, 19.2f, 7.2f, whiskerPaint)
-        canvas.drawLine(10.8f, 8.7f, 19.8f, 10.1f, whiskerPaint)
-        canvas.drawLine(10.6f, 10.5f, 18.6f, 13.0f, whiskerPaint)
-
-        canvas.restore()
-    }
-
-    /** 小粉鼻（倒三角） */
-    private fun drawNose(canvas: Canvas, d: Float) {
-        val noseY = 3.0f
-        nosePath.reset()
-        nosePath.moveTo(-1.2f, noseY)
-        nosePath.lineTo(1.2f, noseY)
-        nosePath.lineTo(0f, noseY + 1.6f)
-        nosePath.close()
-        canvas.save()
-        canvas.scale(d, d)
-        canvas.drawPath(nosePath, nosePaint)
-        canvas.restore()
-    }
-
-    /** 白眼球 + 竖瞳（视线偏移）；闭眼时画两条短弧线 */
-    private fun drawEyes(canvas: Canvas, d: Float, eyeClosed: Boolean) {
-        val eyeOffsetX = 6.8f
-        val eyeY = -1.0f
-        val eyeRx = 5.15f
-        val eyeRy = 5.65f
-        val pupilRx = 2.05f
-        val pupilRy = 3.45f
-        val leftEx = -eyeOffsetX
-        val rightEx = eyeOffsetX
-
-        val maxShiftX = 2.0f
-        val maxShiftY = 1.6f
-        val gx = lookDirX * maxShiftX
-        val gy = lookDirY * maxShiftY
-
-        canvas.save()
-        canvas.scale(d, d)
-
-        if (eyeClosed) {
-            lidPaint.strokeWidth = 1.45f
-            canvas.drawLine(leftEx - 4.5f, eyeY - 1.4f, leftEx + 4.0f, eyeY + 1.0f, lidPaint)
-            canvas.drawLine(rightEx + 4.5f, eyeY - 1.4f, rightEx - 4.0f, eyeY + 1.0f, lidPaint)
-            canvas.restore()
-            return
-        }
-
-        // 左白眼球（外旋 -6°）
-        canvas.save()
-        canvas.rotate(-6f, leftEx, eyeY)
-        tmpRect.set(leftEx - eyeRx, eyeY - eyeRy, leftEx + eyeRx, eyeY + eyeRy)
-        canvas.drawOval(tmpRect, eyeWhitePaint)
-        canvas.restore()
-
-        // 右白眼球（外旋 +6°）
-        canvas.save()
-        canvas.rotate(6f, rightEx, eyeY)
-        tmpRect.set(rightEx - eyeRx, eyeY - eyeRy, rightEx + eyeRx, eyeY + eyeRy)
-        canvas.drawOval(tmpRect, eyeWhitePaint)
-        canvas.restore()
-
-        // 竖瞳
-        val lpx = leftEx + gx
-        val lpy = eyeY + 0.4f + gy
-        tmpRect.set(lpx - pupilRx, lpy - pupilRy, lpx + pupilRx, lpy + pupilRy)
-        canvas.drawOval(tmpRect, pupilPaint)
-
-        val rpx = rightEx + gx
-        val rpy = eyeY + 0.4f + gy
-        tmpRect.set(rpx - pupilRx, rpy - pupilRy, rpx + pupilRx, rpy + pupilRy)
-        canvas.drawOval(tmpRect, pupilPaint)
-
-        canvas.restore()
     }
 
     companion object {
         /** 猫本体边界（dp，原点在中心）：胡须端半宽、耳尖向上距离、脚底向下距离 */
         private const val BODY_HALF_W = 19.8f
         private const val BODY_TOP_H = 23.0f
-        private const val BODY_BOTTOM_H = 16.6f
-        /** 身体底部平沿 Y、底部外扩半宽（dp） */
-        private const val BODY_BOTTOM_Y = 12.2f
-        private const val BODY_FLARE_X = 17.6f
 
         private const val MARGIN_END_DP = 12f
         private const val MARGIN_TOP_DP = 6f

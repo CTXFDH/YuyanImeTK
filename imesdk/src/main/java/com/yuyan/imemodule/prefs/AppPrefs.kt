@@ -111,6 +111,7 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
 
         // ===== 陪伴猫咪 =====
         val companionCatEnable = bool("companion_cat_enable", false)  // 是否在键盘上显示陪伴猫咪（默认关，用户手动开）
+        val companionCatSkin = string("companion_cat_skin", "black")  // 猫咪种类：black/orange/calico/siamese
     }
 
     @Suppress("unused")
