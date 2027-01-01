@@ -130,8 +130,7 @@ class ThemePrefs(sharedPreferences: SharedPreferences) :
         100,
         70,
         130,
-        "%",
-        defaultLabel = R.string.system_default
+        "%"
     )
 
     val keyboardFontWeight = int(
