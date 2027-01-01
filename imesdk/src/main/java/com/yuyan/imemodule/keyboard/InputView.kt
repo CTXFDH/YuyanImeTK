@@ -117,6 +117,8 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
     /** 键缝光效：铺满整张键盘卡片的一层光斑（含候选工具栏、顶筛胶囊、按键区、底部横条） */
     private lateinit var mKeyGapGlow: KeyGapGlow
     private lateinit var mKeyGapGlowLayoutParams: RelativeLayout.LayoutParams
+    /** 陪伴猫咪：透明浮层，压在内容层最上层，不拦截触摸 */
+    private var mCatCompanion: CatCompanionView? = null
     // 系统注入的 IME 导航栏按钮条（收起键盘 / 切换输入法）及其当前高度
     private var imeNavBarView: View? = null
     private var imeNavBarHeight = 0
@@ -186,6 +188,7 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         }
         initView(context)
         initKeyGapGlow()
+        initCatCompanion()
         mSkbRoot.findViewById<View>(R.id.v_background_blur)?.addOnLayoutChangeListener(backgroundBlurLayoutChangeListener)
         mLlMainKeyboardCard.addOnLayoutChangeListener(backgroundBlurLayoutChangeListener)
         imeGlassBlurWindow?.dispose()
@@ -215,6 +218,21 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         card.addView(mKeyGapGlow, 1, mKeyGapGlowLayoutParams)
     }
 
+    /** 陪伴猫咪：透明浮层压在内容层最上层，铺满整张键盘卡片，不拦截触摸 */
+    private fun initCatCompanion() {
+        val card = mLlMainKeyboardCard as? ViewGroup ?: return
+        val cat = CatCompanionView(context)
+        val lp = RelativeLayout.LayoutParams(
+            LayoutParams.MATCH_PARENT,
+            LayoutParams.MATCH_PARENT
+        ).apply {
+            addRule(RelativeLayout.ALIGN_TOP, R.id.ll_foreground_content)
+            addRule(RelativeLayout.ALIGN_BOTTOM, R.id.ll_foreground_content)
+        }
+        card.addView(cat, card.childCount, lp)
+        mCatCompanion = cat
+    }
+
     /** 触摸特效：任何一根手指按下就在落指处点亮光斑（按键区、顶筛胶囊、工具栏都算） */
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         if (::mKeyGapGlow.isInitialized && mKeyGapGlow.isGlowOn()) {
@@ -222,6 +240,16 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
                 MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
                     val index = ev.actionIndex
                     mKeyGapGlow.onPressFrom(this, ev.getX(index), ev.getY(index))
+                }
+            }
+        }
+        mCatCompanion?.let { cat ->
+            if (cat.isCatOn()) {
+                when (ev.actionMasked) {
+                    MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
+                        val index = ev.actionIndex
+                        cat.onPressFrom(this, ev.getX(index), ev.getY(index))
+                    }
                 }
             }
         }

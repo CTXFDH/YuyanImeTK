@@ -108,6 +108,9 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
         val touchGlowDuration = int("touch_glow_duration", 450)        // 持续时间 ms
         // 只需要一个光斑中心色，内圈/外圈/边缘由它按透明度递减推出来（由深到浅）
         val touchGlowColorCenter = int("touch_glow_color_center", 0xCC66D9FF.toInt())
+
+        // ===== 陪伴猫咪 =====
+        val companionCatEnable = bool("companion_cat_enable", false)  // 是否在键盘上显示陪伴猫咪（默认关，用户手动开）
     }
 
     @Suppress("unused")
