@@ -112,6 +112,10 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
         // ===== 陪伴猫咪 =====
         val companionCatEnable = bool("companion_cat_enable", false)  // 是否在键盘上显示陪伴猫咪（默认关，用户手动开）
         val companionCatSkin = string("companion_cat_skin", "black")  // 猫咪种类：black/orange/calico/siamese
+        // 猫咪位置：right=工具栏右侧空地；edge=骑在键盘上边缘（身体露外、双脚垂入键盘内）
+        val companionCatPosition = string("companion_cat_position", "right")
+        // 猫咪水平位置：相对键盘宽度的比例，区间在麦克风与折叠箭头之间；自由停并记住
+        val companionCatPosX = string("companion_cat_pos_x", "0.812")
     }
 
     @Suppress("unused")

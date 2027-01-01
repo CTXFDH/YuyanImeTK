@@ -221,6 +221,8 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
     /** 陪伴猫咪：透明浮层压在内容层最上层，铺满整张键盘卡片，不拦截触摸 */
     private fun initCatCompanion() {
         val card = mLlMainKeyboardCard as? ViewGroup ?: return
+        card.clipChildren = false
+        card.clipToPadding = false
         val cat = CatCompanionView(context)
         val lp = RelativeLayout.LayoutParams(
             LayoutParams.MATCH_PARENT,
@@ -1061,9 +1063,10 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         vBackgroundBlur.outlineProvider = if (shouldClip) cardOutlineProvider else android.view.ViewOutlineProvider.BACKGROUND
         if (shouldClip) vBackgroundBlur.invalidateOutline()
 
-        mLlMainKeyboardCard.clipToOutline = shouldClip
-        mLlMainKeyboardCard.outlineProvider = if (shouldClip) cardOutlineProvider else android.view.ViewOutlineProvider.BACKGROUND
-        if (shouldClip) mLlMainKeyboardCard.invalidateOutline()
+        // 卡片本体不按 outline 裁剪子 View：陪伴猫骑在顶边时头/身体允许露出卡片上缘，
+        // 背景圆角裁剪由 v_background_blur 层负责。
+        mLlMainKeyboardCard.clipToOutline = false
+        mLlMainKeyboardCard.outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
         mSkbRoot.background = null
         vBackgroundBlur.invalidate()
 

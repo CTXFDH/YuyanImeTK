@@ -7,7 +7,10 @@ import android.util.AttributeSet
 import android.view.View
 import com.yuyan.imemodule.prefs.AppPrefs
 import com.yuyan.imemodule.view.preference.ManagedPreference
+import kotlin.math.abs
 import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.sin
 import kotlin.random.Random
 
@@ -27,6 +30,8 @@ internal class CatCompanionView @JvmOverloads constructor(
     private val prefs = AppPrefs.getInstance().internal
     private val catEnablePref = prefs.companionCatEnable
     private val catSkinPref = prefs.companionCatSkin
+    private val catPositionPref = prefs.companionCatPosition
+    private val catPosXPref = prefs.companionCatPosX
 
     /** 闭眼截止时刻（uptimeMillis），眨眼窗口内画闭眼 */
     private var blinkUntil = 0L
@@ -63,6 +68,15 @@ internal class CatCompanionView @JvmOverloads constructor(
     /** 里程碑连击气泡（×30 / ×50 / ×100 …） */
     private val comboPopup = ComboPopup()
 
+    /** 姿态：true=按压挂起态（身体收缩、豆脚收起），false=静态坐姿；blend 0→1 过渡 */
+    private var postureActive = false
+    private var postureBlend = 0f
+    /** 最近一次按键时刻（含退格），超时后由状态机退回坐姿 */
+    private var lastKeyDownMs = 0L
+    /** 最近一次落指在猫本地坐标系下的位置（退格连发时用于保持双臂按住） */
+    private var lastPressPx = 0f
+    private var lastPressPy = 0f
+
     /** 左右两条弹性爪臂：按压时伸向落指位置，停留后收回 */
     private val leftPaw = PawState(isRight = false)
     private val rightPaw = PawState(isRight = true)
@@ -72,6 +86,8 @@ internal class CatCompanionView @JvmOverloads constructor(
     /** 偏好变化后立刻重绘：猫是常驻显示，不像光效那样要等下一次按键 */
     private val enableListener = ManagedPreference.OnChangeListener<Boolean> { _, _ -> invalidate() }
     private val skinListener = ManagedPreference.OnChangeListener<String> { _, _ -> invalidate() }
+    private val positionListener = ManagedPreference.OnChangeListener<String> { _, _ -> invalidate() }
+    private val posXListener = ManagedPreference.OnChangeListener<String> { _, _ -> invalidate() }
 
     /** 帧循环：开启时 30fps 重绘，关闭时降频等待 */
     private val tick: Runnable = Runnable {
@@ -127,25 +143,30 @@ internal class CatCompanionView @JvmOverloads constructor(
             lastPressAt = now
         }
         strikeAndPrint(px, py, cx, cy)
+        lastPressPx = px
+        lastPressPy = py
+        lastKeyDownMs = now
+        postureActive = true
         registerPress(now)
         invalidate()
     }
 
-    /** 选一条爪臂伸向落指位置（忙则换另一条），并在普通按键处撒爪印；密码模式不伸爪 */
+    /** 单爪伸向落指位置：按落指相对猫心选偏好爪，偏好爪忙则换另一条；普通按键处撒爪印；密码模式不伸爪 */
     private fun strikeAndPrint(px: Float, py: Float, cx: Float, cy: Float) {
         if (passwordMode) return
         val d = resources.displayMetrics.density
-        val preferRight = px > cx - 12f * d
-        val chosen = when {
-            preferRight && !rightPaw.isBusy() -> rightPaw
-            !preferRight && !leftPaw.isBusy() -> leftPaw
-            preferRight && !leftPaw.isBusy() -> leftPaw
-            !preferRight && !rightPaw.isBusy() -> rightPaw
-            else -> if (preferRight) rightPaw else leftPaw
-        }
-        val anchorX = cx + if (chosen.isRight) SHOULDER_OFFSET_X * d else -SHOULDER_OFFSET_X * d
-        chosen.strike(px, py, anchorX)
+        val chosen = pickPaw(cx, d, preferRight = px > cx - 12f * d)
+        chosen.strike(px, py, cx + if (chosen.isRight) SHOULDER_OFFSET_X * d else -SHOULDER_OFFSET_X * d)
         spawnPawPrints(px, py, d)
+    }
+
+    /** 选一条爪臂：偏好爪忙则换另一条，双忙则退回偏好爪；与原版单爪调度一致 */
+    private fun pickPaw(cx: Float, d: Float, preferRight: Boolean): PawState = when {
+        preferRight && !rightPaw.isBusy() -> rightPaw
+        !preferRight && !leftPaw.isBusy() -> leftPaw
+        preferRight && !leftPaw.isBusy() -> leftPaw
+        !preferRight && !rightPaw.isBusy() -> rightPaw
+        else -> if (preferRight) rightPaw else leftPaw
     }
 
     /** 撒 1~2 枚爪印：围绕落指上抛后受重力散开，alpha 随生命周期衰减 */
@@ -221,11 +242,19 @@ internal class CatCompanionView @JvmOverloads constructor(
         recentPresses.clear()
         sweatDrops.forEach { it.active = false }
         pawPrints.forEach { it.active = false }
-        leftPaw.reset()
-        rightPaw.reset()
         comboCount = 0
         comboPopup.active = false
-        angryUntil = SystemClock.uptimeMillis() + ANGRY_HOLD_MS
+        val now = SystemClock.uptimeMillis()
+        lastKeyDownMs = now
+        postureActive = true
+        angryUntil = now + ANGRY_HOLD_MS
+        // 退格偏好右爪：单爪重复 strike 到退格位置（连发时维持伸出），偏好爪忙则换另一条；不撒爪印、不抛汗珠
+        val d = resources.displayMetrics.density
+        val cx = computeCenter(d).first
+        if (lastPressPx != 0f || lastPressPy != 0f) {
+            val chosen = pickPaw(cx, d, preferRight = true)
+            chosen.strike(lastPressPx, lastPressPy, cx + if (chosen.isRight) SHOULDER_OFFSET_X * d else -SHOULDER_OFFSET_X * d)
+        }
         invalidate()
     }
 
@@ -233,6 +262,12 @@ internal class CatCompanionView @JvmOverloads constructor(
     fun setPasswordMode(enabled: Boolean) {
         if (passwordMode == enabled) return
         passwordMode = enabled
+        if (enabled) {
+            postureActive = false
+            postureBlend = 0f
+            leftPaw.reset()
+            rightPaw.reset()
+        }
         invalidate()
     }
 
@@ -240,6 +275,8 @@ internal class CatCompanionView @JvmOverloads constructor(
         super.onAttachedToWindow()
         catEnablePref.registerOnChangeListener(enableListener)
         catSkinPref.registerOnChangeListener(skinListener)
+        catPositionPref.registerOnChangeListener(positionListener)
+        catPosXPref.registerOnChangeListener(posXListener)
         nextBlinkAt = SystemClock.uptimeMillis() + Random.nextLong(2000, 4000)
         postDelayed(tick, FRAME_INTERVAL_MS)
     }
@@ -247,6 +284,8 @@ internal class CatCompanionView @JvmOverloads constructor(
     override fun onDetachedFromWindow() {
         catEnablePref.unregisterOnChangeListener(enableListener)
         catSkinPref.unregisterOnChangeListener(skinListener)
+        catPositionPref.unregisterOnChangeListener(positionListener)
+        catPosXPref.unregisterOnChangeListener(posXListener)
         removeCallbacks(tick)
         super.onDetachedFromWindow()
     }
@@ -286,6 +325,22 @@ internal class CatCompanionView @JvmOverloads constructor(
             if (comboPopup.ageMs >= COMBO_POPUP_LIFE_MS) comboPopup.active = false
         }
 
+        // 姿态：挂起超过阈值且双爪都静止，退回坐姿；blend 按 140ms 线性过渡
+        if (postureActive && now - lastKeyDownMs > POSTURE_RETURN_MS && !leftPaw.isAnimating() && !rightPaw.isAnimating()) {
+            postureActive = false
+            targetDirX = 0f
+            targetDirY = 0f
+        }
+        val targetBlend = if (postureActive) 1f else 0f
+        val pstep = dtMs / POSTURE_BLEND_MS
+        if (abs(postureBlend - targetBlend) > 0.005f) {
+            postureBlend = if (postureBlend < targetBlend) min(1f, postureBlend + pstep) else max(0f, postureBlend - pstep)
+        } else {
+            postureBlend = targetBlend
+        }
+        // 坐姿系数：1=坐着带豆脚，0=挂起收起；密码框恒为坐姿
+        val sitScale = if (passwordMode) 1f else (1f - postureBlend)
+
         // 视线回中：超过保持时间没有按压，目标方向归零
         if (now - lastPressAt > LOOK_HOLD_MS) {
             targetDirX = 0f
@@ -319,7 +374,7 @@ internal class CatCompanionView @JvmOverloads constructor(
         // 层级：爪印粒子最底 → 爪臂(身体后) → 猫身体 → 汗珠/气泡最上
         val skin = currentSkin()
         CatSkinPainter.drawPawPrints(canvas, density, pawPrints, skin)
-        CatSkinPainter.drawPaws(canvas, density, leftPaw, rightPaw, skin, cx, cy)
+        CatSkinPainter.drawPaws(canvas, density, leftPaw, rightPaw, skin, cx, cy, postureBlend)
         CatSkinPainter.drawCat(
             canvas = canvas,
             skin = skin,
@@ -332,6 +387,8 @@ internal class CatCompanionView @JvmOverloads constructor(
             angry = angry && !passwordMode,
             coverEyes = passwordMode,
             scale = breath,
+            sitScale = sitScale,
+            isDarkMode = com.yuyan.imemodule.utils.DialogStyleUtils.isDarkUiMode(context),
         )
         CatSkinPainter.drawSweatDrops(canvas, density, sweatDrops, cx, cy)
         CatSkinPainter.drawComboPopup(canvas, density, comboPopup, cx, cy)
@@ -378,10 +435,24 @@ internal class CatCompanionView @JvmOverloads constructor(
         }
     }
 
-    /** 猫中心坐标（静态，不随呼吸缩放偏移） */
+    /** 水平位置比例：骑顶边档全宽可调，栏内档只限麦克风与折叠箭头之间；按当前档位夹紧 */
+    private fun posXRatio(): Float {
+        val v = catPosXPref.getValue().toFloatOrNull() ?: CAT_CENTER_X_RATIO
+        val edge = catPositionPref.getValue() == CatPositionPreviewView.POS_EDGE
+        val (lo, hi) = if (edge) EDGE_X_MIN_RATIO to EDGE_X_MAX_RATIO else X_MIN_RATIO to X_MAX_RATIO
+        return v.coerceIn(lo, hi)
+    }
+
+    /** 猫中心坐标（静态，不随呼吸缩放偏移）；垂直按偏好分两档，水平取记忆比例 */
     private fun computeCenter(density: Float): Pair<Float, Float> {
-        val cx = width - MARGIN_END_DP * density - BODY_HALF_W * density
-        val cy = MARGIN_TOP_DP * density + BODY_TOP_H * density
+        val cx = width * posXRatio()
+        if (catPositionPref.getValue() == CatPositionPreviewView.POS_EDGE) {
+            // 骑在键盘上边缘：身体贴顶边、双脚垂入键盘内
+            val cy = EDGE_TOP_DP * density
+            return cx to cy
+        }
+        // 工具栏右侧空地（麦克风与折叠箭头之间）：整体上移，避开下方整行胶囊按键
+        val cy = (MARGIN_TOP_DP + BODY_TOP_H - INSET_LIFT_DP) * density
         return cx to cy
     }
 
@@ -390,8 +461,12 @@ internal class CatCompanionView @JvmOverloads constructor(
         val id: String,
         val displayName: String,
         val bodyColor: Int,
+        val outlineColor: Int,
+        val needsLightOutline: Boolean,
         val leftPawColor: Int,
         val rightPawColor: Int,
+        val pawPrintPrimary: Int,
+        val pawPrintSecondary: Int,
         val eyeWhiteColor: Int,
         val pupilColor: Int,
         val whiskerColor: Int,
@@ -400,28 +475,36 @@ internal class CatCompanionView @JvmOverloads constructor(
         BLACK(
             id = "black", displayName = "小黑猫",
             bodyColor = 0xFF141518.toInt(),
+            outlineColor = 0xFF3D424F.toInt(), needsLightOutline = false,
             leftPawColor = 0xFF141518.toInt(), rightPawColor = 0xFF141518.toInt(),
+            pawPrintPrimary = 0xFF191A1F.toInt(), pawPrintSecondary = 0xFF191A1F.toInt(),
             eyeWhiteColor = android.graphics.Color.WHITE, pupilColor = 0xFF141518.toInt(),
             whiskerColor = 0xFFB5B9C2.toInt(), lidColor = 0xFFD8DCE3.toInt(),
         ),
         ORANGE(
             id = "orange", displayName = "大橘猫",
             bodyColor = 0xFFF59D45.toInt(),
+            outlineColor = 0xFFC26A1B.toInt(), needsLightOutline = true,
             leftPawColor = 0xFFF59D45.toInt(), rightPawColor = 0xFFF59D45.toInt(),
+            pawPrintPrimary = 0xFFE37D22.toInt(), pawPrintSecondary = 0xFFF59D45.toInt(),
             eyeWhiteColor = android.graphics.Color.WHITE, pupilColor = 0xFF2A1A0E.toInt(),
             whiskerColor = 0xFF8A4E1A.toInt(), lidColor = 0xFF7A4212.toInt(),
         ),
         CALICO(
             id = "calico", displayName = "三花猫",
             bodyColor = 0xFFFFFDF9.toInt(),
+            outlineColor = 0xFF2A2D34.toInt(), needsLightOutline = true,
             leftPawColor = 0xFFF08C3A.toInt(), rightPawColor = 0xFF23252B.toInt(),
+            pawPrintPrimary = 0xFFEC8232.toInt(), pawPrintSecondary = 0xFF2A2D34.toInt(),
             eyeWhiteColor = android.graphics.Color.WHITE, pupilColor = 0xFF1E2026.toInt(),
             whiskerColor = 0xFF656B78.toInt(), lidColor = 0xFF383C46.toInt(),
         ),
         SIAMESE(
             id = "siamese", displayName = "暹罗猫",
             bodyColor = 0xFFEFE3D2.toInt(),
+            outlineColor = 0xFF543A2C.toInt(), needsLightOutline = true,
             leftPawColor = 0xFF473025.toInt(), rightPawColor = 0xFF473025.toInt(),
+            pawPrintPrimary = 0xFF543A2C.toInt(), pawPrintSecondary = 0xFF7A5946.toInt(),
             eyeWhiteColor = 0xFFE6F6FF.toInt(), pupilColor = 0xFF1E6EC7.toInt(),
             whiskerColor = 0xFFB59E88.toInt(), lidColor = 0xFFD8C7B4.toInt(),
         );
@@ -436,8 +519,19 @@ internal class CatCompanionView @JvmOverloads constructor(
         private const val BODY_HALF_W = 19.8f
         private const val BODY_TOP_H = 23.0f
 
-        private const val MARGIN_END_DP = 12f
         private const val MARGIN_TOP_DP = 6f
+        /** 栏内档（麦克风与折叠箭头之间）猫整体上移量（dp）：抬高避开下方整行胶囊按键 */
+        private const val INSET_LIFT_DP = 6f
+        /** 猫中心水平默认比例；栏内档可用区间（麦克风与折叠箭头之间） */
+        private const val CAT_CENTER_X_RATIO = 0.812f
+        private const val X_MIN_RATIO = 0.70f
+        private const val X_MAX_RATIO = 0.885f
+        /** 骑顶边档水平全宽可调（左右留点边距） */
+        private const val EDGE_X_MIN_RATIO = 0.06f
+        private const val EDGE_X_MAX_RATIO = 0.94f
+        /** 骑上边缘位置：中心距卡片顶边距离（dp，负值表示中心在顶边上方）。
+         *  坐姿身体底约 +12.2dp、脚底约 +21dp，中心上移到此值使仅双脚垂入卡内、头身外露。 */
+        private const val EDGE_TOP_DP = -10f
 
         /** 一次眨眼持续时长（ms） */
         private const val BLINK_DURATION_MS = 180L
@@ -485,6 +579,10 @@ internal class CatCompanionView @JvmOverloads constructor(
         private const val PAW_RETRACT_MS = 120f
         /** 爪印粒子池大小 */
         private const val PAW_PRINT_POOL_SIZE = 40
+
+        /** 挂起态停留：最后一次按键超过该时长且双爪静止后退回坐姿；blend 过渡时长（ms） */
+        private const val POSTURE_RETURN_MS = 580L
+        private const val POSTURE_BLEND_MS = 140f
     }
 }
 
@@ -521,7 +619,7 @@ internal class PawState(val isRight: Boolean) {
     var tipX = 0f
     var tipY = 0f
     var anchorX = 0f
-    var whipSign = 1
+    var whipSign: Float = 1f
 
     fun strike(tx: Float, ty: Float, ax: Float) {
         targetX = tx
@@ -529,7 +627,8 @@ internal class PawState(val isRight: Boolean) {
         anchorX = ax
         phase = PawPhase.EXTENDING
         elapsedMs = 0f
-        whipSign = if (Random.nextBoolean()) 1 else -1
+        // 目标在锚点哪一侧，收回时就向反方向甩出，形成自然面条弧
+        whipSign = if (tx < ax) -1f else 1f
     }
 
     fun reset() {

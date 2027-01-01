@@ -19,6 +19,7 @@ import androidx.fragment.app.Fragment
 import com.yuyan.imemodule.R
 import com.yuyan.imemodule.keyboard.CatCompanionView
 import com.yuyan.imemodule.keyboard.CatFaceView
+import com.yuyan.imemodule.keyboard.CatPositionPreviewView
 import com.yuyan.imemodule.prefs.AppPrefs
 import com.yuyan.imemodule.utils.DialogStyleUtils
 import com.yuyan.imemodule.utils.applySettingsSwitch
@@ -380,6 +381,8 @@ class FeedbackEffectFragment : Fragment() {
         // ===================== 陪伴猫咪 =====================
         val catEnablePref = AppPrefs.getInstance().internal.companionCatEnable
         val catSkinPref = AppPrefs.getInstance().internal.companionCatSkin
+        val catPositionPref = AppPrefs.getInstance().internal.companionCatPosition
+        val catPosXPref = AppPrefs.getInstance().internal.companionCatPosX
         val skinOptions = CatCompanionView.CatSkin.values()
         fun currentSkin(): CatCompanionView.CatSkin =
             CatCompanionView.CatSkin.fromId(catSkinPref.getValue())
@@ -402,9 +405,22 @@ class FeedbackEffectFragment : Fragment() {
         // 种类选择：4 只猫头像直接画在页内，点哪只选哪只，选中态高亮描边
         val faceViews = ArrayList<CatFaceView>()
 
+        // 位置预览：模拟工具栏里一只猫可拖拽，水平在麦克风~箭头间自由停并记住，垂直吸附「骑顶边 / 栏内右侧」
+        val positionPreview = CatPositionPreviewView(requireContext()).apply {
+            tintColor = accentColor
+            setSkin(currentSkin())
+            val startX = catPosXPref.getValue().toFloatOrNull() ?: 0.812f
+            setPosition(catPositionPref.getValue(), startX)
+            setOnPositionChanged { pos, x ->
+                catPositionPref.setValue(pos)
+                catPosXPref.setValue(x.toString())
+            }
+        }
+
         fun refreshSelection() {
             val cur = currentSkin()
             faceViews.forEach { fv -> fv.setChecked(fv.tag == cur.id) }
+            positionPreview.setSkin(cur)
         }
 
         val faceSize = dp(64)
@@ -438,6 +454,12 @@ class FeedbackEffectFragment : Fragment() {
             add(
                 skinPicker,
                 LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            )
+            add(
+                positionPreview,
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                    topMargin = dp(14)
+                }
             )
         })
 

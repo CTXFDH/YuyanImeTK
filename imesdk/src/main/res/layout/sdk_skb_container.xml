@@ -4,6 +4,8 @@
     android:id="@+id/inputView"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
+    android:clipChildren="false"
+    android:clipToPadding="false"
     android:layout_alignParentBottom="true">
     <include
         android:id="@+id/ll_skb_holder_layout_left"
@@ -27,6 +29,8 @@
             android:id="@+id/ll_main_keyboard_card"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:clipChildren="false"
+            android:clipToPadding="false"
             android:layout_centerHorizontal="true"
             android:layout_alignParentTop="true">
 
