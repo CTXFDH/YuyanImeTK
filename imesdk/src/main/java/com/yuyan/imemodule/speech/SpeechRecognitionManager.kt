@@ -23,7 +23,14 @@ class SpeechRecognitionManager(private val context: Context) {
         // 语音判定走相对环境底噪的自适应阈值：底噪基线 × 余量系数，floor 为绝对地板，
         // 防止环境安静、基线接近 0 时阈值过低被轻微电流声触发。
         private const val NOISE_FLOOR = 20.0
-        private const val NOISE_MARGIN = 1.5
+        // 余量系数：判定语音的阈值 = 底噪基线 × 该系数；基线只吸收低能量帧，余量可适当放宽，
+        // 让只比底噪高一点的小声语音也能通过开口判定。
+        private const val NOISE_MARGIN = 1.25
+        // 基线只吸收接近底噪的低能量帧：当前帧高于基线该倍数即视为人声/瞬态尖峰，不并入基线，
+        // 避免说话声把底噪基线抬高、后续小声帧被误判成静音/环境音。
+        private const val BASELINE_ACCEPT_FACTOR = 1.25
+        // 底噪基线慢跟随 EMA 系数：越大越稳，越小越能跟上环境底噪漂移。
+        private const val BASELINE_FOLLOW_ALPHA = 0.85
         // 帧间 RMS 平滑系数：越大越跟手，越小越能压住单帧瞬态尖峰。
         private const val RMS_SMOOTH_ALPHA = 0.5
         // 连续语音 / 静音确认帧数：避免单帧瞬态噪声误判开口，或打断静音计时。
@@ -443,9 +450,17 @@ class SpeechRecognitionManager(private val context: Context) {
                         }
                         smoothedRms = RMS_SMOOTH_ALPHA * smoothedRms + (1 - RMS_SMOOTH_ALPHA) * rms
 
-                        // 未开口：基线慢跟随环境漂移；一旦开口，基线冻结，不把说话声算进去。
+                        // 未开口：基线只吸收接近底噪的低能量帧，人声/瞬态尖峰不并入，避免基线被抬高；
+                        // 一旦开口，基线冻结，不再把说话声算进去。
                         if (!speechDetected) {
-                            baselineRms = if (baselineFrames == 0) rms else 0.7 * baselineRms + 0.3 * rms
+                            if (baselineFrames == 0) {
+                                baselineRms = rms
+                            } else if (baselineRms <= NOISE_FLOOR || rms <= baselineRms * BASELINE_ACCEPT_FACTOR) {
+                                // 冷启动：基线还在地板附近时直接跟随，避免卡在 0 起不来；
+                                // 稳态后只吸收接近底噪的低能量帧，人声/尖峰不并入。
+                                baselineRms = BASELINE_FOLLOW_ALPHA * baselineRms +
+                                        (1 - BASELINE_FOLLOW_ALPHA) * rms
+                            }
                             baselineFrames++
                         }
                         val silenceThreshold = kotlin.math.max(NOISE_FLOOR, baselineRms * NOISE_MARGIN)

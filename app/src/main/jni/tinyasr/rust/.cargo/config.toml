@@ -1,0 +1,8 @@
+[target.aarch64-linux-android]
+# 直接用 NDK clang.exe，绕开 .cmd 批处理包装（release LTO 长命令行下引号解析会报错）。
+linker = "C:/Users/wen/AppData/Local/Android/Sdk/ndk/25.1.8937393/toolchains/llvm/prebuilt/windows-x86_64/bin/clang.exe"
+# 上游 libtinyasr.a 是自包含胖静态库，自带一份 Rust std；允许重复定义，保留 cdylib 自身 std 副本。
+rustflags = [
+  "-C", "link-arg=--target=aarch64-linux-android23",
+  "-C", "link-arg=-Wl,--allow-multiple-definition",
+]

@@ -416,50 +416,17 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
 
         val keyboardMnemonic = bool("keyboard_mnemonic_show_enable", false)
 
-        val voiceInputTriggerMode = segmentedList(
-            R.string.voice_input_trigger_mode_title,
+        // 语音触发方式在语音设置页（VoiceSettingsFragment）配置，键盘设置页不再重复展示。
+        val voiceInputTriggerMode = stringLike(
             "voice_input_trigger_mode",
             com.yuyan.imemodule.prefs.behavior.VoiceInputTriggerMode.HOLD_TO_TALK,
             com.yuyan.imemodule.prefs.behavior.VoiceInputTriggerMode,
-            listOf(
-                com.yuyan.imemodule.prefs.behavior.VoiceInputTriggerMode.HOLD_TO_TALK,
-                com.yuyan.imemodule.prefs.behavior.VoiceInputTriggerMode.CLICK_TO_TOGGLE,
-                com.yuyan.imemodule.prefs.behavior.VoiceInputTriggerMode.AUTO_STOP
-            ),
-            listOf(
-                R.string.voice_input_trigger_hold_to_talk,
-                R.string.voice_input_trigger_click_to_toggle,
-                R.string.voice_input_trigger_auto
-            ),
-            chipLabels = listOf(
-                R.string.voice_input_trigger_hold_short,
-                R.string.voice_input_trigger_click_short,
-                R.string.voice_input_trigger_auto_short
-            ),
-            detailInSummary = true
         )
 
-        val toolbarVoiceTriggerMode = segmentedList(
-            R.string.voice_input_trigger_mode_title,
+        val toolbarVoiceTriggerMode = stringLike(
             "toolbar_voice_trigger_mode",
             com.yuyan.imemodule.prefs.behavior.VoiceInputTriggerMode.CLICK_TO_TOGGLE,
             com.yuyan.imemodule.prefs.behavior.VoiceInputTriggerMode,
-            listOf(
-                com.yuyan.imemodule.prefs.behavior.VoiceInputTriggerMode.CLICK_TO_TOGGLE,
-                com.yuyan.imemodule.prefs.behavior.VoiceInputTriggerMode.HOLD_TO_TALK,
-                com.yuyan.imemodule.prefs.behavior.VoiceInputTriggerMode.AUTO_STOP
-            ),
-            listOf(
-                R.string.voice_input_trigger_click_to_toggle,
-                R.string.voice_input_trigger_hold_to_talk,
-                R.string.voice_input_trigger_auto
-            ),
-            chipLabels = listOf(
-                R.string.voice_input_trigger_click_short,
-                R.string.voice_input_trigger_hold_short,
-                R.string.voice_input_trigger_auto_short
-            ),
-            detailInSummary = true
         )
     }
 
