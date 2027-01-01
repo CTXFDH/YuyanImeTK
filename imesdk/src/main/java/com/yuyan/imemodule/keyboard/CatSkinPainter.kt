@@ -6,6 +6,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
+import kotlin.math.hypot
 
 /**
  * 猫咪静态矢量绘制器：键盘浮层 [CatCompanionView] 与设置页猫头像共用，避免两份绘制代码漂移。
@@ -336,6 +337,85 @@ internal object CatSkinPainter {
         canvas.restore()
     }
 
+    /**
+     * 画两条正在动画的弹性爪臂：肩点到落指端点走二次贝塞尔，先描轮廓再盖爪色主线，端点补爪垫。
+     * 只画处于动画中的爪臂；REST 态手臂藏在身体后，不露出避免和底部豆脚混淆。
+     */
+    fun drawPaws(
+        canvas: Canvas,
+        d: Float,
+        leftPaw: PawState,
+        rightPaw: PawState,
+        skin: CatCompanionView.CatSkin,
+        cx: Float,
+        cy: Float,
+    ) {
+        drawOnePaw(canvas, d, leftPaw, skin, cy)
+        drawOnePaw(canvas, d, rightPaw, skin, cy)
+    }
+
+    private fun drawOnePaw(canvas: Canvas, d: Float, paw: PawState, skin: CatCompanionView.CatSkin, cy: Float) {
+        if (!paw.isAnimating()) return
+        val ax = paw.anchorX
+        val ay = cy + PAW_SHOULDER_OFFSET_Y * d
+        val tx = paw.tipX
+        val ty = paw.tipY
+
+        val dx = tx - ax
+        val dy = ty - ay
+        val len = hypot(dx, dy)
+        if (len < 1f) return
+        val nx = -dy / len
+        val ny = dx / len
+        val bend = if (paw.phase == PawPhase.RETRACTING) 4.5f * d else 1.5f * d
+        val cpx = (ax + tx) / 2f + nx * bend * paw.whipSign
+        val cpy = (ay + ty) / 2f + ny * bend * paw.whipSign
+
+        val pawColor = if (paw.isRight) skin.rightPawColor else skin.leftPawColor
+
+        markStrokePaint.strokeCap = Paint.Cap.ROUND
+        markPath.reset()
+        markPath.moveTo(ax, ay)
+        markPath.quadTo(cpx, cpy, tx, ty)
+
+        // 先用闭眼色描一圈轮廓，深色身体上手臂不融成黑团
+        markStrokePaint.color = skin.lidColor
+        markStrokePaint.strokeWidth = 8.5f * d
+        canvas.drawPath(markPath, markStrokePaint)
+        // 再盖爪色主线
+        markStrokePaint.color = pawColor
+        markStrokePaint.strokeWidth = 6.5f * d
+        canvas.drawPath(markPath, markStrokePaint)
+
+        // 端点爪垫
+        markFillPaint.color = pawColor
+        tmpRect.set(tx - 3.4f * d, ty - 3.8f * d, tx + 3.4f * d, ty + 3.8f * d)
+        canvas.drawOval(tmpRect, markFillPaint)
+    }
+
+    /** 画散落的爪印粒子：主垫椭圆 + 四趾圆，颜色取胡须色保证深浅键盘上都可见，alpha 随生命周期衰减 */
+    fun drawPawPrints(canvas: Canvas, d: Float, prints: Array<PawPrintParticle>, skin: CatCompanionView.CatSkin) {
+        markFillPaint.color = skin.whiskerColor
+        for (p in prints) {
+            if (!p.active) continue
+            markFillPaint.alpha = (p.alpha * 225f).toInt().coerceIn(0, 255)
+            canvas.save()
+            canvas.translate(p.x, p.y)
+            canvas.rotate(p.rotationDeg)
+            canvas.scale(d * p.baseScale, d * p.baseScale)
+
+            tmpRect.set(-2.3f, -1.2f, 2.3f, 5.4f)
+            canvas.drawOval(tmpRect, markFillPaint)
+            canvas.drawCircle(-5.8f, -2.2f, 1.85f, markFillPaint)
+            canvas.drawCircle(5.8f, -2.2f, 1.85f, markFillPaint)
+            canvas.drawCircle(-2.2f, -5.2f, 1.95f, markFillPaint)
+            canvas.drawCircle(2.2f, -5.2f, 1.95f, markFillPaint)
+
+            canvas.restore()
+        }
+        markFillPaint.alpha = 255
+    }
+
     private fun drawEyes(
         canvas: Canvas,
         d: Float,
@@ -445,4 +525,7 @@ internal object CatSkinPainter {
 
     const val BODY_BOTTOM_Y = 12.2f
     const val BODY_FLARE_X = 17.6f
+
+    /** 爪臂肩点相对猫中心的纵向偏移（dp） */
+    private const val PAW_SHOULDER_OFFSET_Y = 11.5f
 }

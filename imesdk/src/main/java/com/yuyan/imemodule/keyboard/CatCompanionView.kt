@@ -63,6 +63,12 @@ internal class CatCompanionView @JvmOverloads constructor(
     /** 里程碑连击气泡（×30 / ×50 / ×100 …） */
     private val comboPopup = ComboPopup()
 
+    /** 左右两条弹性爪臂：按压时伸向落指位置，停留后收回 */
+    private val leftPaw = PawState(isRight = false)
+    private val rightPaw = PawState(isRight = true)
+    /** 拍键时散落的爪印粒子池 */
+    private val pawPrints = Array(PAW_PRINT_POOL_SIZE) { PawPrintParticle() }
+
     /** 偏好变化后立刻重绘：猫是常驻显示，不像光效那样要等下一次按键 */
     private val enableListener = ManagedPreference.OnChangeListener<Boolean> { _, _ -> invalidate() }
     private val skinListener = ManagedPreference.OnChangeListener<String> { _, _ -> invalidate() }
@@ -120,8 +126,49 @@ internal class CatCompanionView @JvmOverloads constructor(
             targetDirY = dy
             lastPressAt = now
         }
+        strikeAndPrint(px, py, cx, cy)
         registerPress(now)
         invalidate()
+    }
+
+    /** 选一条爪臂伸向落指位置（忙则换另一条），并在普通按键处撒爪印；密码模式不伸爪 */
+    private fun strikeAndPrint(px: Float, py: Float, cx: Float, cy: Float) {
+        if (passwordMode) return
+        val d = resources.displayMetrics.density
+        val preferRight = px > cx - 12f * d
+        val chosen = when {
+            preferRight && !rightPaw.isBusy() -> rightPaw
+            !preferRight && !leftPaw.isBusy() -> leftPaw
+            preferRight && !leftPaw.isBusy() -> leftPaw
+            !preferRight && !rightPaw.isBusy() -> rightPaw
+            else -> if (preferRight) rightPaw else leftPaw
+        }
+        val anchorX = cx + if (chosen.isRight) SHOULDER_OFFSET_X * d else -SHOULDER_OFFSET_X * d
+        chosen.strike(px, py, anchorX)
+        spawnPawPrints(px, py, d)
+    }
+
+    /** 撒 1~2 枚爪印：围绕落指上抛后受重力散开，alpha 随生命周期衰减 */
+    private fun spawnPawPrints(px: Float, py: Float, d: Float) {
+        val count = if (Random.nextFloat() < 0.55f) 2 else 1
+        var spawned = 0
+        for (p in pawPrints) {
+            if (p.active) continue
+            p.active = true
+            p.x = px + (Random.nextFloat() * 24f - 12f) * d
+            p.y = py - (Random.nextFloat() * 10f + 4f) * d
+            p.vx = (Random.nextFloat() * 110f - 55f) * d
+            p.vy = -(Random.nextFloat() * 82f + 55f) * d
+            p.gravity = 330f * d
+            p.ageMs = 0f
+            p.lifeMs = 560f + Random.nextFloat() * 180f
+            p.baseScale = 0.56f + Random.nextFloat() * 0.30f
+            p.rotationDeg = Random.nextFloat() * 44f - 22f
+            p.angularVel = Random.nextFloat() * 70f - 35f
+            p.alpha = 1f
+            spawned++
+            if (spawned >= count) break
+        }
     }
 
     /** 记录一次普通打字按压；窗口内达到连击数后，按固定节奏向头两侧交替抛出汗珠；累计连击到里程碑弹气泡 */
@@ -173,6 +220,9 @@ internal class CatCompanionView @JvmOverloads constructor(
         if (!isCatOn()) return
         recentPresses.clear()
         sweatDrops.forEach { it.active = false }
+        pawPrints.forEach { it.active = false }
+        leftPaw.reset()
+        rightPaw.reset()
         comboCount = 0
         comboPopup.active = false
         angryUntil = SystemClock.uptimeMillis() + ANGRY_HOLD_MS
@@ -251,9 +301,28 @@ internal class CatCompanionView @JvmOverloads constructor(
         val cx = center.first
         val cy = center.second
 
+        // 推进两条爪臂的伸出/停留/收回状态机，以及爪印粒子的抛物线
+        updatePaw(leftPaw, dtMs, dtSec, density, cx, cy)
+        updatePaw(rightPaw, dtMs, dtSec, density, cx, cy)
+        for (p in pawPrints) {
+            if (!p.active) continue
+            p.ageMs += dtMs
+            if (p.ageMs >= p.lifeMs) { p.active = false; continue }
+            p.vy += p.gravity * dtSec
+            p.x += p.vx * dtSec
+            p.y += p.vy * dtSec
+            p.rotationDeg += p.angularVel * dtSec
+            val pt = p.ageMs / p.lifeMs
+            p.alpha = (1f - pt * pt).coerceIn(0f, 1f)
+        }
+
+        // 层级：爪印粒子最底 → 爪臂(身体后) → 猫身体 → 汗珠/气泡最上
+        val skin = currentSkin()
+        CatSkinPainter.drawPawPrints(canvas, density, pawPrints, skin)
+        CatSkinPainter.drawPaws(canvas, density, leftPaw, rightPaw, skin, cx, cy)
         CatSkinPainter.drawCat(
             canvas = canvas,
-            skin = currentSkin(),
+            skin = skin,
             cx = cx,
             cy = cy,
             d = density,
@@ -266,6 +335,47 @@ internal class CatCompanionView @JvmOverloads constructor(
         )
         CatSkinPainter.drawSweatDrops(canvas, density, sweatDrops, cx, cy)
         CatSkinPainter.drawComboPopup(canvas, density, comboPopup, cx, cy)
+    }
+
+    /** 推进单条爪臂状态机：伸出(easeOut) → 停留 → 收回(easeInOut)，端点 px 为 View 本地坐标 */
+    private fun updatePaw(paw: PawState, dtMs: Float, dtSec: Float, d: Float, cx: Float, cy: Float) {
+        val anchorX = cx + if (paw.isRight) SHOULDER_OFFSET_X * d else -SHOULDER_OFFSET_X * d
+        val anchorY = cy + SHOULDER_OFFSET_Y * d
+        val restX = anchorX
+        val restY = anchorY + HANG_PAW_LENGTH * d
+        if (paw.phase == PawPhase.REST) {
+            paw.tipX = restX
+            paw.tipY = restY
+            return
+        }
+        paw.elapsedMs += dtMs
+        when (paw.phase) {
+            PawPhase.EXTENDING -> {
+                val t = (paw.elapsedMs / PAW_EXTEND_MS).coerceIn(0f, 1f)
+                val eased = 1f - (1f - t) * (1f - t)
+                paw.tipX = restX + (paw.targetX - restX) * eased
+                paw.tipY = restY + (paw.targetY - restY) * eased
+                if (t >= 1f) { paw.phase = PawPhase.HOLDING; paw.elapsedMs = 0f }
+            }
+            PawPhase.HOLDING -> {
+                paw.tipX = paw.targetX
+                paw.tipY = paw.targetY
+                if (paw.elapsedMs >= PAW_HOLD_MS) { paw.phase = PawPhase.RETRACTING; paw.elapsedMs = 0f }
+            }
+            PawPhase.RETRACTING -> {
+                val t = (paw.elapsedMs / PAW_RETRACT_MS).coerceIn(0f, 1f)
+                val eased = t * t * (3f - 2f * t)
+                paw.tipX = paw.targetX + (restX - paw.targetX) * eased
+                paw.tipY = paw.targetY + (restY - paw.targetY) * eased
+                if (t >= 1f) {
+                    paw.phase = PawPhase.REST
+                    paw.elapsedMs = 0f
+                    paw.tipX = restX
+                    paw.tipY = restY
+                }
+            }
+            PawPhase.REST -> Unit
+        }
     }
 
     /** 猫中心坐标（静态，不随呼吸缩放偏移） */
@@ -364,6 +474,17 @@ internal class CatCompanionView @JvmOverloads constructor(
         /** 视线：按压后保持时间、回中插值系数 */
         private const val LOOK_HOLD_MS = 1500L
         private const val LOOK_INTERP = 0.18f
+
+        /** 爪臂：肩点相对猫中心的横向/纵向偏移、静止下垂长度（dp） */
+        private const val SHOULDER_OFFSET_X = 8.8f
+        private const val SHOULDER_OFFSET_Y = 11.5f
+        private const val HANG_PAW_LENGTH = 27.5f
+        /** 爪臂阶段时长：伸出、停留、收回（ms） */
+        private const val PAW_EXTEND_MS = 38f
+        private const val PAW_HOLD_MS = 26f
+        private const val PAW_RETRACT_MS = 120f
+        /** 爪印粒子池大小 */
+        private const val PAW_PRINT_POOL_SIZE = 40
     }
 }
 
@@ -387,3 +508,51 @@ internal data class ComboPopup(
     var ageMs: Float = 0f,
     var lifeMs: Float = 900f,
 )
+
+/** 爪臂状态：静止下垂 → 伸出 → 停留 → 收回 */
+internal enum class PawPhase { REST, EXTENDING, HOLDING, RETRACTING }
+
+/** 一条弹性爪臂：端点 tipX/tipY 为 View 本地 px；忙时另一爪可并发 */
+internal class PawState(val isRight: Boolean) {
+    var phase: PawPhase = PawPhase.REST
+    var elapsedMs = 0f
+    var targetX = 0f
+    var targetY = 0f
+    var tipX = 0f
+    var tipY = 0f
+    var anchorX = 0f
+    var whipSign = 1
+
+    fun strike(tx: Float, ty: Float, ax: Float) {
+        targetX = tx
+        targetY = ty
+        anchorX = ax
+        phase = PawPhase.EXTENDING
+        elapsedMs = 0f
+        whipSign = if (Random.nextBoolean()) 1 else -1
+    }
+
+    fun reset() {
+        phase = PawPhase.REST
+        elapsedMs = 0f
+    }
+
+    fun isBusy() = phase == PawPhase.EXTENDING || phase == PawPhase.HOLDING
+    fun isAnimating() = phase != PawPhase.REST
+}
+
+/** 一枚爪印粒子：坐标/速度以 px 为单位，相对 View 本地；alpha 随生命周期衰减 */
+internal class PawPrintParticle {
+    var active = false
+    var x = 0f
+    var y = 0f
+    var vx = 0f
+    var vy = 0f
+    var gravity = 0f
+    var ageMs = 0f
+    var lifeMs = 650f
+    var baseScale = 1f
+    var rotationDeg = 0f
+    var angularVel = 0f
+    var alpha = 1f
+}
