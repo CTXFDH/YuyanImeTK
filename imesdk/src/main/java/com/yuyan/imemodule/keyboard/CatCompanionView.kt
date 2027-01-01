@@ -41,6 +41,9 @@ internal class CatCompanionView @JvmOverloads constructor(
     /** 最近一次按压时刻，超时后视线回中 */
     private var lastPressAt = 0L
 
+    /** 生气表情截止时刻（退格触发），超时后恢复常态 */
+    private var angryUntil = 0L
+
     /** 偏好变化后立刻重绘：猫是常驻显示，不像光效那样要等下一次按键 */
     private val enableListener = ManagedPreference.OnChangeListener<Boolean> { _, _ -> invalidate() }
     private val skinListener = ManagedPreference.OnChangeListener<String> { _, _ -> invalidate() }
@@ -101,6 +104,13 @@ internal class CatCompanionView @JvmOverloads constructor(
         invalidate()
     }
 
+    /** 退格键（含长按连发）：切到生气表情，停按一小段时间后由状态机恢复常态 */
+    fun onDeleteKey() {
+        if (!isCatOn()) return
+        angryUntil = SystemClock.uptimeMillis() + ANGRY_HOLD_MS
+        invalidate()
+    }
+
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         catEnablePref.registerOnChangeListener(enableListener)
@@ -127,6 +137,7 @@ internal class CatCompanionView @JvmOverloads constructor(
             nextBlinkAt = now + Random.nextLong(BLINK_MIN_MS, BLINK_MAX_MS)
         }
         val eyeClosed = now < blinkUntil
+        val angry = now < angryUntil
 
         // 视线回中：超过保持时间没有按压，目标方向归零
         if (now - lastPressAt > LOOK_HOLD_MS) {
@@ -151,7 +162,8 @@ internal class CatCompanionView @JvmOverloads constructor(
             d = density,
             gazeX = lookDirX,
             gazeY = lookDirY,
-            eyeClosed = eyeClosed,
+            eyeClosed = eyeClosed && !angry,
+            angry = angry,
             scale = breath,
         )
     }
@@ -222,6 +234,9 @@ internal class CatCompanionView @JvmOverloads constructor(
         /** 自动眨眼间隔随机范围（ms） */
         private const val BLINK_MIN_MS = 3000L
         private const val BLINK_MAX_MS = 6000L
+
+        /** 退格生气表情保持时长（ms），停按后恢复常态 */
+        private const val ANGRY_HOLD_MS = 230L
 
         /** 帧循环间隔：开启 30fps，关闭降频省电 */
         private const val FRAME_INTERVAL_MS = 33L

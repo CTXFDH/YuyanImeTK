@@ -45,7 +45,8 @@ internal object CatSkinPainter {
     /**
      * 在 [cx, cy]（像素）处画一只猫。
      *
-     * @param d 密度（dp→px）；[gazeX]/[gazeY] 视线方向 -1~1；[eyeClosed] 是否闭眼；[scale] 整体缩放。
+     * @param d 密度（dp→px）；[gazeX]/[gazeY] 视线方向 -1~1；[eyeClosed] 是否闭眼；
+     * @param angry 生气表情（退格时）：怒眉 + 下弯眯眼缝，不画大眼竖瞳；[scale] 整体缩放。
      */
     fun drawCat(
         canvas: Canvas,
@@ -56,6 +57,7 @@ internal object CatSkinPainter {
         gazeX: Float = 0f,
         gazeY: Float = 0f,
         eyeClosed: Boolean = false,
+        angry: Boolean = false,
         scale: Float = 1f,
     ) {
         applyColors(skin)
@@ -69,7 +71,7 @@ internal object CatSkinPainter {
         drawMarkings(canvas, d, skin)
         drawWhiskers(canvas, d)
         drawNose(canvas, d)
-        drawEyes(canvas, d, skin, gazeX, gazeY, eyeClosed)
+        drawEyes(canvas, d, skin, gazeX, gazeY, eyeClosed, angry)
 
         canvas.restore()
     }
@@ -256,6 +258,7 @@ internal object CatSkinPainter {
         gazeX: Float,
         gazeY: Float,
         eyeClosed: Boolean,
+        angry: Boolean,
     ) {
         val eyeOffsetX = 6.8f
         val eyeY = -1.0f
@@ -278,6 +281,23 @@ internal object CatSkinPainter {
             lidPaint.strokeWidth = 1.45f
             canvas.drawLine(leftEx - 4.5f, eyeY - 1.4f, leftEx + 4.0f, eyeY + 1.0f, lidPaint)
             canvas.drawLine(rightEx + 4.5f, eyeY - 1.4f, rightEx - 4.0f, eyeY + 1.0f, lidPaint)
+            canvas.restore()
+            return
+        }
+
+        if (angry) {
+            // 怒眉：内侧低、外侧高的两条斜线；下弯半月形眯眼缝。用 lidColor，深色身体上也可见
+            lidPaint.strokeWidth = 1.8f
+            canvas.drawLine(-3.2f, -3.6f, -8.8f, -5.8f, lidPaint)
+            canvas.drawLine(3.2f, -3.6f, 8.8f, -5.8f, lidPaint)
+            markPath.reset()
+            markPath.moveTo(-3.6f, -0.2f)
+            markPath.quadTo(-6.8f, 1.6f, -9.6f, -0.2f)
+            canvas.drawPath(markPath, lidPaint)
+            markPath.reset()
+            markPath.moveTo(3.6f, -0.2f)
+            markPath.quadTo(6.8f, 1.6f, 9.6f, -0.2f)
+            canvas.drawPath(markPath, lidPaint)
             canvas.restore()
             return
         }

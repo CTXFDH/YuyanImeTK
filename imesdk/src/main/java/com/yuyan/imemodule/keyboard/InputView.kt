@@ -1479,6 +1479,7 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
 
     private fun responseKeyEventInner(sKey: SoftKey) {
         val keyCode = sKey.code
+        if (keyCode == KeyEvent.KEYCODE_DEL) mCatCompanion?.onDeleteKey()
         if (keyCode == KeyEvent.KEYCODE_SPACE || sKey.label == "cn" || sKey.label == "En" || sKey.labelSmall == "cn" || sKey.labelSmall == "En") {
             val metaState = InputModeSwitcher.mToggleStates.modifiers
             processKeyUp(KeyEvent(0, 0, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_SPACE, 0, metaState, 0, 0, KeyEvent.FLAG_SOFT_KEYBOARD))
