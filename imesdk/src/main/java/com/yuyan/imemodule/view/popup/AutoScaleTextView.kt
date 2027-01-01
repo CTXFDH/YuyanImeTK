@@ -66,12 +66,20 @@ class AutoScaleTextView @JvmOverloads constructor(context: Context?, attributeSe
         val widthSize = MeasureSpec.getSize(widthMeasureSpec)
         val heightMode = MeasureSpec.getMode(heightMeasureSpec)
         val heightSize = MeasureSpec.getSize(heightMeasureSpec)
-        val width = measureTextBounds().width() + paddingLeft + paddingRight
+        val contentWidth = measureTextBounds().width() + paddingLeft + paddingRight
         val height = ceil(fontMetrics.bottom - fontMetrics.top + paddingTop + paddingBottom).toInt()
         val maxHeight = if (maxHeight >= 0) maxHeight else Int.MAX_VALUE
         val maxWidth = if (maxWidth >= 0) maxWidth else Int.MAX_VALUE
+        // layout_width=match_parent 时，即使父级给的是 AT_MOST 规格也要撑满父级宽度；
+        // 否则竖排侧栏里 TextView 会退回文字宽度并贴左，符号看起来偏在格子左边。
+        val matchParentWidth = layoutParams?.width == android.view.ViewGroup.LayoutParams.MATCH_PARENT
+        val resolvedWidth = when (widthMode) {
+            MeasureSpec.EXACTLY -> widthSize
+            MeasureSpec.AT_MOST -> if (matchParentWidth) widthSize else min(contentWidth, widthSize)
+            else -> contentWidth
+        }
         setMeasuredDimension(
-            measure(widthMode, widthSize, min(max(width, minimumWidth), maxWidth)),
+            min(max(resolvedWidth, minimumWidth), maxWidth),
             measure(heightMode, heightSize, min(max(height, minimumHeight), maxHeight))
         )
     }

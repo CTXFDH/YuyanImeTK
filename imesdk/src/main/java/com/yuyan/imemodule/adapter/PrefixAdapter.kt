@@ -235,8 +235,13 @@ class PrefixAdapter(
             val isHorizontal = rv?.layoutManager?.canScrollHorizontally() == true
             val density = holder.itemView.context.resources.displayMetrics.density
             val isSelected = position == selectedIndex
-            val isLx17 = com.yuyan.imemodule.manager.InputModeSwitcher.skbLayout == com.yuyan.imemodule.manager.InputModeSwitcher.MASK_SKB_LAYOUT_LX17
-            val isQwertyPinyin = com.yuyan.imemodule.manager.InputModeSwitcher.skbLayout == com.yuyan.imemodule.manager.InputModeSwitcher.MASK_SKB_LAYOUT_QWERTY_PINYIN
+            // 客制化预览页切换布局只是改预览本地状态，不会写回全局 InputModeSwitcher；
+            // 这里必须以 layoutModeProvider 给的预览布局为准，不能读全局 skbLayout，
+            // 否则预览切到中文9键而全局仍是乱序17时，竖排侧栏会被误判成顶筛胶囊、宽度被压窄、符号贴左。
+            val previewLayout = layoutModeProvider?.invoke()
+                ?: com.yuyan.imemodule.manager.InputModeSwitcher.skbLayout
+            val isLx17 = previewLayout == com.yuyan.imemodule.manager.InputModeSwitcher.MASK_SKB_LAYOUT_LX17
+            val isQwertyPinyin = previewLayout == com.yuyan.imemodule.manager.InputModeSwitcher.MASK_SKB_LAYOUT_QWERTY_PINYIN
             val prefixMode = com.yuyan.imemodule.prefs.AppPrefs.getInstance().keyboardSetting.lx17PrefixMode.getValue()
             val isStrokeFilterEnabled = com.yuyan.imemodule.prefs.AppPrefs.getInstance().keyboardSetting.filterMode.getValue() == com.yuyan.imemodule.prefs.behavior.FilterMode.STROKE
             val label = mDatas[position]
@@ -332,7 +337,24 @@ class PrefixAdapter(
                 }
                 holder.tvSymbolType.setPadding(0, 0, 0, 0)
                 holder.tvSymbolType.gravity = Gravity.CENTER
-                holder.tvSymbolType.background = null
+                // 竖排侧边栏同样支持逐格自定义底色：客制化里给某一格设的颜色要在这一格生效，
+                // 否则选是能选中，但改完颜色在竖排上看不出来（主题 sideSymbolColors 作兜底）。
+                val ctxV = holder.itemView.context
+                val layoutKeyV = com.yuyan.imemodule.manager.SlideUpSymbolManager.getLayoutKey(
+                    layoutModeProvider?.invoke()
+                        ?: com.yuyan.imemodule.manager.InputModeSwitcher.skbLayout
+                )
+                val customColorV = com.yuyan.imemodule.manager.SingleKeyColorManager
+                    .getSideSymbolColorBySlot(ctxV, layoutKeyV, position)
+                    ?: com.yuyan.imemodule.data.theme.parseThemeColorHex(
+                        theme.sideSymbolColors.getOrNull(position)
+                    )
+                if (customColorV != null) {
+                    capsuleFillColor = applyKeyAlpha(customColorV)
+                    holder.tvSymbolType.background = roundRectFill(capsuleFillColor!!, 8f * density)
+                } else {
+                    holder.tvSymbolType.background = null
+                }
             }
             holder.tvSymbolType.setText(sbc2dbcCase(label))
             // 文字色也只用常态色：常亮/加粗会让「松手恢复」看起来失败

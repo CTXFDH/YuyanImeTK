@@ -93,6 +93,7 @@ class KeyboardPreviewView(context: Context) : RelativeLayout(context) {
     private var downX = 0f
     private var downY = 0f
     private var downSoftKey: SoftKey? = null
+    private var lastColumnHeight = -1
     private val handler = Handler(Looper.getMainLooper())
     private var longPressRunnable: Runnable? = null
 
@@ -533,7 +534,10 @@ class KeyboardPreviewView(context: Context) : RelativeLayout(context) {
                     // 拿一套布局的矩形去摆另一套的符号栏，符号就会跑到行与行之间、或者被裁掉半截。
                     val gridKeys = softKeyboard.mKeyRows.flatten().filter { it.mRight > 0 && it.mBottom > 0 }
                     val gridTop = gridKeys.minOfOrNull { it.mTop } ?: 0
-                    val gridBottom = gridKeys.maxOfOrNull { it.mBottom } ?: instance.skbHeight
+                    // 底部基准优先取 LEFT_SYMBOL 占位键的下沿：它只覆盖上三行，底行「符号」键另占一格；
+                    // 若按整网最低行（含底行）下沿算，5 格符号会被压到底行区域，第 5 个被底行按键挡住。
+                    val gridBottom = softKeySymbolHolder?.mBottom?.takeIf { it > 0 }
+                        ?: gridKeys.maxOfOrNull { it.mBottom } ?: instance.skbHeight
                     val topRowRight = gridKeys.filter { it.mTop == gridTop }.minOfOrNull { it.mRight } ?: 0
                     val colTopMargin = gridTop + softKeyboard.keyYMargin
                     val colBottomMargin = (instance.skbHeight - gridBottom + softKeyboard.keyYMargin).coerceAtLeast(0)
@@ -668,6 +672,13 @@ class KeyboardPreviewView(context: Context) : RelativeLayout(context) {
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         if (!isInteractiveMode && ev.actionMasked == MotionEvent.ACTION_UP) {
             if (selectSideSymbolFromKeyboard(this, ev.x, ev.y)) {
+                return true
+            }
+            // 竖排侧栏 RecyclerView 覆盖了底行符号键，DOWN 被 rv 截留，UP 到不了键盘监听；
+            // 这里直接按键盘视图坐标命中并选中，避免被侧栏盖住的按键点不动、改不了色。
+            val tk = textKeyboard
+            if (tk != null) {
+                handleTapKey((ev.x - tk.left).toInt(), (ev.y - tk.top).toInt())
                 return true
             }
         }
@@ -842,6 +853,27 @@ class KeyboardPreviewView(context: Context) : RelativeLayout(context) {
         return true
     }
 
+    /**
+     * 单选模式下点选普通按键：按相对键盘视图的坐标 mapToKey，命中后选中并回调。
+     * 抽出复用：键盘自己的 OnTouchListener 命中，以及容器层 dispatchTouchEvent 截胡（竖排
+     * 侧栏 RecyclerView 覆盖了底行符号键、DOWN 被 rv 截留，UP 到不了键盘监听）都走这里。
+     */
+    private fun handleTapKey(relX: Int, relY: Int) {
+        val keyboardView = textKeyboard ?: return
+        val softKeyboard = keyboardView.getSoftKeyboard()
+        val clickedKey = softKeyboard.mapToKey(relX, relY)
+        val selectableColorOnlyKey = clickedKey?.isColorOnlyFunctionKey == true
+        if (clickedKey != null && (!selectSingleMode || selectableColorOnlyKey || isInputKeyForSlideUpSymbol(clickedKey))) {
+            keyboardView.selectedKey = clickedKey
+            keyboardView.invalidate()
+            candidatesBarView?.selectedArea = CandidatesBar.SelectionArea.None
+            candidatesBarView?.invalidate()
+            onKeySelectedListener?.invoke(clickedKey)
+            DevicesUtils.tryPlayKeyDown()
+            DevicesUtils.tryVibrate(keyboardView)
+        }
+    }
+
     private fun setupTouchInteraction(keyboardView: TextKeyboard, softKeyboard: SoftKeyboard) {
         keyboardView.setOnTouchListener { view, event ->
             val x = event.x.toInt()
@@ -855,19 +887,7 @@ class KeyboardPreviewView(context: Context) : RelativeLayout(context) {
                     if (selectSideSymbolFromKeyboard(view, event.x, event.y)) {
                         return@setOnTouchListener true
                     }
-                    val clickedKey = softKeyboard.mapToKey(x, y)
-                    // 分词/符号/123/删除/回车/空格 这几个功能键没有上滑符号，isInputKeyForSlideUpSymbol 会返回 false，
-                    // 以前在单选模式下就被挡掉了（点不动、也没法改色）。它们现在只开放颜色定制，必须可选。
-                    val selectableColorOnlyKey = clickedKey?.isColorOnlyFunctionKey == true
-                    if (clickedKey != null && (!selectSingleMode || selectableColorOnlyKey || isInputKeyForSlideUpSymbol(clickedKey))) {
-                        keyboardView.selectedKey = clickedKey
-                        keyboardView.invalidate()
-                        candidatesBarView?.selectedArea = CandidatesBar.SelectionArea.None
-                        candidatesBarView?.invalidate()
-                        onKeySelectedListener?.invoke(clickedKey)
-                        DevicesUtils.tryPlayKeyDown()
-                        DevicesUtils.tryVibrate(keyboardView)
-                    }
+                    handleTapKey(x, y)
                 }
                 return@setOnTouchListener true
             }
@@ -981,21 +1001,21 @@ class KeyboardPreviewView(context: Context) : RelativeLayout(context) {
         val y = touchY + kbLoc[1] - rvLoc[1]
         if (x < 0 || x > rv.width || y < 0 || y > rv.height) return false
         val adapter = prefixAdapterOf(rv) ?: return false
-        var bestPosition = -1
-        var bestDistance = Float.MAX_VALUE
+        // 必须真正落在某一格的矩形内才算命中侧栏符号；竖排侧栏下方/两侧的空白区域
+        // （底行「符号」键就在侧栏覆盖区下方）要穿透回键盘自己的 mapToKey，
+        // 不能按就近距离把空白处误判成选中了某一格符号。
+        var hitPosition = -1
         for (i in 0 until rv.childCount) {
             val child = rv.getChildAt(i) ?: continue
-            if (child.width <= 0) continue
-            val cx = x.coerceIn(child.left.toFloat(), child.right.toFloat())
-            val cy = y.coerceIn(child.top.toFloat(), child.bottom.toFloat())
-            val distance = (x - cx) * (x - cx) + (y - cy) * (y - cy)
-            if (distance < bestDistance) {
-                bestDistance = distance
-                bestPosition = rv.getChildAdapterPosition(child)
+            if (child.width <= 0 || child.height <= 0) continue
+            if (x >= child.left && x <= child.right && y >= child.top && y <= child.bottom) {
+                hitPosition = rv.getChildAdapterPosition(child)
+                break
             }
         }
-        val label = adapter.labelAt(bestPosition) ?: return false
-        return selectSideSymbol(bestPosition, label)
+        if (hitPosition < 0) return false
+        val label = adapter.labelAt(hitPosition) ?: return false
+        return selectSideSymbol(hitPosition, label)
     }
 
     /** 选中某一格胶囊；只有顶筛那 5 格能单独上色，底筛/竖排返回 false 交给原来的整栏逻辑 */

@@ -88,6 +88,7 @@ open class SoftKey(var code: Int = 0, var label: String = "", var labelSmall: St
             return when (code) {
                 KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_DEL,
                 KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
+                KeyEvent.KEYCODE_CLEAR,
                 InputModeSwitcher.USER_KEYCODE_SYMBOL,
                 InputModeSwitcher.USER_KEYCODE_NUMBER -> true
                 KeyEvent.KEYCODE_APOSTROPHE -> label == "分词" || keyLabel == "Split"
