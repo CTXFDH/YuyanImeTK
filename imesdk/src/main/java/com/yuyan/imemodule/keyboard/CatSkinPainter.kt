@@ -5,6 +5,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import android.graphics.Typeface
 
 /**
  * 猫咪静态矢量绘制器：键盘浮层 [CatCompanionView] 与设置页猫头像共用，避免两份绘制代码漂移。
@@ -40,6 +41,16 @@ internal object CatSkinPainter {
     private val sweatPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
         color = Color.parseColor("#7EC8FF")
+    }
+    private val comboTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#10B981")
+        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        textAlign = Paint.Align.RIGHT
+    }
+    private val comboEchoPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#3BE0A0")
+        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        textAlign = Paint.Align.RIGHT
     }
 
     private val bodyPath = Path()
@@ -282,6 +293,46 @@ internal object CatSkinPainter {
         canvas.save()
         canvas.scale(d, d)
         canvas.drawPath(markPath, nosePaint)
+        canvas.restore()
+    }
+
+    /**
+     * 绘制里程碑连击气泡。位置/生命周期由 [CatCompanionView] 推进，这里做弹性回弹入场、回声放大淡出与收尾淡出。
+     */
+    fun drawComboPopup(canvas: Canvas, d: Float, popup: ComboPopup, cx: Float, cy: Float) {
+        if (!popup.active) return
+        val t = (popup.ageMs / popup.lifeMs).coerceIn(0f, 1f)
+        val headRadiusX = 19.8f
+        val baseX = cx - headRadiusX * d - 8f * d
+        val baseY = cy - 6f * d - 12f * d * t
+
+        // 入场弹性回弹：前段放大过冲，随后稳定到 1
+        val popScale = if (t < 0.18f) {
+            val k = t / 0.18f
+            0.65f + 0.50f * Math.sin(k * Math.PI * 0.65).toFloat()
+        } else 1f
+
+        // 短暂放大上飘的浅色回声
+        if (t < 0.35f) {
+            val echoT = t / 0.35f
+            comboEchoPaint.textSize = 17.5f * d
+            comboEchoPaint.alpha = ((1f - echoT) * 185f).toInt().coerceIn(0, 255)
+            canvas.save()
+            canvas.translate(baseX + 4f * d, baseY - 2f * d - 6f * d * echoT)
+            val es = 1f + 0.25f * echoT
+            canvas.scale(es, es)
+            canvas.drawText(popup.text, 0f, 0f, comboEchoPaint)
+            canvas.restore()
+        }
+
+        comboTextPaint.textSize = 14.5f * d
+        comboTextPaint.alpha = if (t > 0.55f) {
+            ((1f - (t - 0.55f) / 0.45f) * 255f).toInt().coerceIn(0, 255)
+        } else 255
+        canvas.save()
+        canvas.translate(baseX, baseY)
+        canvas.scale(popScale, popScale)
+        canvas.drawText(popup.text, 0f, 0f, comboTextPaint)
         canvas.restore()
     }
 

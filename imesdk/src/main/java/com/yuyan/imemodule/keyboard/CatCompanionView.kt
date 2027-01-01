@@ -57,6 +57,12 @@ internal class CatCompanionView @JvmOverloads constructor(
     private var sweatSideToggle = -1
     private var lastFrameMs = 0L
 
+    /** 累计连击数与最近一次按压时刻；停顿超过阈值后重新从 1 计 */
+    private var comboCount = 0
+    private var lastComboTapMs = 0L
+    /** 里程碑连击气泡（×30 / ×50 / ×100 …） */
+    private val comboPopup = ComboPopup()
+
     /** 偏好变化后立刻重绘：猫是常驻显示，不像光效那样要等下一次按键 */
     private val enableListener = ManagedPreference.OnChangeListener<Boolean> { _, _ -> invalidate() }
     private val skinListener = ManagedPreference.OnChangeListener<String> { _, _ -> invalidate() }
@@ -118,8 +124,13 @@ internal class CatCompanionView @JvmOverloads constructor(
         invalidate()
     }
 
-    /** 记录一次普通打字按压；窗口内达到连击数后，按固定节奏向头两侧交替抛出汗珠 */
+    /** 记录一次普通打字按压；窗口内达到连击数后，按固定节奏向头两侧交替抛出汗珠；累计连击到里程碑弹气泡 */
     private fun registerPress(now: Long) {
+        // 累计连击：停顿超过阈值重新从 1 计，否则累加
+        comboCount = if (now - lastComboTapMs > COMBO_RESET_PAUSE_MS) 1 else comboCount + 1
+        lastComboTapMs = now
+        if (isComboMilestone(comboCount)) showComboPopup(comboCount)
+
         val windowStart = now - COMBO_WINDOW_MS
         while (recentPresses.isNotEmpty() && recentPresses.first() < windowStart) {
             recentPresses.removeFirst()
@@ -129,6 +140,16 @@ internal class CatCompanionView @JvmOverloads constructor(
             spawnSweatDrop(now)
             lastSweatSpawnMs = now
         }
+    }
+
+    /** 里程碑：30 / 50 / 100，以及 100 之后每满 50 */
+    private fun isComboMilestone(count: Int): Boolean =
+        count == 30 || count == 50 || count == 100 || (count > 100 && count % 50 == 0)
+
+    private fun showComboPopup(count: Int) {
+        comboPopup.active = true
+        comboPopup.text = "×$count"
+        comboPopup.ageMs = 0f
     }
 
     /** 生成一颗汗珠：左右交替，从头部侧缘出发，先轻微上抛再受重力下落 */
@@ -147,11 +168,13 @@ internal class CatCompanionView @JvmOverloads constructor(
         drop.scale = 0.85f + Random.nextFloat() * 0.3f
     }
 
-    /** 退格键（含长按连发）：切到生气表情，停按一小段时间后由状态机恢复常态；退格打断连击并清掉在飞汗珠 */
+    /** 退格键（含长按连发）：切到生气表情，停按一小段时间后由状态机恢复常态；退格打断连击并清掉在飞汗珠与气泡 */
     fun onDeleteKey() {
         if (!isCatOn()) return
         recentPresses.clear()
         sweatDrops.forEach { it.active = false }
+        comboCount = 0
+        comboPopup.active = false
         angryUntil = SystemClock.uptimeMillis() + ANGRY_HOLD_MS
         invalidate()
     }
@@ -207,6 +230,12 @@ internal class CatCompanionView @JvmOverloads constructor(
             drop.offY += drop.vy * dtSec
         }
 
+        // 里程碑气泡生命周期：到期关闭
+        if (comboPopup.active) {
+            comboPopup.ageMs += dtMs
+            if (comboPopup.ageMs >= COMBO_POPUP_LIFE_MS) comboPopup.active = false
+        }
+
         // 视线回中：超过保持时间没有按压，目标方向归零
         if (now - lastPressAt > LOOK_HOLD_MS) {
             targetDirX = 0f
@@ -236,6 +265,7 @@ internal class CatCompanionView @JvmOverloads constructor(
             scale = breath,
         )
         CatSkinPainter.drawSweatDrops(canvas, density, sweatDrops, cx, cy)
+        CatSkinPainter.drawComboPopup(canvas, density, comboPopup, cx, cy)
     }
 
     /** 猫中心坐标（静态，不随呼吸缩放偏移） */
@@ -319,6 +349,10 @@ internal class CatCompanionView @JvmOverloads constructor(
         private const val SWEAT_START_OFFSET_DP = 4f
         private const val SWEAT_GRAVITY_DP_S2 = 145f
 
+        /** 连击停顿多久后重新计数（ms）；里程碑气泡存活时长（ms） */
+        private const val COMBO_RESET_PAUSE_MS = 2400L
+        private const val COMBO_POPUP_LIFE_MS = 900f
+
         /** 帧循环间隔：开启 30fps，关闭降频省电 */
         private const val FRAME_INTERVAL_MS = 33L
         private const val SLOW_INTERVAL_MS = 200L
@@ -344,4 +378,12 @@ internal data class SweatDrop(
     var ageMs: Float = 0f,
     var lifeMs: Float = 520f,
     var scale: Float = 1f,
+)
+
+/** 里程碑连击气泡：text 如「×30」，ageMs 为已存活毫秒 */
+internal data class ComboPopup(
+    var active: Boolean = false,
+    var text: String = "",
+    var ageMs: Float = 0f,
+    var lifeMs: Float = 900f,
 )
