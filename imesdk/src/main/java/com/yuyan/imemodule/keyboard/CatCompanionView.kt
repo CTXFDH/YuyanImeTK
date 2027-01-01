@@ -47,6 +47,16 @@ internal class CatCompanionView @JvmOverloads constructor(
     /** 密码输入框模式：双爪捂眼防窥 */
     private var passwordMode = false
 
+    /** 最近普通打字按压时间戳（用于判定连击流汗），退格不计入 */
+    private val recentPresses = ArrayDeque<Long>()
+
+    /** 飞散汗珠对象池：连击时向头两侧交替抛出，受重力走抛物线后淡出 */
+    private val sweatDrops = Array(SWEAT_POOL_SIZE) { SweatDrop() }
+    /** 上一次生成汗珠的时刻、左右交替标记、上一帧时间戳（算帧间隔） */
+    private var lastSweatSpawnMs = 0L
+    private var sweatSideToggle = -1
+    private var lastFrameMs = 0L
+
     /** 偏好变化后立刻重绘：猫是常驻显示，不像光效那样要等下一次按键 */
     private val enableListener = ManagedPreference.OnChangeListener<Boolean> { _, _ -> invalidate() }
     private val skinListener = ManagedPreference.OnChangeListener<String> { _, _ -> invalidate() }
@@ -104,12 +114,44 @@ internal class CatCompanionView @JvmOverloads constructor(
             targetDirY = dy
             lastPressAt = now
         }
+        registerPress(now)
         invalidate()
     }
 
-    /** 退格键（含长按连发）：切到生气表情，停按一小段时间后由状态机恢复常态 */
+    /** 记录一次普通打字按压；窗口内达到连击数后，按固定节奏向头两侧交替抛出汗珠 */
+    private fun registerPress(now: Long) {
+        val windowStart = now - COMBO_WINDOW_MS
+        while (recentPresses.isNotEmpty() && recentPresses.first() < windowStart) {
+            recentPresses.removeFirst()
+        }
+        recentPresses.addLast(now)
+        if (recentPresses.size >= COMBO_MIN_TAPS && now - lastSweatSpawnMs >= SWEAT_SPAWN_INTERVAL_MS) {
+            spawnSweatDrop(now)
+            lastSweatSpawnMs = now
+        }
+    }
+
+    /** 生成一颗汗珠：左右交替，从头部侧缘出发，先轻微上抛再受重力下落 */
+    private fun spawnSweatDrop(now: Long) {
+        val drop = sweatDrops.firstOrNull { !it.active } ?: return
+        sweatSideToggle = -sweatSideToggle
+        val side = sweatSideToggle
+        drop.active = true
+        drop.side = side
+        drop.offX = side * (BODY_HALF_W + SWEAT_START_OFFSET_DP)
+        drop.offY = -6f + Random.nextFloat() * 6f
+        drop.vx = side * (16f + Random.nextFloat() * 10f)
+        drop.vy = -14f
+        drop.ageMs = 0f
+        drop.lifeMs = 480f + Random.nextFloat() * 140f
+        drop.scale = 0.85f + Random.nextFloat() * 0.3f
+    }
+
+    /** 退格键（含长按连发）：切到生气表情，停按一小段时间后由状态机恢复常态；退格打断连击并清掉在飞汗珠 */
     fun onDeleteKey() {
         if (!isCatOn()) return
+        recentPresses.clear()
+        sweatDrops.forEach { it.active = false }
         angryUntil = SystemClock.uptimeMillis() + ANGRY_HOLD_MS
         invalidate()
     }
@@ -149,6 +191,22 @@ internal class CatCompanionView @JvmOverloads constructor(
         val eyeClosed = now < blinkUntil
         val angry = now < angryUntil
 
+        // 帧间隔（首帧为 0，上限 50ms 防掉帧后跳变），推进在飞汗珠的抛物线运动
+        val dtMs = if (lastFrameMs == 0L) 0f else (now - lastFrameMs).coerceIn(0L, 50L).toFloat()
+        lastFrameMs = now
+        val dtSec = dtMs / 1000f
+        for (drop in sweatDrops) {
+            if (!drop.active) continue
+            drop.ageMs += dtMs
+            if (drop.ageMs >= drop.lifeMs) {
+                drop.active = false
+                continue
+            }
+            drop.vy += SWEAT_GRAVITY_DP_S2 * dtSec
+            drop.offX += drop.vx * dtSec
+            drop.offY += drop.vy * dtSec
+        }
+
         // 视线回中：超过保持时间没有按压，目标方向归零
         if (now - lastPressAt > LOOK_HOLD_MS) {
             targetDirX = 0f
@@ -177,6 +235,7 @@ internal class CatCompanionView @JvmOverloads constructor(
             coverEyes = passwordMode,
             scale = breath,
         )
+        CatSkinPainter.drawSweatDrops(canvas, density, sweatDrops, cx, cy)
     }
 
     /** 猫中心坐标（静态，不随呼吸缩放偏移） */
@@ -249,6 +308,17 @@ internal class CatCompanionView @JvmOverloads constructor(
         /** 退格生气表情保持时长（ms），停按后恢复常态 */
         private const val ANGRY_HOLD_MS = 230L
 
+        /** 连击判定：窗口时长（ms）与窗口内最少按压次数 */
+        private const val COMBO_WINDOW_MS = 1400L
+        private const val COMBO_MIN_TAPS = 5
+
+        /** 汗珠对象池大小；连击时两颗汗珠之间的生成间隔（ms） */
+        private const val SWEAT_POOL_SIZE = 6
+        private const val SWEAT_SPAWN_INTERVAL_MS = 220L
+        /** 汗珠从头部侧缘出发的额外外扩（dp）、下落重力（dp/s²） */
+        private const val SWEAT_START_OFFSET_DP = 4f
+        private const val SWEAT_GRAVITY_DP_S2 = 145f
+
         /** 帧循环间隔：开启 30fps，关闭降频省电 */
         private const val FRAME_INTERVAL_MS = 33L
         private const val SLOW_INTERVAL_MS = 200L
@@ -262,3 +332,16 @@ internal class CatCompanionView @JvmOverloads constructor(
         private const val LOOK_INTERP = 0.18f
     }
 }
+
+/** 一颗飞散汗珠：坐标/速度以 dp 为单位、相对猫中心；ageMs 为已存活毫秒 */
+internal data class SweatDrop(
+    var active: Boolean = false,
+    var side: Int = -1,
+    var offX: Float = 0f,
+    var offY: Float = 0f,
+    var vx: Float = 0f,
+    var vy: Float = 0f,
+    var ageMs: Float = 0f,
+    var lifeMs: Float = 520f,
+    var scale: Float = 1f,
+)

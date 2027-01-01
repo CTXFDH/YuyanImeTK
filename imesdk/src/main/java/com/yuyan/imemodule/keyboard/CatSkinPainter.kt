@@ -37,6 +37,10 @@ internal object CatSkinPainter {
         strokeCap = Paint.Cap.ROUND
     }
     private val blushPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#F68DA7") }
+    private val sweatPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = Color.parseColor("#7EC8FF")
+    }
 
     private val bodyPath = Path()
     private val markPath = Path()
@@ -76,6 +80,34 @@ internal object CatSkinPainter {
         drawEyes(canvas, d, skin, gazeX, gazeY, eyeClosed, angry, coverEyes)
 
         canvas.restore()
+    }
+
+    /**
+     * 绘制在飞汗珠。位置/速度由 [CatCompanionView] 推进为抛物线，这里只按生命周期淡入淡出并画水滴。
+     */
+    fun drawSweatDrops(canvas: Canvas, d: Float, drops: Array<SweatDrop>, cx: Float, cy: Float) {
+        for (drop in drops) {
+            if (!drop.active) continue
+            val t = (drop.ageMs / drop.lifeMs).coerceIn(0f, 1f)
+            sweatPaint.alpha = (Math.sin(t * Math.PI) * 235).toInt().coerceIn(0, 255)
+            val sx = cx + drop.offX * d
+            val sy = cy + drop.offY * d
+            val angleDeg = (Math.atan2(drop.vy.toDouble(), drop.vx.toDouble()) * 180.0 / Math.PI).toFloat() - 90f
+
+            canvas.save()
+            canvas.translate(sx, sy)
+            canvas.scale(d, d)
+            canvas.rotate(angleDeg * 0.25f)
+            canvas.scale(drop.scale, drop.scale)
+
+            markPath.reset()
+            markPath.moveTo(0f, -4.2f)
+            markPath.quadTo(3.0f, 0.6f, 0f, 3.0f)
+            markPath.quadTo(-3.0f, 0.6f, 0f, -4.2f)
+            markPath.close()
+            canvas.drawPath(markPath, sweatPaint)
+            canvas.restore()
+        }
     }
 
     private fun applyColors(skin: CatCompanionView.CatSkin) {
