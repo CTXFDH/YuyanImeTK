@@ -44,6 +44,9 @@ internal class CatCompanionView @JvmOverloads constructor(
     /** 生气表情截止时刻（退格触发），超时后恢复常态 */
     private var angryUntil = 0L
 
+    /** 密码输入框模式：双爪捂眼防窥 */
+    private var passwordMode = false
+
     /** 偏好变化后立刻重绘：猫是常驻显示，不像光效那样要等下一次按键 */
     private val enableListener = ManagedPreference.OnChangeListener<Boolean> { _, _ -> invalidate() }
     private val skinListener = ManagedPreference.OnChangeListener<String> { _, _ -> invalidate() }
@@ -111,6 +114,13 @@ internal class CatCompanionView @JvmOverloads constructor(
         invalidate()
     }
 
+    /** 密码输入框：双爪捂眼；退出密码框恢复常态 */
+    fun setPasswordMode(enabled: Boolean) {
+        if (passwordMode == enabled) return
+        passwordMode = enabled
+        invalidate()
+    }
+
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         catEnablePref.registerOnChangeListener(enableListener)
@@ -162,8 +172,9 @@ internal class CatCompanionView @JvmOverloads constructor(
             d = density,
             gazeX = lookDirX,
             gazeY = lookDirY,
-            eyeClosed = eyeClosed && !angry,
-            angry = angry,
+            eyeClosed = eyeClosed && !angry && !passwordMode,
+            angry = angry && !passwordMode,
+            coverEyes = passwordMode,
             scale = breath,
         )
     }

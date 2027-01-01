@@ -46,7 +46,8 @@ internal object CatSkinPainter {
      * 在 [cx, cy]（像素）处画一只猫。
      *
      * @param d 密度（dp→px）；[gazeX]/[gazeY] 视线方向 -1~1；[eyeClosed] 是否闭眼；
-     * @param angry 生气表情（退格时）：怒眉 + 下弯眯眼缝，不画大眼竖瞳；[scale] 整体缩放。
+     * @param angry 生气表情（退格时）：怒眉 + 下弯眯眼缝，不画大眼竖瞳；
+     * @param coverEyes 捂眼（密码框）：双爪垫盖住双眼；[scale] 整体缩放。
      */
     fun drawCat(
         canvas: Canvas,
@@ -58,6 +59,7 @@ internal object CatSkinPainter {
         gazeY: Float = 0f,
         eyeClosed: Boolean = false,
         angry: Boolean = false,
+        coverEyes: Boolean = false,
         scale: Float = 1f,
     ) {
         applyColors(skin)
@@ -71,7 +73,7 @@ internal object CatSkinPainter {
         drawMarkings(canvas, d, skin)
         drawWhiskers(canvas, d)
         drawNose(canvas, d)
-        drawEyes(canvas, d, skin, gazeX, gazeY, eyeClosed, angry)
+        drawEyes(canvas, d, skin, gazeX, gazeY, eyeClosed, angry, coverEyes)
 
         canvas.restore()
     }
@@ -259,6 +261,7 @@ internal object CatSkinPainter {
         gazeY: Float,
         eyeClosed: Boolean,
         angry: Boolean,
+        coverEyes: Boolean,
     ) {
         val eyeOffsetX = 6.8f
         val eyeY = -1.0f
@@ -298,6 +301,36 @@ internal object CatSkinPainter {
             markPath.moveTo(3.6f, -0.2f)
             markPath.quadTo(6.8f, 1.6f, 9.6f, -0.2f)
             canvas.drawPath(markPath, lidPaint)
+            canvas.restore()
+            return
+        }
+
+        if (coverEyes) {
+            // 捂眼也先露出一点眼白（不画瞳孔），再用两条抬起的手臂斜线挡在眼前
+            canvas.save()
+            canvas.rotate(-6f, leftEx, eyeY)
+            tmpRect.set(leftEx - eyeRx, eyeY - eyeRy, leftEx + eyeRx, eyeY + eyeRy)
+            canvas.drawOval(tmpRect, eyeWhitePaint)
+            canvas.restore()
+
+            canvas.save()
+            canvas.rotate(6f, rightEx, eyeY)
+            tmpRect.set(rightEx - eyeRx, eyeY - eyeRy, rightEx + eyeRx, eyeY + eyeRy)
+            canvas.drawOval(tmpRect, eyeWhitePaint)
+            canvas.restore()
+
+            // 抬起的手臂：先用闭眼色描一圈轮廓，深色身体上手臂不融成黑团；再盖爪色主线
+            markStrokePaint.strokeCap = Paint.Cap.ROUND
+            markStrokePaint.color = skin.lidColor
+            markStrokePaint.strokeWidth = 9.4f
+            canvas.drawLine(-11.0f, 13.0f, -6.8f, -0.5f, markStrokePaint)
+            canvas.drawLine(11.0f, 13.0f, 6.8f, -0.5f, markStrokePaint)
+            markStrokePaint.strokeWidth = 7.4f
+            markStrokePaint.color = skin.leftPawColor
+            canvas.drawLine(-11.0f, 13.0f, -6.8f, -0.5f, markStrokePaint)
+            markStrokePaint.color = skin.rightPawColor
+            canvas.drawLine(11.0f, 13.0f, 6.8f, -0.5f, markStrokePaint)
+
             canvas.restore()
             return
         }

@@ -266,6 +266,15 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
         }
     }
 
+    /** 当前编辑框是否为密码类型（文本/可见密码/网页密码/数字密码） */
+    private fun isPasswordEditor(info: EditorInfo): Boolean {
+        val variation = info.inputType and EditorInfo.TYPE_MASK_VARIATION
+        return variation == EditorInfo.TYPE_TEXT_VARIATION_PASSWORD
+            || variation == EditorInfo.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+            || variation == EditorInfo.TYPE_TEXT_VARIATION_WEB_PASSWORD
+            || variation == EditorInfo.TYPE_NUMBER_VARIATION_PASSWORD
+    }
+
     private fun registerBlurListeners() {
         if (blurListenersRegistered) return
         appPrefs.keyboardBlur.keyAlpha.registerOnChangeListener(keyAlphaListener)
@@ -2270,6 +2279,8 @@ class InputView(context: Context, private val service: ImeService) : IKeyboardVi
     override fun onStartInputView(editorInfo: EditorInfo, restarting: Boolean) {
         // 换了输入框/新会话：宿主的组合串一定是空的，缓存作废
         lastComposingText = null
+        // 密码输入框：猫切到捂眼防窥表情，退出密码框恢复常态
+        mCatCompanion?.setPasswordMode(isPasswordEditor(editorInfo))
         // 输入法窗口可能被重建，导航栏按钮条要重新挂一次
         if (imeNavBarView?.isAttachedToWindow != true) {
             imeNavBarView = null
