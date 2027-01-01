@@ -322,7 +322,9 @@ class PrefixAdapter(
                 holder.tvSymbolType.background = null
             } else {
                 // 3. 竖排模式（拼音9键侧边栏 / 乱序17左筛、中筛）：
-                // 宽度 MATCH_PARENT，高度为整栏的 1/5，文本居中浮在底层大底板上，无胶囊框
+                // 宽度 MATCH_PARENT，高度为整栏的 1/5，文本居中浮在底层整栏大底板上。
+                // 左筛/中筛 5 个符号共用同一个大背景，不逐格画胶囊；
+                // 逐格配色只用于顶筛横排胶囊（上面 isTopFilterMode 分支），两套不要混用。
                 if (rv != null) {
                     val itemHeight = getItemHeight(rv)
                     if (itemHeight > 0) {
@@ -337,24 +339,7 @@ class PrefixAdapter(
                 }
                 holder.tvSymbolType.setPadding(0, 0, 0, 0)
                 holder.tvSymbolType.gravity = Gravity.CENTER
-                // 竖排侧边栏同样支持逐格自定义底色：客制化里给某一格设的颜色要在这一格生效，
-                // 否则选是能选中，但改完颜色在竖排上看不出来（主题 sideSymbolColors 作兜底）。
-                val ctxV = holder.itemView.context
-                val layoutKeyV = com.yuyan.imemodule.manager.SlideUpSymbolManager.getLayoutKey(
-                    layoutModeProvider?.invoke()
-                        ?: com.yuyan.imemodule.manager.InputModeSwitcher.skbLayout
-                )
-                val customColorV = com.yuyan.imemodule.manager.SingleKeyColorManager
-                    .getSideSymbolColorBySlot(ctxV, layoutKeyV, position)
-                    ?: com.yuyan.imemodule.data.theme.parseThemeColorHex(
-                        theme.sideSymbolColors.getOrNull(position)
-                    )
-                if (customColorV != null) {
-                    capsuleFillColor = applyKeyAlpha(customColorV)
-                    holder.tvSymbolType.background = roundRectFill(capsuleFillColor!!, 8f * density)
-                } else {
-                    holder.tvSymbolType.background = null
-                }
+                holder.tvSymbolType.background = null
             }
             holder.tvSymbolType.setText(sbc2dbcCase(label))
             // 文字色也只用常态色：常亮/加粗会让「松手恢复」看起来失败

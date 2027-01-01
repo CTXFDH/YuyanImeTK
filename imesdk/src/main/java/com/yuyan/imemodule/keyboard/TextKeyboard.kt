@@ -631,6 +631,9 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
         )
 
         val background = applyKeyAlpha(when {
+            // 竖排侧边符号区 5 格共用同一个整栏底板色，逐格自定义色/主题单键色/覆盖色都不参与覆盖；
+            // 逐格配色只用于顶筛横排胶囊（PrefixAdapter 单独绘制），两套不要混用。
+            isSideSymbolKey(softKey) -> mActiveTheme.sideSymbolKeyBackgroundColor
             singleKeyCustomColor != null -> singleKeyCustomColor
             themeKeyColor != null -> themeKeyColor
             override?.bgInt() != null -> override.bgInt()!!
@@ -649,7 +652,6 @@ open class TextKeyboard(context: Context?) : BaseKeyboardView(context){
             isDotKey(softKey) -> mActiveTheme.periodKeyBackgroundColor
             isSymbolKey(softKey) -> mActiveTheme.symbolKeyBackgroundColor
             isNumberKey(softKey) -> mActiveTheme.numberKeyBackgroundColor
-            isSideSymbolKey(softKey) -> mActiveTheme.sideSymbolKeyBackgroundColor
             else -> mActiveTheme.keyBackgroundColor
         })
 
