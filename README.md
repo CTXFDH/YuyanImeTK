@@ -347,6 +347,7 @@ export JAVA_HOME=/path/to/jdk-17
 - [Rime 输入法引擎 librime](https://github.com/rime/librime)
 - [同文输入法](https://github.com/osfans)
 - [小企鹅输入法](https://github.com/fcitx5-android/fcitx5-android)
+- [猫咪输入法 cat-keyboard](https://github.com/maobao-ai/cat-keyboard)
 - [雾凇拼音](https://github.com/iDvel/rime-ice)
 - [白霜拼音](https://github.com/gaboolic/rime-frost)
 

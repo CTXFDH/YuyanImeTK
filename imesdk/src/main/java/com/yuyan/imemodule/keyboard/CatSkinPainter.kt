@@ -605,7 +605,7 @@ internal object CatSkinPainter {
     }
 
     /** 身体底线/底部外扩：挂起基准值 + 坐姿增量（坐姿系数 1 时为原有斗篷轮廓） */
-    private const val BODY_BOTTOM_Y_BASE = 8.2f
+    private const val BODY_BOTTOM_Y_BASE = 12.2f
     private const val BODY_SIT_BOTTOM_DROP = 4.0f
     private const val BODY_FLARE_X_BASE = 15.2f
     private const val BODY_SIT_FLARE_GROW = 2.4f

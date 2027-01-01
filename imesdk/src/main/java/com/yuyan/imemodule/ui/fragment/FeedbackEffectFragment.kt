@@ -448,7 +448,7 @@ class FeedbackEffectFragment : Fragment() {
         val catCardContainer = settingsCard(verticalLayout {
             setPadding(dp(16), dp(4), dp(16), dp(12))
             add(
-                switchRow("陪伴猫咪", "在键盘角落显示一只陪伴猫咪", catSwitch),
+                switchRow("启用陪伴猫咪", "在键盘角落显示一只陪伴猫咪", catSwitch),
                 LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
             )
             add(

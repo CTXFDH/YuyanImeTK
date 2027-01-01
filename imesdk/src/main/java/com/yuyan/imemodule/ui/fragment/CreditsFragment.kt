@@ -43,6 +43,9 @@ class CreditsFragment : CsPreferenceFragment() {
                 addPreference("CyIME 输入法", CustomConstant.CYIME_REPO) {
                     openUrl(CustomConstant.CYIME_REPO)
                 }
+                addPreference("猫咪输入法", "github.com/maobao-ai/cat-keyboard") {
+                    openUrl(CustomConstant.CAT_KEYBOARD_REPO)
+                }
             }
 
             addCategory("离线语音模型") {

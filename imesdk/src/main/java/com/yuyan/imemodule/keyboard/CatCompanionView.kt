@@ -117,6 +117,8 @@ internal class CatCompanionView @JvmOverloads constructor(
      */
     fun onPressFrom(ancestor: View, x: Float, y: Float) {
         if (!isCatOn()) return
+        // 密码模式：保持捂眼防窥，普通按键也不伸爪、不偏视线、不记连击（与原版一致）
+        if (passwordMode) return
         val now = SystemClock.uptimeMillis()
         blinkUntil = now + BLINK_DURATION_MS
 
@@ -239,6 +241,8 @@ internal class CatCompanionView @JvmOverloads constructor(
     /** 退格键（含长按连发）：切到生气表情，停按一小段时间后由状态机恢复常态；退格打断连击并清掉在飞汗珠与气泡 */
     fun onDeleteKey() {
         if (!isCatOn()) return
+        // 密码模式：保持捂眼防窥，删除键不伸爪、不切生气、不挂起（与原版一致）
+        if (passwordMode) return
         recentPresses.clear()
         sweatDrops.forEach { it.active = false }
         pawPrints.forEach { it.active = false }
@@ -530,8 +534,8 @@ internal class CatCompanionView @JvmOverloads constructor(
         private const val EDGE_X_MIN_RATIO = 0.06f
         private const val EDGE_X_MAX_RATIO = 0.94f
         /** 骑上边缘位置：中心距卡片顶边距离（dp，负值表示中心在顶边上方）。
-         *  坐姿身体底约 +12.2dp、脚底约 +21dp，中心上移到此值使仅双脚垂入卡内、头身外露。 */
-        private const val EDGE_TOP_DP = -10f
+         *  坐姿身体底边约 +16.2dp、脚底约 +25dp，中心上移到此值使斗篷底边贴齐顶边、仅双脚垂入卡内、头身外露。 */
+        private const val EDGE_TOP_DP = -16.2f
 
         /** 一次眨眼持续时长（ms） */
         private const val BLINK_DURATION_MS = 180L

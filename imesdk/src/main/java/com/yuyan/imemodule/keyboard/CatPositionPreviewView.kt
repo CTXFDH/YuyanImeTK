@@ -45,7 +45,7 @@ internal class CatPositionPreviewView @JvmOverloads constructor(
 
     private val d: Float get() = resources.displayMetrics.density
 
-    private val barTop: Float get() = dp(30f)
+    private val barTop: Float get() = dp(44f)
     private val barH: Float get() = dp(52f)
     private val barCy: Float get() = barTop + barH / 2f
 
@@ -56,7 +56,7 @@ internal class CatPositionPreviewView @JvmOverloads constructor(
     companion object {
         const val POS_EDGE = "edge"
         const val POS_RIGHT = "right"
-        private const val PREVIEW_H_DP = 116f
+        private const val PREVIEW_H_DP = 124f
         private const val DEFAULT_X = 0.812f
         /** 栏内档：只限麦克风与折叠箭头之间的空白 */
         private const val X_MIN = 0.70f
@@ -65,7 +65,7 @@ internal class CatPositionPreviewView @JvmOverloads constructor(
         private const val EDGE_X_MIN = 0.06f
         private const val EDGE_X_MAX = 0.94f
         /** 与真机 CatCompanionView 同口径的垂直偏移（dp，相对工具栏上缘） */
-        private const val EDGE_TOP_DP = -10f
+        private const val EDGE_TOP_DP = -16.2f
         private const val MARGIN_TOP_DP = 6f
         private const val BODY_TOP_H = 23f
         private const val INSET_LIFT_DP = 6f

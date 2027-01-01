@@ -42,6 +42,7 @@ object CustomConstant {
     const val ORIGINAL_YUYAN_REPO = "https://github.com/gurecn/YuyanIme"
     const val XIME_REPO = "https://github.com/ximeiorg/Xime"
     const val CYIME_REPO = "https://github.com/Cyletix/CyIME"
+    const val CAT_KEYBOARD_REPO = "https://github.com/maobao-ai/cat-keyboard"
     const val LICENSE_URL = "https://www.gnu.org/licenses/gpl-3.0.html"
     const val FEEDBACK_TXC_REPO = "https://github.com/kuangru52/YuyanImeK/issues"
 
