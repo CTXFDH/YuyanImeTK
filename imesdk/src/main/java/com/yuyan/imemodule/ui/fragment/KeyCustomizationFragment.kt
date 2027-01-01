@@ -208,16 +208,20 @@ class KeyCustomizationFragment : Fragment() {
 
         rootLayout.addView(capsuleBarLayout)
 
-        // 1.5 导出为主题：把当前布局的单键配色（含数字行、顶部 5 个胶囊）打包成主题
-        val btnExportTheme = createCapsuleButton("导出为 YUS 主题") {
-            showExportThemeDialog()
+        // 1.5 把当前布局的单键配色打包成主题：左下只导出 .yus 文件，右下只存入主题列表
+        val btnExportYus = createCapsuleButton("导出 YUS 文件") {
+            showExportYusDialog()
+        }
+        val btnSaveTheme = createCapsuleButton("存到主题") {
+            showSaveThemeDialog()
         }
         val exportBarLayout = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
             setPadding(0, 0, 0, ctx.dp(12))
             val lp = LinearLayout.LayoutParams(0, ctx.dp(34), 1f).apply { setMargins(ctx.dp(6), 0, ctx.dp(6), 0) }
-            addView(btnExportTheme, lp)
+            addView(btnExportYus, lp)
+            addView(btnSaveTheme, lp)
         }
         rootLayout.addView(exportBarLayout)
 
@@ -478,7 +482,7 @@ class KeyCustomizationFragment : Fragment() {
         popup.show()
     }
 
-    private fun showExportThemeDialog() {
+    private fun showSaveThemeDialog() {
         val ctx = requireContext()
         val layoutName = layoutOptions[currentLayoutIndex].name
         val defaultName = "按键配色 " + java.text.SimpleDateFormat("MMdd-HHmm", java.util.Locale.getDefault())
@@ -490,11 +494,34 @@ class KeyCustomizationFragment : Fragment() {
             setSingleLine()
         }
         val dialog = AlertDialog.Builder(ctx)
-            .setTitle("导出为主题")
-            .setMessage("把【$layoutName】的按键配色、顶部 5 个符号胶囊、数字行 1~0 的颜色一起存成主题，并生成一个 .yus 主题文件（取消选择保存位置时，主题仍会留在「主题」列表里）。")
+            .setTitle("存到主题")
+            .setMessage("把【$layoutName】的按键配色、顶部 5 个符号胶囊、数字行 1~0 的颜色一起存进「主题」列表，不生成 .yus 文件。")
             .setView(input)
-            .setPositiveButton("存为主题并导出") { _, _ ->
-                saveThemeFromCustomization(input.text.toString())
+            .setPositiveButton("存入主题") { _, _ ->
+                saveThemeOnly(input.text.toString())
+            }
+            .create()
+        DialogStyleUtils.styleDialog(dialog, ctx)
+        dialog.show()
+    }
+
+    private fun showExportYusDialog() {
+        val ctx = requireContext()
+        val layoutName = layoutOptions[currentLayoutIndex].name
+        val defaultName = "按键配色 " + java.text.SimpleDateFormat("MMdd-HHmm", java.util.Locale.getDefault())
+            .format(java.util.Date())
+        val input = EditText(ctx).apply {
+            setText(defaultName)
+            setSelection(text.length)
+            hint = "文件名称"
+            setSingleLine()
+        }
+        val dialog = AlertDialog.Builder(ctx)
+            .setTitle("导出 YUS 文件")
+            .setMessage("把【$layoutName】的按键配色、顶部 5 个符号胶囊、数字行 1~0 的颜色打包成一个 .yus 主题文件，不加入「主题」列表。")
+            .setView(input)
+            .setPositiveButton("导出文件") { _, _ ->
+                exportYusOnly(input.text.toString())
             }
             .create()
         DialogStyleUtils.styleDialog(dialog, ctx)
@@ -520,22 +547,32 @@ class KeyCustomizationFragment : Fragment() {
         )
     }
 
-    private fun saveThemeFromCustomization(name: String) {
+    private fun saveThemeOnly(name: String) {
         // 默认名只到分钟，连点两次会重名；沿用主题库已有的去重规则，避免静默覆盖旧主题
         val themeName = com.yuyan.imemodule.data.theme.ThemeFilesManager
             .generateUniqueThemeName(name.trim().ifEmpty { "按键配色" })
         val theme = buildThemeFromCustomization(themeName)
         if (theme == null) {
-            Toast.makeText(requireContext(), "导出失败：当前主题不支持导出", Toast.LENGTH_SHORT).show()
+            Toast.makeText(requireContext(), "保存失败：当前主题不支持导出", Toast.LENGTH_SHORT).show()
             return
         }
         ThemeManager.saveTheme(theme)
+        Toast.makeText(requireContext(), "已存为主题「$themeName」", Toast.LENGTH_LONG).show()
+    }
+
+    private fun exportYusOnly(name: String) {
+        val themeName = name.trim().ifEmpty { "按键配色" }
+        val theme = buildThemeFromCustomization(themeName)
+        if (theme == null) {
+            Toast.makeText(requireContext(), "导出失败：当前主题不支持导出", Toast.LENGTH_SHORT).show()
+            return
+        }
         themeToExport = theme
         try {
             exportThemeLauncher.launch("$themeName.yus")
         } catch (e: Exception) {
             themeToExport = null
-            Toast.makeText(requireContext(), "已存为主题「$themeName」，但打开保存位置失败：${e.message}", Toast.LENGTH_LONG).show()
+            Toast.makeText(requireContext(), "打开保存位置失败：${e.message}", Toast.LENGTH_LONG).show()
         }
     }
 
