@@ -490,6 +490,10 @@ object DictDecoder {
      * 选择候选词并提交到输入框
      */
     fun chooseDecodingCandidate(candId: Int): String {
+        // 上屏一个候选后进入下一段编码：候选栏翻页/滚动位置复位到开头，
+        // 否则新一段编码的首个候选会沿用上一码翻到的后面位置而被滑出可视区。
+        activeCandidate = 0
+        activeCandidateBar = 0
         var candidate = ""
         val currentList = candidatesLiveData.value ?: emptyList()
         val wasAssociate = isAssociate
